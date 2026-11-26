@@ -8,6 +8,7 @@ inference), 反面和缺口, 可以往哪写. Materials are Fabric's own texts o
 and the current version's text. The model writes; it never decides what is pushed up - the rules do."""
 
 import argparse
+import json
 import logging
 from datetime import UTC, date, datetime, timedelta
 
@@ -94,11 +95,54 @@ def _beijing_day(value) -> str:
     return moment.astimezone(detectors.BEIJING).date().isoformat()
 
 
+FIELD_ZH = {
+    "status": "试验状态",
+    "why_stopped": "停止原因",
+    "phase": "试验阶段",
+    "study_type": "研究类型",
+    "design_info": "试验设计",
+    "enrollment": "入组人数",
+    "enrollment_type": "入组人数类型",
+    "start_date": "开始日期",
+    "start_date_type": "开始日期类型",
+    "primary_completion_date": "主要完成日期",
+    "primary_completion_date_type": "主要完成日期类型",
+    "completion_date": "完成日期",
+    "completion_date_type": "完成日期类型",
+    "conditions": "适应症",
+    "interventions": "干预措施",
+    "arm_groups": "试验组",
+    "primary_outcomes": "主要终点",
+    "secondary_outcomes": "次要终点",
+    "eligibility": "入排标准",
+    "locations": "试验点",
+    "lead_sponsor": "主申办方",
+    "collaborators": "合作方",
+    "official_title": "正式标题",
+    "organization_study_id": "机构试验编号",
+    "secondary_ids": "其他编号",
+    "has_results": "是否公布结果",
+    "results_first_posted": "结果首次公布日期",
+    "results_first_posted_type": "结果首次公布日期类型",
+    "results_participant_flow": "结果：受试者流程",
+    "results_baseline": "结果：基线",
+    "results_outcome_measures": "结果：终点指标",
+    "results_adverse_events": "结果：不良事件",
+    "brief_summary": "简介",
+    "_unmapped": "登记原件里的其他内容",
+}
+OTHER_FIELD = "其他字段"
+
+
 def _other_fields(signal: dict, shown: set) -> str:
+    """The other material fields of the update by their Chinese names; a field with no name here is
+    called 其他字段, so no internal key reaches the material."""
     out: list[str] = []
     for c in signal.get("diff") or []:
-        if c.get("material") and c.get("field") not in shown and c.get("field") not in out:
-            out.append(c["field"])
+        if c.get("material") and c.get("field") not in shown:
+            name = FIELD_ZH.get(c.get("field"), OTHER_FIELD)
+            if name not in out:
+                out.append(name)
     return "，".join(out) or NONE_TEXT
 
 
@@ -721,13 +765,13 @@ def main(argv=None) -> None:
     if args.refresh_why and (args.week or args.rewrite):
         parser.error("--refresh-why is used on its own")
     if args.refresh_why:
-        print(refresh_why())
+        print(json.dumps(refresh_why(), ensure_ascii=False))
     elif args.week:
         date.fromisoformat(args.week)
         done = {"superseded": rewrite_week(args.week)} if args.rewrite else {}
-        print({**done, **write_week(settings(), args.week)})
+        print(json.dumps({**done, **write_week(settings(), args.week)}, ensure_ascii=False))
     else:
-        print(round_s1())
+        print(json.dumps(round_s1(), ensure_ascii=False))
 
 
 if __name__ == "__main__":

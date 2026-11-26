@@ -75,7 +75,7 @@ def test_m1_has_every_line():
         "本版登记更新公布日：2026-11-24；上一版登记更新公布日：2025-08-14；我们看到本版：2026-11-25",
         "版本号：上一版 v1，本版 v2",
         "主要完成日期：2028-12-31 → 2031-09-30（推迟 1003 天）",
-        "同一次更新里还改了：enrollment",
+        "同一次更新里还改了：入组人数",
     ]
 
 
@@ -118,7 +118,7 @@ def test_m1_event_rows_by_kind_and_never_none_to_none():
         "入组人数：456（预计）→ 300（实际），比预计少 34%",
         "主要终点：新增 a；b；删去 无",
         "主申办方：A → B",
-        "同一次更新里还改了：has_results，enrollment_type",
+        "同一次更新里还改了：是否公布结果，入组人数类型",
     ]
     assert "None" not in text
 
@@ -512,7 +512,7 @@ def test_command_line_rewrite_then_writes_the_week(quota_rule, monkeypatch, caps
         cards, "write_card", lambda *a, **k: {"status": "ready", "body": {}, "check": {}, "materials": []}
     )
     cards.main(["--week", "2026-11-23", "--rewrite"])
-    assert "'superseded': 1" in capsys.readouterr().out
+    assert "\"superseded\": 1" in capsys.readouterr().out
     assert sorted(s for _, s in card_states()) == ["ready", "superseded"]
 
 
@@ -581,7 +581,7 @@ def test_refresh_skips_a_card_whose_versions_cannot_be_read(no_model, monkeypatc
 def test_command_line_refresh_prints_the_counts(no_model, monkeypatch, capsys):
     monkeypatch.setattr(cards, "refresh_why", lambda: {"refreshed": 0, "unchanged": 0, "skipped": 0})
     cards.main(["--refresh-why"])
-    assert "'refreshed': 0" in capsys.readouterr().out
+    assert "\"refreshed\": 0" in capsys.readouterr().out
 
 
 def test_replay_ends_with_the_refresh_and_survives_its_failure(tmp_path, monkeypatch):
@@ -601,3 +601,24 @@ def test_replay_ends_with_the_refresh_and_survives_its_failure(tmp_path, monkeyp
     monkeypatch.setattr(cards, "refresh_why", broken)
     out = replay.replay(fabric=fabric, out_dir=str(tmp_path))
     assert out["errors"] == 0 and out["refresh"] == {"error": "boom"}
+
+
+def test_m1_last_line_has_no_internal_field_name():
+    s = delay_signal()
+    names = ["_unmapped", "completion_date", "brief_summary", "made_up_field", "locations"]
+    s["diff"] += [ch(n, "a", "b") for n in names]
+    last = cards.m1_text(s, {}, PREVIOUS).split(chr(10))[-1]
+    assert last == "同一次更新里还改了：登记原件里的其他内容，完成日期，简介，其他字段，试验点"
+    assert not any(n in last for n in names)
+
+
+def test_cli_last_line_is_json(monkeypatch, capsys):
+    import json
+
+    monkeypatch.setattr(cards, "refresh_why", lambda: {"refreshed": 0, "unchanged": 1, "skipped": 0})
+    cards.main(["--refresh-why"])
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {
+        "refreshed": 0,
+        "unchanged": 1,
+        "skipped": 0,
+    }
