@@ -64,20 +64,7 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 6. template_facts 是程序按差分写好的事实句，照原样保留，不要改写；你另写的事实句最多 3 条。"""
 
 
-FIELD_NAME = {
-    "status": "试验状态",
-    "enrollment": "计划入组人数",
-    "primary_outcomes": "主要终点",
-    "primary_completion_date": "主要完成日期",
-    "lead_sponsor": "主申办方",
-    "has_results": "是否公布结果",
-    "study_first_post_date": "首次公布日期",
-    "enrollment_type": "人数类型",
-    "why_stopped": "停止原因",
-}
 NONE_TEXT = "无"
-HIDDEN = "（内容过长，未列出）"
-LONG_VALUE = 200
 DRUG_TEXT = (("DRUG", "药物"), ("BIOLOGICAL", "生物制品"), ("GENETIC", "基因治疗"))
 COUNTRY_METHOD = {"model": "模型判定", "reviewed": "已复核"}
 WHY_LAST = "份量标签目前只判三条：关键试验、合作方有跨国药企、江苏试验点；监管认定、交易、属地尚未接入。"
@@ -88,16 +75,6 @@ GAP_PREFIXES = ("两版登记更新相隔", "申办方国家是模型判定", "�
 GAP_DAYS = 90
 MAX_MODEL_FACTS = 3
 MAX_CITIES = 5
-
-
-def _show(value) -> str:
-    """A diff value as text: a dict's name, a short text as it is; empty, list, other dict or long: hidden."""
-    if isinstance(value, dict) and "name" in value:
-        value = value["name"]
-    if value is None or value == "" or isinstance(value, (list, dict)):
-        return HIDDEN
-    text = str(value)
-    return HIDDEN if len(text) > LONG_VALUE else text
 
 
 def _plain(value) -> str:
@@ -117,25 +94,18 @@ def _beijing_day(value) -> str:
     return moment.astimezone(detectors.BEIJING).date().isoformat()
 
 
-def _event_line(e: dict) -> str:
-    old, new = e.get("old"), e.get("new")
-    missing_old = old is None or old == ""
-    old_text = NONE_TEXT if missing_old and not (new is None or new == "") else _show(old)
-    return f"{FIELD_NAME.get(e.get('field'), e.get('field'))}：{old_text} → {_show(new)}"
-
-
-def _other_fields(signal: dict) -> str:
-    used = {e.get("field") for e in signal.get("events") or []}
+def _other_fields(signal: dict, shown: set) -> str:
     out: list[str] = []
     for c in signal.get("diff") or []:
-        if c.get("material") and c.get("field") not in used and c.get("field") not in out:
+        if c.get("material") and c.get("field") not in shown and c.get("field") not in out:
             out.append(c["field"])
     return "，".join(out) or NONE_TEXT
 
 
 def m1_text(signal: dict, current: dict | None, previous: dict | None) -> str:
-    """Material m1 written by the program, line by line (M2-R1): ids and dates, one line per event, the
-    other changed fields. No model touches it."""
+    """Material m1 written by the program, line by line (M2-R1): ids and dates, the row(s) of each deviation
+    event (the same function writes the template sentence, so every value of it is here), the other changed
+    fields. No model touches it."""
     before = ((previous or {}).get("source_updated_at") or {}).get("value") or NONE_TEXT
     seen = signal.get("first_seen_at") or (current or {}).get("first_seen_at")
     lines = [
@@ -144,8 +114,10 @@ def m1_text(signal: dict, current: dict | None, previous: dict | None) -> str:
         f"我们看到本版：{_beijing_day(seen)}",
         f"版本号：上一版 {signal.get('from_version_id') or NONE_TEXT}，本版 {signal['version_id']}",
     ]
-    lines += [_event_line(e) for e in signal.get("events") or []]
-    lines.append(f"同一次更新里还改了：{_other_fields(signal)}")
+    parts = _parts(signal)
+    for p in parts:
+        lines += p["rows"]
+    lines.append(f"同一次更新里还改了：{_other_fields(signal, {f for p in parts for f in p['fields']})}")
     return "\n".join(lines)
 
 
@@ -183,46 +155,104 @@ def leftover_outcomes(added, removed) -> tuple[list[str], list[str]]:
     return [_outcome_raw(x) for x in left], [_outcome_raw(x) for _, x in free]
 
 
-def _stop_reason(diff: list[dict]) -> str:
+def _stop_reason(diff: list[dict]) -> str | None:
     for c in diff:
         new = detectors._value(c.get("new_value"))
         if c.get("field") == "why_stopped" and c.get("material") and new not in (None, ""):
-            return f'登记的停止原因是："{new}"。'
-    return ""
-
-
-def _fact_text(e: dict, day: str, diff: list[dict]) -> str | None:
-    """The template sentence of one deviation event (M2-R2); None for an event the table has no row for."""
-    kind, old, new = e.get("kind"), e.get("old"), e.get("new")
-    head = f"登记方在 {day} 公布的更新中，"
-    if kind == "completion_delay":
-        days = (e.get("detail") or {}).get("days")
-        return f"{head}把主要完成日期从 {_plain(old)} 改为 {_plain(new)}，推迟 {days} 天。"
-    if kind in detectors.STOPPED:
-        return f"{head}把试验状态从 {_plain(old)} 改为 {_plain(new)}。" + _stop_reason(diff)
-    if kind == "enrollment_cut":
-        return f"{head}把计划入组人数从 {old} 改为 {new}，下调 {_percent(old, new)}%，人数类型仍是预计。"
-    if kind == "under_enrolled":
-        return f"{head}把入组人数由预计 {old} 人改为实际 {new} 人，比预计少 {_percent(old, new)}%。"
-    if kind == "primary_outcome_swap":
-        detail = e.get("detail") or {}
-        added, removed = leftover_outcomes(detail.get("added") or [], detail.get("removed") or [])
-        added_text, removed_text = "、".join(added) or NONE_TEXT, "、".join(removed) or NONE_TEXT
-        return f"{head}主要终点有增删：新增 {added_text}；删去 {removed_text}。"
-    if kind == "sponsor_change":
-        return f"{head}主申办方由 {_plain(old)} 改为 {_plain(new)}。"
+            return str(new)
     return None
 
 
-def template_facts(signal: dict) -> list[dict]:
-    """One program-written fact sentence per deviation event the table covers, f1 on, citing m1."""
-    out: list[dict] = []
+def _delay_parts(e, head, diff):
+    detail = e.get("detail") or {}
+    days, o, n = detail.get("days"), _plain(e.get("old")), _plain(e.get("new"))
+    month = detail.get("precision") == "month"
+    push = f"推迟约 {days} 天" if month else f"推迟 {days} 天"
+    note = f"{push}，只有年月的日期按当月 1 日算" if month else push
+    text = f"{head}把主要完成日期从 {o} 改为 {n}，{push}。"
+    return [f"主要完成日期：{o} → {n}（{note}）"], text, [o, n, str(days)], []
+
+
+def _stop_parts(e, head, diff):
+    o, n, reason = _plain(e.get("old")), _plain(e.get("new")), _stop_reason(diff)
+    rows, text, values, extra = [f"试验状态：{o} → {n}"], f"{head}把试验状态从 {o} 改为 {n}。", [o, n], []
+    if reason:
+        rows.append(f"登记的停止原因（why_stopped）：{reason}")
+        text += f'登记的停止原因是："{reason}"。'
+        values.append(reason)
+        extra.append("why_stopped")
+    return rows, text, values, extra
+
+
+def _enrollment_parts(e, head, diff):
+    old, new = e.get("old"), e.get("new")
+    pct = str(_percent(old, new))
+    if e.get("kind") == "enrollment_cut":
+        row = f"入组人数：{old}（预计）→ {new}（预计），下调 {pct}%"
+        text = f"{head}把计划入组人数从 {old} 改为 {new}，下调 {pct}%，人数类型仍是预计。"
+    else:
+        row = f"入组人数：{old}（预计）→ {new}（实际），比预计少 {pct}%"
+        text = f"{head}把入组人数由预计 {old} 人改为实际 {new} 人，比预计少 {pct}%。"
+    return [row], text, [str(old), str(new), pct], []
+
+
+def _swap_parts(e, head, diff):
+    detail = e.get("detail") or {}
+    added, removed = leftover_outcomes(detail.get("added") or [], detail.get("removed") or [])
+    a, r = "；".join(added) or NONE_TEXT, "；".join(removed) or NONE_TEXT
+    text = f"{head}主要终点有增删：新增 {a}；删去 {r}。"
+    return [f"主要终点：新增 {a}；删去 {r}"], text, [*added, *removed], []
+
+
+def _sponsor_parts(e, head, diff):
+    o, n = _plain(e.get("old")), _plain(e.get("new"))
+    return [f"主申办方：{o} → {n}"], f"{head}主申办方由 {o} 改为 {n}。", [o, n], []
+
+
+PARTS = {
+    "completion_delay": _delay_parts,
+    "enrollment_cut": _enrollment_parts,
+    "under_enrolled": _enrollment_parts,
+    "primary_outcome_swap": _swap_parts,
+    "sponsor_change": _sponsor_parts,
+    **dict.fromkeys(detectors.STOPPED, _stop_parts),
+}
+
+
+def _parts_of(e: dict, day: str, diff: list[dict]) -> dict | None:
+    """For one deviation event: its m1 row(s), its template sentence (M2-R2) and the values filled into the
+    sentence, all from one place so that the sentence and the row say the same. None: no template for it."""
+    build = PARTS.get(e.get("kind"))
+    if build is None:
+        return None
+    rows, text, values, extra = build(e, f"登记方在 {day} 公布的更新中，", diff)
+    return {"rows": rows, "text": text, "values": [day, *values], "fields": [e.get("field"), *extra]}
+
+
+def _parts(signal: dict) -> list[dict]:
     day = signal.get("event_date") or NONE_TEXT
-    for e in signal.get("events") or []:
-        text = _fact_text(e, day, signal.get("diff") or []) if e.get("class") == "deviation" else None
-        if text:
-            out.append({"id": f"f{len(out) + 1}", "kind": "fact", "text": text, "cites": ["m1"], "uses": []})
-    return out
+    parts = (
+        _parts_of(e, day, signal.get("diff") or []) if e.get("class") == "deviation" else None
+        for e in signal.get("events") or []
+    )
+    return [p for p in parts if p]
+
+
+def template_facts_with_values(signal: dict) -> list[tuple[dict, list[str]]]:
+    """(fact sentence, the values filled into it) per deviation event the table covers, f1 on, citing m1."""
+    return [
+        ({"id": f"f{i}", "kind": "fact", "text": p["text"], "cites": ["m1"], "uses": []}, p["values"])
+        for i, p in enumerate(_parts(signal), 1)
+    ]
+
+
+def template_facts(signal: dict) -> list[dict]:
+    return [fact for fact, _ in template_facts_with_values(signal)]
+
+
+def missing_values(pairs: list[tuple[dict, list[str]]], m1: str) -> list[str]:
+    """M2-R9: the values of the template sentences that are not word for word in m1."""
+    return [v for _, values in pairs for v in values if v not in m1]
 
 
 def _with_facts(draft: CardDraft, facts: list[dict]) -> CardDraft:
@@ -365,8 +395,15 @@ def write_card(s, signal: dict, current: dict | None = None, previous: dict | No
     """One card for one signal: {status, body, check, materials, model}. `current` and `previous` are the
     two versions' Fabric documents (previous None for a first version)."""
     mats = materials(signal, current, previous)
-    facts = template_facts(signal)
+    pairs = template_facts_with_values(signal)
+    facts = [fact for fact, _ in pairs]
     why_lines = why(signal, current)
+    lost = missing_values(pairs, mats[0]["text"])
+    if lost:  # M2-R9: a template value with no source in m1; the card is held, the model is not asked
+        body = {"happened": facts, "logic": [], "counter": [], "gaps": fixed_gaps(signal, previous)}
+        body |= {"direction": "", "why": why_lines}
+        why_not = {"template_fact_rejected": True, "missing_value": lost[0], "missing_values": lost}
+        return {"status": "withheld", "body": body, "check": why_not, "materials": mats}
     payload = {
         "signal": {k: signal[k] for k in ("object_key", "title", "events", "tags")},
         "why": why_lines,

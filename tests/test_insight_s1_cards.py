@@ -11,7 +11,6 @@ from bioradar.config import settings
 from bioradar.research import cards, detectors, replay
 
 WEEK = date(2026, 11, 23)
-HIDDEN = "（内容过长，未列出）"
 NOW = datetime(2026, 11, 25, 8, tzinfo=UTC)
 
 
@@ -75,7 +74,7 @@ def test_m1_has_every_line():
         "登记号：NCT1；标题：标题",
         "本版登记更新公布日：2026-11-24；上一版登记更新公布日：2025-08-14；我们看到本版：2026-11-25",
         "版本号：上一版 v1，本版 v2",
-        "主要完成日期：2028-12-31 → 2031-09-30",
+        "主要完成日期：2028-12-31 → 2031-09-30（推迟 1003 天）",
         "同一次更新里还改了：enrollment",
     ]
 
@@ -88,27 +87,38 @@ def test_m1_without_previous_version_and_nothing_else_changed():
     assert lines[-1] == "同一次更新里还改了：无"
 
 
-def test_m1_values_names_long_and_missing_never_none_to_none():
-    long_text = "x" * 201
+def test_m1_event_rows_by_kind_and_never_none_to_none():
+    month = ev(
+        "completion_delay",
+        "primary_completion_date",
+        "2027-02",
+        "2027-12",
+        {"days": 303, "precision": "month"},
+    )
     events = [
+        month,
         ev("status:TERMINATED", "status", None, "TERMINATED"),
+        ev("enrollment_cut", "enrollment", 40, 23),
+        ev("under_enrolled", "enrollment", 456, 300),
+        ev("primary_outcome_swap", "primary_outcomes", None, None, {"added": ["a", "b"], "removed": []}),
         ev("sponsor_change", "lead_sponsor", {"name": "A", "class": "INDUSTRY"}, {"name": "B"}),
-        ev("primary_outcome_swap", "primary_outcomes", [{"measure": "a"}], [{"measure": "b"}]),
-        ev("x", "why_stopped", "y" * 200, long_text),
         ev("results_posted", "has_results", False, True, cls="normal"),
-        ev("x", "foo", None, None),
-        ev("x", "enrollment_type", "ESTIMATED", "ACTUAL"),
     ]
-    text = cards.m1_text(sig(events), {}, None)
-    lines = text.split("\n")[3:-1]
-    assert lines == [
+    diff = [
+        ch("why_stopped", None, "资金不足"),
+        ch("has_results", False, True),
+        ch("enrollment_type", "A", "B"),
+    ]
+    text = cards.m1_text(sig(events, diff), {}, None)
+    assert text.split("\n")[3:] == [
+        "主要完成日期：2027-02 → 2027-12（推迟约 303 天，只有年月的日期按当月 1 日算）",
         "试验状态：无 → TERMINATED",
+        "登记的停止原因（why_stopped）：资金不足",
+        "入组人数：40（预计）→ 23（预计），下调 43%",
+        "入组人数：456（预计）→ 300（实际），比预计少 34%",
+        "主要终点：新增 a；b；删去 无",
         "主申办方：A → B",
-        f"主要终点：{HIDDEN} → {HIDDEN}",
-        f"停止原因：{'y' * 200} → {HIDDEN}",
-        "是否公布结果：False → True",
-        f"foo：{HIDDEN} → {HIDDEN}",
-        "人数类型：ESTIMATED → ACTUAL",
+        "同一次更新里还改了：has_results，enrollment_type",
     ]
     assert "None" not in text
 
@@ -170,7 +180,7 @@ def test_template_outcome_swap_names_what_pairing_leaves():
     only_added = ev(
         "primary_outcome_swap", "primary_outcomes", None, None, {"added": ["a", "b"], "removed": []}
     )
-    assert facts_of(only_added)[0].endswith("新增 a、b；删去 无。")
+    assert facts_of(only_added)[0].endswith("新增 a；b；删去 无。")
     assert cards.leftover_outcomes(["a"], ["a", "a"]) == ([], ["a"])  # each removed pairs once
 
 

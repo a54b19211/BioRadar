@@ -380,3 +380,101 @@ def test_repeated_fact_id_is_checked_once(monkeypatch):
     body, _ = cards.check(conf, draft, [])
     assert sent["ids"] == ["f1"]
     assert body["logic"] == []
+
+
+# --- M2 template sentences: every value filled in is word for word in m1 (M2-R2, R9) ---
+
+
+def card_signal(*changes):
+    found = evts(*changes)
+    return {
+        "signal_type": "S1",
+        "object_key": "NCT1",
+        "version_id": "v2",
+        "from_version_id": "a",
+        "title": "t",
+        "events": found,
+        "tags": [],
+        "gate": {},
+        "trial": {},
+        "diff": list(changes),
+        "event_date": "2026-11-24",
+        "first_seen_at": "2026-11-24T01:00:00Z",
+    }
+
+
+def check_template_values(signal, *needles):
+    """The real m1 and sentences: each value is in the sentence and in m1, and all but the date are in an
+    event row (the lines between the three header lines and the last one)."""
+    m1 = cards.m1_text(signal, {}, None)
+    rows = "\n".join(m1.split("\n")[3:-1])
+    pairs = cards.template_facts_with_values(signal)
+    assert len(pairs) == 1
+    fact, values = pairs[0]
+    assert values[0] == "2026-11-24" and len(values) > 1
+    for v in values:
+        assert v in fact["text"] and v in m1
+    for v in values[1:]:
+        assert v in rows
+    for needle in needles:
+        assert needle in values
+    assert cards.missing_values(pairs, m1) == []
+
+
+def test_template_completion_delay_values_are_in_the_m1_row():
+    signal = card_signal(
+        change("primary_completion_date", "2028-12-31", "2031-09-30", detail=date_detail(1003, "later"))
+    )
+    check_template_values(signal, "2028-12-31", "2031-09-30", "1003")
+
+
+def test_template_completion_delay_month_precision_values_are_in_the_m1_row():
+    detail = {"days": 303, "direction": "later", "precision": "month"}
+    signal = card_signal(change("primary_completion_date", "2027-02", "2027-12", detail=detail))
+    check_template_values(signal, "2027-02", "2027-12", "303")
+    assert "推迟约 303 天" in cards.template_facts(signal)[0]["text"]
+    assert "推迟约 303 天，只有年月的日期按当月 1 日算" in cards.m1_text(signal, {}, None)
+
+
+def test_template_status_stop_with_why_stopped_values_are_in_the_m1_rows():
+    signal = card_signal(
+        change("status", "RECRUITING", "TERMINATED"), change("why_stopped", None, "资金不足")
+    )
+    check_template_values(signal, "RECRUITING", "TERMINATED", "资金不足")
+    assert "登记的停止原因（why_stopped）：资金不足" in cards.m1_text(signal, {}, None)
+
+
+def test_template_enrollment_cut_values_are_in_the_m1_row():
+    check_template_values(card_signal(change("enrollment", 600, 320)), "600", "320", "47")
+
+
+def test_template_under_enrolled_values_are_in_the_m1_row():
+    signal = card_signal(change("enrollment", 600, 320), change("enrollment_type", "ESTIMATED", "ACTUAL"))
+    check_template_values(signal, "600", "320", "47")
+    assert "（实际）" in cards.m1_text(signal, {}, None)
+
+
+def test_template_primary_outcome_swap_values_are_in_the_m1_row():
+    check_template_values(card_signal(outcomes(["PFS at 2y", "OS"], ["ORR"])), "PFS at 2y", "OS", "ORR")
+
+
+def test_template_sponsor_change_values_are_in_the_m1_row():
+    check_template_values(
+        card_signal(change("lead_sponsor", {"name": "A Co"}, {"name": "B Co"})), "A Co", "B Co"
+    )
+
+
+def test_template_value_missing_from_m1_holds_the_card_without_asking_the_model(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("the model and BioCheck must not be called")
+
+    monkeypatch.setattr(cards, "m1_text", lambda *a: "没有任何值")
+    monkeypatch.setattr(cards.llm, "chat_json", boom)
+    monkeypatch.setattr(cards.services, "_post", boom)
+    signal = card_signal(change("enrollment", 600, 320))
+    out = cards.write_card(object(), signal, {}, None)
+    assert out["status"] == "withheld"
+    assert out["check"]["template_fact_rejected"] is True
+    assert out["check"]["missing_value"] == "2026-11-24" and "600" in out["check"]["missing_values"]
+    assert [x["id"] for x in out["body"]["happened"]] == ["f1"] and out["body"]["logic"] == []
+    assert out["body"]["why"][-1] == cards.WHY_LAST and out["body"]["gaps"][-1] == cards.GAP_SOURCE
