@@ -1,0 +1,9 @@
+[Unit]
+Description=BioRadar insight daily intake and urgent cards, *-*-* 07:30:00 Beijing time
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 Asia/Shanghai
+Persistent=true
+
+[Install]
+WantedBy=timers.target

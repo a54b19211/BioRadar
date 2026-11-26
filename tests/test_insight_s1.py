@@ -478,3 +478,58 @@ def test_template_value_missing_from_m1_holds_the_card_without_asking_the_model(
     assert out["check"]["missing_value"] == "2026-11-24" and "600" in out["check"]["missing_values"]
     assert [x["id"] for x in out["body"]["happened"]] == ["f1"] and out["body"]["logic"] == []
     assert out["body"]["why"][-1] == cards.WHY_LAST and out["body"]["gaps"][-1] == cards.GAP_SOURCE
+
+
+# --- M4 detection fixes: empty names (R9) and whole-word multinational names (R10) ---
+
+
+def test_empty_name_outcomes_take_no_part_in_the_pairing_and_are_not_left_over():
+    assert not detectors._leftover(["", "ORR"], ["!!!", "ORR"])  # nothing unpaired
+    left_added, left_removed = detectors.pair_outcomes(["", "OS"], ["!!", "ORR"])
+    assert (left_added, left_removed) == (["OS"], ["ORR"])  # an empty name pairs with nothing, is not left
+    assert detectors._leftover(["OS"], ["ORR"])
+    assert not detectors._leftover([{"measure": " - "}], [])
+    assert cards.leftover_outcomes(["", "OS"], ["!!", "ORR"]) == (["OS"], ["ORR"])
+    assert [k for k, _ in kinds(evts(outcomes(["", "ORR"], ["ORR", "..."])))] == ["primary_outcome_wording"]
+
+
+def test_chinese_outcome_names_are_not_empty_after_normalising():
+    assert detectors.norm("总生存期") == "总生存期"
+    assert detectors._leftover(["总生存期"], ["无进展生存期"])
+
+
+def test_rochester_is_not_roche_but_roche_is():
+    rule = detectors.mnc()
+    assert not detectors.mnc_match("University of Rochester", rule)
+    assert not detectors.mnc_match("Rochesterfoo", rule)
+    assert detectors.mnc_match("Roche", rule) and detectors.mnc_match("F. Hoffmann-La Roche Ltd", rule)
+    assert detectors.mnc_match("Genentech, Inc.", rule)
+    assert (
+        detectors._mnc_partner({"collaborators": [{"name": "Rochester Clinic", "class": "INDUSTRY"}]}, rule)
+        is False
+    )
+
+
+def test_merck_kgaa_and_msd_hit_their_own_entries():
+    rule = detectors.mnc()
+    assert len(rule["orgs"]) == 22
+    kgaa = detectors.mnc_orgs("Merck KGaA, Darmstadt", rule)
+    msd = detectors.mnc_orgs("MSD China Holding", rule)
+    assert "Merck KGaA" in kgaa and "Merck & Co. (MSD)" not in kgaa
+    assert "Merck & Co. (MSD)" in msd and "Merck KGaA" not in msd
+    assert "Merck & Co. (MSD)" in detectors.mnc_orgs("Merck & Co., Inc.", rule)
+    assert detectors.mnc_orgs("EMD Serono", rule) == ["Merck KGaA"]
+    assert detectors.mnc_orgs("Merck Foundation", rule) == ["Merck（未分清是哪家）"]
+    assert detectors.mnc_orgs("Mercks", rule) == []
+    assert detectors.mnc_match("MSD", rule) and not detectors.mnc_match("AMSD Ltd", rule)
+
+
+def test_mnc_line_on_the_card_uses_the_same_whole_word_match_and_keeps_the_original_name():
+    facts = {
+        "collaborators": [
+            {"name": "Merck KGaA", "class": "INDUSTRY"},
+            {"name": "Rochester Pharma", "class": "INDUSTRY"},
+            {"name": "Roche Holding AG", "class": "OTHER"},
+        ]
+    }
+    assert cards._mnc_line(facts) == "合作方有跨国药企：Merck KGaA"

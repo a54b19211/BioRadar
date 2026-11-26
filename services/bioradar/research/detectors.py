@@ -98,16 +98,28 @@ def _outcome_name(item) -> str:
     return norm(item)
 
 
-def _leftover(added, removed) -> bool:
+def pair_outcomes(added, removed) -> tuple[list, list]:
     """Pair each added name with the first unpaired removed name that equals it or contains / is contained
-    in it; True when anything stays unpaired on either side."""
-    free = [_outcome_name(x) for x in removed]
-    for a in (_outcome_name(x) for x in added):
-        pair = next((i for i, r in enumerate(free) if a == r or a in r or r in a), None)
+    in it; returns the added and removed items (as given) left unpaired. A name that is empty once
+    normalised carries no information: it takes no part in the pairing and is not left over (M4-R9)."""
+    free = [(n, x) for x in removed if (n := _outcome_name(x))]
+    left = []
+    for item in added:
+        name = _outcome_name(item)
+        if not name:
+            continue
+        pair = next((i for i, (r, _) in enumerate(free) if name == r or name in r or r in name), None)
         if pair is None:
-            return True
-        del free[pair]
-    return bool(free)
+            left.append(item)
+        else:
+            del free[pair]
+    return left, [x for _, x in free]
+
+
+def _leftover(added, removed) -> bool:
+    """True when any name stays unpaired on either side (see pair_outcomes)."""
+    left_added, left_removed = pair_outcomes(added, removed)
+    return bool(left_added or left_removed)
 
 
 def _primary_outcomes(c, facts, diff, rule):
@@ -227,13 +239,28 @@ def _key_trial(facts, diff, cfg):
     return allocation == "RANDOMIZED" and planned is not None and planned >= cfg["randomized_min_enrollment"]
 
 
+def mnc_orgs(name, mnc_rule) -> list[str]:
+    """The names of the multinational list's entries whose keyword is in `name` as a whole word: no letter or
+    digit (Unicode) right before or after it, so roche is not found in Rochester (M4-R10)."""
+    text = str(name or "").lower()
+    found = []
+    for org in mnc_rule.get("orgs") or []:
+        for k in org.get("keywords") or []:
+            if k and re.search(rf"(?<![^\W_]){re.escape(k.lower())}(?![^\W_])", text):
+                found.append(org.get("name"))
+                break
+    return found
+
+
+def mnc_match(name, mnc_rule) -> bool:
+    return bool(mnc_orgs(name, mnc_rule))
+
+
 def _mnc_partner(facts, mnc_rule):
-    keywords = [k for org in mnc_rule.get("orgs") or [] for k in org.get("keywords") or []]
-    for c in _items(facts.get("collaborators")):
-        name = str(c.get("name") or "").lower()
-        if c.get("class") == "INDUSTRY" and any(k in name for k in keywords):
-            return True
-    return False
+    return any(
+        c.get("class") == "INDUSTRY" and mnc_match(c.get("name"), mnc_rule)
+        for c in _items(facts.get("collaborators"))
+    )
 
 
 def _jiangsu_site(facts, cfg):

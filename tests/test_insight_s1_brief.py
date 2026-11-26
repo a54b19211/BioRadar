@@ -264,6 +264,8 @@ def test_coverage_is_the_newest_first_seen_in_beijing_time(client, monkeypatch):
     assert out == {
         "source": "clinicaltrials",
         "last_first_seen": "2026-11-25T09:30:00+08:00",
+        "last_daily_ok": None,
+        "last_weekly_ok": None,
         "note": "当前采集范围是最近更新过的全球药物试验，不是普查盘",
     }
     seen = {}

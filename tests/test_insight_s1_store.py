@@ -202,7 +202,7 @@ def test_write_week_state_after_withheld_and_week_default_arguments(writer):
     out = cards.write_week(settings(), "2026-11-23")
     assert out["withheld"] == 1 and states() == {"NCT1": "done"}
     with db.session() as s:
-        assert s.scalar(select(db.InsightCard.day)) == datetime.now(UTC).date().isoformat()
+        assert s.scalar(select(db.InsightCard.day)) == datetime.now(detectors.BEIJING).date().isoformat()
 
 
 def test_card_view_has_the_week():

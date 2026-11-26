@@ -1,10 +1,12 @@
 {
-  "version": "mnc.2026-11-27.1",
+  "version": "mnc.2026-11-27.2",
   "orgs": [
     {"name": "Pfizer", "keywords": ["pfizer"]},
     {"name": "Novartis", "keywords": ["novartis"]},
     {"name": "Roche", "keywords": ["roche", "genentech"]},
-    {"name": "Merck", "keywords": ["merck", "msd"]},
+    {"name": "Merck & Co. (MSD)", "keywords": ["merck sharp", "merck & co", "msd"]},
+    {"name": "Merck KGaA", "keywords": ["merck kgaa", "emd serono", "merck healthcare"]},
+    {"name": "Merck（未分清是哪家）", "keywords": ["merck"]},
     {"name": "Johnson & Johnson", "keywords": ["johnson & johnson", "janssen"]},
     {"name": "AstraZeneca", "keywords": ["astrazeneca"]},
     {"name": "Sanofi", "keywords": ["sanofi"]},

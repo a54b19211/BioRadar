@@ -155,16 +155,33 @@ def _beijing(moment) -> str | None:
     return when.astimezone(detectors.BEIJING).isoformat()
 
 
+def _last_ok(kind: str) -> str | None:
+    with db.session() as sess:
+        done = sess.scalar(
+            select(db.InsightRun.finished_at)
+            .where(db.InsightRun.kind == kind, db.InsightRun.ok.is_(True))
+            .order_by(db.InsightRun.finished_at.desc())
+            .limit(1)
+        )
+    return _beijing(done.isoformat()) if done else None
+
+
 def coverage(fabric=None) -> dict:
-    """How far the source has been read: when Fabric first saw its newest version (Beijing time); null when
-    Fabric cannot say."""
+    """How far the source has been read: when Fabric first saw its newest version (Beijing time; null when
+    Fabric cannot say), and when the daily and weekly runs last succeeded (M4-R5)."""
     last = None
     try:
         doc = (fabric or Fabric(settings())).latest(SOURCE, is_demo=False)
         last = _beijing(doc["first_seen_at"]) if doc and doc.get("first_seen_at") else None
     except Exception as exc:  # the brief is still worth reading without it
         log.warning("brief coverage: %s", exc)
-    return {"source": SOURCE, "last_first_seen": last, "note": NOTE}
+    return {
+        "source": SOURCE,
+        "last_first_seen": last,
+        "last_daily_ok": _last_ok("daily"),
+        "last_weekly_ok": _last_ok("weekly"),
+        "note": NOTE,
+    }
 
 
 def week_brief(week: date, fabric=None) -> dict:

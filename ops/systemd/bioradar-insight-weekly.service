@@ -1,0 +1,13 @@
+[Unit]
+Description=BioRadar insight weekly cards for last week
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/data/projects/BioRadar
+EnvironmentFile=%h/.config/bioradar/radar.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/data/projects/BioRadar/services
+ExecStart=/data/projects/BioRadar/.venv/bin/python -m bioradar.research.schedule weekly
+TimeoutStartSec=3600
+UMask=0077

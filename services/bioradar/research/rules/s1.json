@@ -1,6 +1,6 @@
 {
   "signal": "S1",
-  "version": "s1.2026-11-27.1",
+  "version": "s1.2026-11-27.2",
   "scope": {"sponsor_country": ["CN", "HK", "MO"], "phases": ["PHASE2", "PHASE3"]},
   "object_gate": {
     "drug_types": ["DRUG", "BIOLOGICAL", "GENETIC"],
@@ -20,5 +20,5 @@
     "normal": {"new_registration_days": 30, "completion_earlier_days": 180}
   },
   "order": ["jiangsu", "key_trial", "stopped"],
-  "quota": {"cards_per_week": 8}
+  "quota": {"cards_per_week": 8, "urgent_per_day": 2}
 }

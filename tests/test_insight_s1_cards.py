@@ -501,7 +501,7 @@ def test_command_line_checks_its_arguments(capsys):
         with pytest.raises(SystemExit) as stop:
             cards.main(argv)
         assert stop.value.code == 2
-    assert "--rewrite needs --week" in capsys.readouterr().err
+    assert "need --week" in capsys.readouterr().err
 
 
 def test_command_line_rewrite_then_writes_the_week(quota_rule, monkeypatch, capsys):
@@ -512,7 +512,7 @@ def test_command_line_rewrite_then_writes_the_week(quota_rule, monkeypatch, caps
         cards, "write_card", lambda *a, **k: {"status": "ready", "body": {}, "check": {}, "materials": []}
     )
     cards.main(["--week", "2026-11-23", "--rewrite"])
-    assert "\"superseded\": 1" in capsys.readouterr().out
+    assert '"superseded": 1' in capsys.readouterr().out
     assert sorted(s for _, s in card_states()) == ["ready", "superseded"]
 
 
@@ -581,7 +581,7 @@ def test_refresh_skips_a_card_whose_versions_cannot_be_read(no_model, monkeypatc
 def test_command_line_refresh_prints_the_counts(no_model, monkeypatch, capsys):
     monkeypatch.setattr(cards, "refresh_why", lambda: {"refreshed": 0, "unchanged": 0, "skipped": 0})
     cards.main(["--refresh-why"])
-    assert "\"refreshed\": 0" in capsys.readouterr().out
+    assert '"refreshed": 0' in capsys.readouterr().out
 
 
 def test_replay_ends_with_the_refresh_and_survives_its_failure(tmp_path, monkeypatch):

@@ -874,6 +874,19 @@ class InsightSignalHistory(Base):
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class InsightRun(Base):
+    """One scheduled run of the insight job (research.schedule): daily | weekly; ok is null while running."""
+
+    __tablename__ = "insight_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(10))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ok: Mapped[bool | None] = mapped_column(Boolean)
+    counts: Mapped[dict | None] = mapped_column(Json)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
 class InsightCard(Base):
     """An insight card (research/cards.py). status: ready | withheld (no checked fact left) | failed |
     superseded (replaced by a replay under newer rules)."""

@@ -10,7 +10,7 @@ and the current version's text. The model writes; it never decides what is pushe
 import argparse
 import json
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -192,18 +192,9 @@ def _outcome_raw(item) -> str:
 
 
 def leftover_outcomes(added, removed) -> tuple[list[str], list[str]]:
-    """The added and removed outcome names (original text) left after the pairing of detectors._leftover:
-    each added name takes the first unpaired removed name that equals it or contains / is contained in it."""
-    free = [(detectors._outcome_name(x), x) for x in removed]
-    left = []
-    for item in added:
-        name = detectors._outcome_name(item)
-        pair = next((i for i, (r, _) in enumerate(free) if name == r or name in r or r in name), None)
-        if pair is None:
-            left.append(item)
-        else:
-            del free[pair]
-    return [_outcome_raw(x) for x in left], [_outcome_raw(x) for _, x in free]
+    """The added and removed outcome names (original text) left after detectors.pair_outcomes."""
+    left_added, left_removed = detectors.pair_outcomes(added, removed)
+    return [_outcome_raw(x) for x in left_added], [_outcome_raw(x) for x in left_removed]
 
 
 def _stop_reason(diff: list[dict]) -> str | None:
@@ -334,11 +325,11 @@ def _key_trial_line(signal: dict, facts: dict) -> str:
 
 
 def _mnc_line(facts: dict) -> str:
-    keywords = [k for org in detectors.mnc().get("orgs") or [] for k in org.get("keywords") or []]
+    rule = detectors.mnc()
     names: list[str] = []
     for c in detectors._items(facts.get("collaborators")):
         name = str(c.get("name") or "")
-        if c.get("class") == "INDUSTRY" and any(k in name.lower() for k in keywords) and name not in names:
+        if c.get("class") == "INDUSTRY" and detectors.mnc_match(name, rule) and name not in names:
             names.append(name)
     return f"合作方有跨国药企：{'、'.join(names) or NONE_TEXT}"
 
@@ -561,8 +552,43 @@ def queue(signals: list[dict]) -> int:
     return added
 
 
+def _today(now: datetime) -> date:
+    """The Beijing date of the instant (G5)."""
+    return now.astimezone(detectors.BEIJING).date()
+
+
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _rule_order(r: db.InsightSignal) -> tuple:
+    return (r.order_key, -(r.event_date or date.min).toordinal(), r.object_key)
+
+
+def _history(sess, signals: list[db.InsightSignal]) -> dict[str, list[db.InsightCard]]:
+    """The cards of the signals, oldest first, by signal id."""
+    out: dict[str, list[db.InsightCard]] = {}
+    query = select(db.InsightCard).where(db.InsightCard.signal_id.in_([r.id for r in signals]))
+    for card in sess.scalars(query.order_by(db.InsightCard.created_at, db.InsightCard.id)):
+        out.setdefault(card.signal_id, []).append(card)
+    return out
+
+
+def _owed(r: db.InsightSignal, got: list[db.InsightCard]) -> bool:
+    """M4-R8: no ready card; a withheld card written under the rules the signal is on now settles it (the
+    signal is marked done), an older one does not; failed cards stop at MAX_FAILED."""
+    if any(c.status == "ready" for c in got):
+        return False
+    held = [c for c in got if c.status == "withheld"]
+    if held and held[-1].rules_version == r.rules_version:
+        r.card_state = "done"
+        return False
+    return sum(c.status == "failed" for c in got) < MAX_FAILED
+
+
 def _todo(sess, week: date) -> list[db.InsightSignal]:
-    """Card signals up to `week` still owed a card, in rule order: order_key, newer event_date, object_key."""
+    """Card signals up to `week` still owed a card, in rule order: order_key, newer event_date, object_key.
+    An over_quota signal waits for a person (`--only`); it is not picked up here."""
     rows = list(
         sess.scalars(
             select(db.InsightSignal).where(
@@ -572,20 +598,35 @@ def _todo(sess, week: date) -> list[db.InsightSignal]:
             )
         )
     )
-    states = {}
-    cards = select(db.InsightCard.signal_id, db.InsightCard.status).where(
-        db.InsightCard.signal_id.in_([r.id for r in rows])
-    )
-    for signal_id, status in sess.execute(cards):
-        states.setdefault(signal_id, []).append(status)
+    cards_of = _history(sess, rows)
+    return sorted((r for r in rows if _owed(r, cards_of.get(r.id, []))), key=_rule_order)
 
-    def owed(r):
-        got = states.get(r.id, [])
-        return not {"ready", "withheld"} & set(got) and got.count("failed") < MAX_FAILED
 
-    rows = [r for r in rows if owed(r)]
-    rows.sort(key=lambda r: (r.order_key, -(r.event_date or date.min).toordinal(), r.object_key))
-    return rows
+def _store(signal_id: str, payload: dict, rules_version: str, card: dict, wk: date, day: date) -> None:
+    """Keep the written card and set the signal's card_state."""
+    with db.session() as sess:
+        sess.add(
+            db.InsightCard(
+                signal_id=signal_id,
+                signal_type=payload["signal_type"],
+                day=day.isoformat(),
+                week=wk,
+                status=card["status"],
+                body=card["body"],
+                check=card["check"],
+                materials=card["materials"],
+                tags=payload["tags"],
+                order_key=payload["order_key"],
+                rules_version=rules_version,
+                model=card.get("model"),
+            )
+        )
+        sess.get(db.InsightSignal, signal_id).card_state = "failed" if card["status"] == "failed" else "done"
+
+
+def _ready_count(sess, wk: date) -> int:
+    query = select(func.count()).select_from(db.InsightCard)
+    return sess.scalar(query.where(db.InsightCard.week == wk, db.InsightCard.status == "ready")) or 0
 
 
 def write_week(s, week, now=None) -> dict:
@@ -595,18 +636,11 @@ def write_week(s, week, now=None) -> dict:
     wk = date.fromisoformat(week) if isinstance(week, str) else week
     quota = detectors.rules("s1")["quota"]["cards_per_week"]
     with db.session() as sess:
-        made = (
-            sess.scalar(
-                select(func.count())
-                .select_from(db.InsightCard)
-                .where(db.InsightCard.week == wk, db.InsightCard.status == "ready")
-            )
-            or 0
-        )
-        todo = [(r.id, r.payload) for r in _todo(sess, wk)]
+        made = _ready_count(sess, wk)
+        todo = [(r.id, r.payload, r.rules_version) for r in _todo(sess, wk)]
     counts = {"ready": 0, "withheld": 0, "failed": 0, "over_quota": 0}
     fabric = Fabric(s)
-    for signal_id, payload in todo:
+    for signal_id, payload, rules_version in todo:
         if made >= quota:
             counts["over_quota"] += 1
             with db.session() as sess:
@@ -615,27 +649,96 @@ def write_week(s, week, now=None) -> dict:
         card = _card_for(s, payload, fabric)
         counts[card["status"]] += 1
         made += card["status"] == "ready"
-        with db.session() as sess:
-            sess.add(
-                db.InsightCard(
-                    signal_id=signal_id,
-                    signal_type=payload["signal_type"],
-                    day=now.date().isoformat(),
-                    week=wk,
-                    status=card["status"],
-                    body=card["body"],
-                    check=card["check"],
-                    materials=card["materials"],
-                    tags=payload["tags"],
-                    order_key=payload["order_key"],
-                    rules_version=payload["rules_version"],
-                    model=card.get("model"),
+        _store(signal_id, payload, rules_version, card, wk, _today(now))
+    return counts
+
+
+def write_only(s, week, nct: str, now=None) -> dict:
+    """M4-R7, a person's top-up: the card signal of `nct` (week not later than `week`) that is queued, failed
+    or over_quota gets a card, whatever the week's quota; one with a ready card is left. Written with the
+    card's week = `week`. The limit of failed cards does not apply: a person asked."""
+    now = now or datetime.now(UTC)
+    wk = date.fromisoformat(week) if isinstance(week, str) else week
+    with db.session() as sess:
+        rows = list(
+            sess.scalars(
+                select(db.InsightSignal).where(
+                    db.InsightSignal.object_key == nct,
+                    db.InsightSignal.disposition == "card",
+                    db.InsightSignal.week <= wk,
+                    db.InsightSignal.card_state.in_(("queued", "failed", "over_quota")),
                 )
             )
-            sess.get(db.InsightSignal, signal_id).card_state = (
-                "failed" if card["status"] == "failed" else "done"
-            )
+        )
+        cards_of = _history(sess, rows)
+        todo = [
+            (r.id, r.payload, r.rules_version)
+            for r in sorted(rows, key=_rule_order)
+            if not any(c.status == "ready" for c in cards_of.get(r.id, []))
+        ]
+    counts = {"ready": 0, "withheld": 0, "failed": 0}
+    fabric = Fabric(s)
+    for signal_id, payload, rules_version in todo:
+        card = _card_for(s, payload, fabric)
+        counts[card["status"]] += 1
+        _store(signal_id, payload, rules_version, card, wk, _today(now))
     return counts
+
+
+def _urgent_rows(sess, wk: date) -> list[db.InsightSignal]:
+    """The week's card signals with the jiangsu tag, in rule order."""
+    rows = sess.scalars(
+        select(db.InsightSignal).where(
+            db.InsightSignal.disposition == "card",
+            db.InsightSignal.week == wk,
+            db.InsightSignal.signal_type == "S1",
+        )
+    )
+    return sorted((r for r in rows if "jiangsu" in (r.tags or [])), key=_rule_order)
+
+
+def write_urgent(s, now=None) -> dict:
+    """M4-R3, the day's cards: a card signal of this week (Beijing) with the jiangsu tag and no ready or
+    withheld card (queued or failed) gets one, in rule order, at most `urgent_per_day` cards a day, and none
+    once the week holds its quota of ready cards (what is left waits for Monday's `--week`)."""
+    now = now or datetime.now(UTC)
+    today = _today(now)
+    wk = _monday(today)
+    rule = detectors.rules("s1")["quota"]
+    with db.session() as sess:
+        made = _ready_count(sess, wk)
+        written = sess.scalar(
+            select(func.count())
+            .select_from(db.InsightCard)
+            .where(db.InsightCard.day == today.isoformat(), db.InsightCard.week == wk)
+        )
+        rows = [r for r in _urgent_rows(sess, wk) if r.card_state in ("queued", "failed")]
+        cards_of = _history(sess, rows)
+        todo = [
+            (r.id, r.payload, r.rules_version)
+            for r in rows
+            if not {"ready", "withheld"} & {c.status for c in cards_of.get(r.id, [])}
+        ]
+    slots = rule["urgent_per_day"] - (written or 0)
+    counts = {"ready": 0, "withheld": 0, "failed": 0}
+    fabric = Fabric(s)
+    for signal_id, payload, rules_version in todo:
+        if slots <= 0 or made >= rule["cards_per_week"]:
+            break
+        card = _card_for(s, payload, fabric)
+        counts[card["status"]] += 1
+        made += card["status"] == "ready"
+        slots -= 1
+        _store(signal_id, payload, rules_version, card, wk, today)
+    return counts
+
+
+def urgent_preview(as_of: date) -> list[str]:
+    """What `--urgent` would take on `as_of`: the first `urgent_per_day` jiangsu card signals of that date's
+    week, whether or not they have a card. Reads only."""
+    with db.session() as sess:
+        rows = _urgent_rows(sess, _monday(as_of))
+        return [r.object_key for r in rows[: detectors.rules("s1")["quota"]["urgent_per_day"]]]
 
 
 def round_s1(*, now=None) -> dict:
@@ -732,30 +835,64 @@ def refresh_why(fabric=None) -> dict:
     return counts
 
 
-def main(argv=None) -> None:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="S1 round (no argument), the week's cards (--week [--rewrite]) or --refresh-why"
+        description="S1 round (no argument), the week's cards (--week [--rewrite | --only NCT]), "
+        "the day's cards (--urgent [--dry-run --as-of DATE]) or --refresh-why"
     )
     parser.add_argument("--week", help="Monday of the week, YYYY-MM-DD")
     parser.add_argument(
         "--rewrite", action="store_true", help="with --week: supersede the week's cards first"
     )
+    parser.add_argument("--only", help="with --week: write only this registration number, off the quota")
+    parser.add_argument("--urgent", action="store_true", help="the day's cards for jiangsu deviations")
+    parser.add_argument("--dry-run", action="store_true", help="with --urgent: list, write nothing")
+    parser.add_argument("--as-of", help="with --urgent --dry-run: the date, YYYY-MM-DD")
     parser.add_argument(
         "--refresh-why", action="store_true", help="rebuild why and fixed gaps of ready cards"
     )
+    return parser
+
+
+def _check_args(parser, args) -> None:
+    if (args.rewrite or args.only) and not args.week:
+        parser.error("--rewrite and --only need --week")
+    if args.rewrite and args.only:
+        parser.error("--rewrite and --only are not used together")
+    if (args.dry_run or args.as_of) and not args.urgent:
+        parser.error("--dry-run and --as-of go with --urgent")
+    if args.as_of and not args.dry_run:
+        parser.error("--as-of goes with --dry-run")
+    if (args.urgent and args.refresh_why) or (
+        (args.urgent or args.refresh_why) and (args.week or args.rewrite)
+    ):
+        parser.error("--urgent and --refresh-why are used on their own")
+
+
+def _emit(data: dict) -> None:
+    print(json.dumps(data, ensure_ascii=False))
+
+
+def main(argv=None) -> None:
+    parser = _parser()
     args = parser.parse_args(argv)
-    if args.rewrite and not args.week:
-        parser.error("--rewrite needs --week")
-    if args.refresh_why and (args.week or args.rewrite):
-        parser.error("--refresh-why is used on its own")
-    if args.refresh_why:
-        print(json.dumps(refresh_why(), ensure_ascii=False))
+    _check_args(parser, args)
+    if args.urgent and args.dry_run:
+        as_of = date.fromisoformat(args.as_of) if args.as_of else _today(datetime.now(UTC))
+        _emit({"urgent": urgent_preview(as_of)})
+    elif args.urgent:
+        _emit(write_urgent(settings()))
+    elif args.refresh_why:
+        _emit(refresh_why())
+    elif args.week and args.only:
+        date.fromisoformat(args.week)
+        _emit(write_only(settings(), args.week, args.only))
     elif args.week:
         date.fromisoformat(args.week)
         done = {"superseded": rewrite_week(args.week)} if args.rewrite else {}
-        print(json.dumps({**done, **write_week(settings(), args.week)}, ensure_ascii=False))
+        _emit({**done, **write_week(settings(), args.week)})
     else:
-        print(json.dumps(round_s1(), ensure_ascii=False))
+        _emit(round_s1())
 
 
 if __name__ == "__main__":
