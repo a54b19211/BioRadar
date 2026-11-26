@@ -1,0 +1,20 @@
+{
+  "signal": "S1",
+  "version": "s1.2026-11-25.1",
+  "note": "试验登记变化。只由人改；改了把 version 加一（PRD 08 R4）。",
+  "scope": {
+    "sponsor_country": ["CN", "HK", "MO"],
+    "phases": ["PHASE2", "PHASE3"]
+  },
+  "triggers": {
+    "new_registration_days": 30,
+    "status_to": ["TERMINATED", "SUSPENDED", "WITHDRAWN", "COMPLETED", "RECRUITING", "ACTIVE_NOT_RECRUITING"],
+    "enrollment_drop_ratio": 0.3,
+    "primary_outcome_changed": true,
+    "primary_completion_delay_days": 180,
+    "sponsor_changed": true
+  },
+  "bad_news": ["status:TERMINATED", "status:SUSPENDED", "status:WITHDRAWN", "enrollment_drop", "primary_outcome_change"],
+  "order": ["jiangsu", "phase3", "bad_news", "sources"],
+  "quota": {"cards_per_day": 20, "brief_per_week": 4}
+}

@@ -1,0 +1,38 @@
+"""Atlas (对象册) as the radar reads it: trials, their sponsor and its country, by strong id (NCT)."""
+
+import httpx
+
+from bioradar import guard
+from bioradar.config import Settings
+
+
+class AtlasError(Exception):
+    def __init__(self, code, message=""):
+        super().__init__(f"{code}: {message}")
+        self.code = code
+
+
+class Atlas:
+    def __init__(self, settings: Settings, client: httpx.Client | None = None):
+        self.client = client or httpx.Client(base_url=settings.atlas_url, timeout=600)
+        self.headers = {"Authorization": f"Bearer {settings.atlas_token}"} if settings.atlas_token else {}
+
+    def _call(self, method, path, **kwargs):
+        guard.check()
+        try:
+            response = self.client.request(method, path, headers=self.headers, **kwargs)
+        except httpx.HTTPError as exc:
+            raise AtlasError("unreachable", str(exc)[:200]) from exc
+        if response.status_code == 404:
+            return None
+        if response.status_code >= 400:
+            raise AtlasError(f"http_{response.status_code}", response.text[:300])
+        return response.json()
+
+    def sync_trials(self, version_ids):
+        """Atlas reads these ClinicalTrials versions from Fabric; records trial, sponsor, drug claims."""
+        return self._call("POST", "/api/objects/sync-trials", json={"version_ids": list(version_ids)})
+
+    def trial(self, nct):
+        """{nct, phase, status, sponsor {object_id, name, country, country_method}, drugs} or None."""
+        return self._call("GET", f"/api/objects/trials/{nct}")

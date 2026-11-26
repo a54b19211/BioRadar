@@ -953,3 +953,48 @@ def usage():
         }
         for day, service, calls, requests, tokens in rows
     ]
+
+
+class MarkIn(BaseModel):
+    mark: Literal["worth", "not_worth", "known"]
+
+
+@app.get("/api/cards", dependencies=api)
+def cards_list(day: str | None = None, status: str = "ready", limit: int = 50):
+    from bioradar.research import cards
+
+    with db.session() as s:
+        q = select(db.InsightCard).where(db.InsightCard.status == status)
+        if day:
+            q = q.where(db.InsightCard.day == day)
+        rows = list(s.scalars(q.order_by(db.InsightCard.created_at.desc()).limit(min(limit, 200))))
+        rows.sort(key=lambda r: (r.day, r.order_key), reverse=False)
+        return [cards.card_view(r) for r in rows]
+
+
+@app.get("/api/cards/brief", dependencies=api)
+def cards_brief(week_start: str):
+    from bioradar.research import cards
+
+    return cards.brief(week_start)
+
+
+@app.get("/api/cards/{card_id}", dependencies=api)
+def card_get(card_id: str):
+    from bioradar.research import cards
+
+    with db.session() as s:
+        row = s.get(db.InsightCard, card_id)
+        if row is None:
+            raise analyses.NotFound(card_id)
+        marks = list(s.scalars(select(db.CardMark).where(db.CardMark.card_id == card_id)))
+        return cards.card_view(row, marks)
+
+
+@app.post("/api/cards/{card_id}/mark")
+def card_mark(card_id: str, body: MarkIn, user: db.User = Depends(require("analyst"))):
+    with db.session() as s:
+        if s.get(db.InsightCard, card_id) is None:
+            raise analyses.NotFound(card_id)
+        s.add(db.CardMark(card_id=card_id, user_id=user.id, user_name=user.name, mark=body.mark))
+    return {"card_id": card_id, "mark": body.mark}

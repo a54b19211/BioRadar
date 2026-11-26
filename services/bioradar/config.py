@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     semantic_search: bool = False
     graph_lookup: bool = False  # look question objects up in the human-reviewed graph through Fabric
 
+    # Atlas (对象册): trials, sponsors and their country by strong id (research/detectors.py).
+    atlas_url: str = "http://127.0.0.1:8100"
+    atlas_token: str = ""
+
     # Professional services. Empty URL means the step is skipped and reported as not run.
     planner_url: str = ""
     planner_token: str = ""

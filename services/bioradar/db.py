@@ -834,6 +834,64 @@ def _sessions():
     return sessionmaker(engine(), expire_on_commit=False)
 
 
+class InsightSignal(Base):
+    """A detector hit (research/detectors.py): one per signal type and fixed version.
+    card_state: queued | done | failed."""
+
+    __tablename__ = "insight_signals"
+    __table_args__ = (UniqueConstraint("signal_type", "version_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    signal_type: Mapped[str] = mapped_column(String(10))
+    object_key: Mapped[str] = mapped_column(String(100))
+    version_id: Mapped[str] = mapped_column(String(64))
+    from_version_id: Mapped[str | None] = mapped_column(String(64))
+    rules_version: Mapped[str] = mapped_column(String(40))
+    payload: Mapped[dict] = mapped_column(Json)
+    tags: Mapped[list] = mapped_column(Json)
+    order_key: Mapped[list] = mapped_column(Json)
+    card_state: Mapped[str] = mapped_column(String(10), default="queued")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class InsightCard(Base):
+    """An insight card (research/cards.py). status: ready | withheld (no checked fact left) | failed."""
+
+    __tablename__ = "insight_cards"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    signal_id: Mapped[str] = mapped_column(ForeignKey("insight_signals.id"))
+    signal_type: Mapped[str] = mapped_column(String(10))
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    status: Mapped[str] = mapped_column(String(10))
+    body: Mapped[dict] = mapped_column(Json)
+    check: Mapped[dict] = mapped_column(Json)
+    materials: Mapped[list] = mapped_column(Json)
+    tags: Mapped[list] = mapped_column(Json)
+    order_key: Mapped[list] = mapped_column(Json)
+    rules_version: Mapped[str] = mapped_column(String(40))
+    model: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class CardMark(Base):
+    """An expert's mark on a card: worth | not_worth | known, with who and when."""
+
+    __tablename__ = "card_marks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    card_id: Mapped[str] = mapped_column(ForeignKey("insight_cards.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36))
+    user_name: Mapped[str] = mapped_column(String(80))
+    mark: Mapped[str] = mapped_column(String(12))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class InsightCursor(Base):
+    """How far a detector has read Fabric's change feed."""
+
+    __tablename__ = "insight_cursors"
+    name: Mapped[str] = mapped_column(String(20), primary_key=True)
+    value: Mapped[int] = mapped_column(Integer, default=0)
+
+
 @contextmanager
 def session():
     guard.check()
