@@ -1,0 +1,204 @@
+"""Replay S1 signals under the current rules (M1-R9), in place and without the model:
+
+    python -m bioradar.research.replay [--from-rules VERSION]
+
+Each signal of the old rules version is re-evaluated from Fabric's diff and version text, updated in place
+(payload.events, event_class, gate, disposition, tags, order_key, event_date, week, rules_version), its card
+state and cards put right, and its old and new evaluations kept in insight_signal_history. No card is
+written; a signal that now needs one is queued for `cards --week`. The comparison file is built from the
+history table, so running it again changes nothing and prints the same numbers."""
+
+import argparse
+import json
+import logging
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy import select
+
+from bioradar import db
+from bioradar.adapters.fabric import CURRENT, Fabric
+from bioradar.config import settings
+from bioradar.research import cards, detectors
+
+log = logging.getLogger("bioradar")
+OUT_DIR = "/data/tmp"
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _evaluate(fabric, rule: dict, mnc: dict, sig: db.InsightSignal) -> dict:
+    """The current rules' verdict on the signal's version; one with no event at all is a ledger entry."""
+    payload, now = sig.payload, _aware(sig.created_at)
+    cutoff = datetime.now(UTC).isoformat()
+    diff = (
+        fabric.registry_changes(
+            detectors.SOURCE, [sig.version_id], is_demo=False, mode=CURRENT, cutoff=cutoff
+        ).get(sig.version_id)
+        or {}
+    )
+    version = detectors.fetch_version(fabric, sig.object_key, sig.version_id, cutoff)
+    first = (
+        detectors._first_posted(fabric, sig.object_key, sig.version_id, cutoff)
+        if not diff.get("from_version_id")
+        else None
+    )
+    found = detectors.evaluate(
+        trial=payload.get("trial") or {},
+        version=version,
+        diff=diff,
+        first_posted=first,
+        rule=rule,
+        mnc_rule=mnc,
+        now=now,
+    )
+    if found is not None:
+        return found
+    return {
+        "events": [],
+        "event_class": "normal",
+        "gate": {},
+        "disposition": "ledger",
+        "tags": [],
+        "order_key": [1] * len(rule["order"]),
+        "event_date": sig.event_date.isoformat() if sig.event_date else None,
+        "week": sig.week.isoformat() if sig.week else None,
+    }
+
+
+def _card_status(rows: list[db.InsightCard]) -> str | None:
+    """ready if any card is; else the latest card's status; None without a card."""
+    if any(c.status == "ready" for c in rows):
+        return "ready"
+    return max(rows, key=lambda c: c.created_at).status if rows else None
+
+
+def _has_row(sess, signal_id: str, rules_version: str) -> bool:
+    return (
+        sess.scalar(
+            select(db.InsightSignalHistory.id).where(
+                db.InsightSignalHistory.signal_id == signal_id,
+                db.InsightSignalHistory.rules_version == rules_version,
+            )
+        )
+        is not None
+    )
+
+
+def _apply(sess, sig: db.InsightSignal, found: dict, rules_version: str) -> None:
+    """Steps 2-5 for one signal: the old row, the in-place update, the cards, the new row."""
+    old = sig.rules_version
+    rows = list(sess.scalars(select(db.InsightCard).where(db.InsightCard.signal_id == sig.id)))
+    if not _has_row(sess, sig.id, old):
+        sess.add(
+            db.InsightSignalHistory(
+                signal_id=sig.id,
+                rules_version=old,
+                events=sig.payload.get("triggers") or [],
+                card_status=_card_status(rows),
+                evaluated_at=sig.created_at,
+            )
+        )
+    fields = {k: found[k] for k in ("events", "event_class", "gate", "disposition", "tags", "order_key")}
+    fields.update(event_date=found["event_date"], week=found["week"], rules_version=rules_version)
+    sig.payload = {**{k: v for k, v in sig.payload.items() if k != "triggers"}, **fields}
+    sig.rules_version, sig.tags, sig.order_key = rules_version, found["tags"], found["order_key"]
+    sig.event_class, sig.disposition, sig.gate = found["event_class"], found["disposition"], found["gate"]
+    sig.event_date, sig.week = cards._day(found["event_date"]), cards._day(found["week"])
+    ready = [c for c in rows if c.status == "ready"]
+    if found["disposition"] != "card":
+        sig.card_state = "none"
+        for c in ready:
+            c.status = "superseded"
+    else:
+        sig.card_state = "done" if ready else "queued"
+        for c in ready:
+            c.week = sig.week
+    if not _has_row(sess, sig.id, rules_version):
+        sess.add(
+            db.InsightSignalHistory(
+                signal_id=sig.id,
+                rules_version=rules_version,
+                event_class=found["event_class"],
+                disposition=found["disposition"],
+                events=found["events"],
+                gate=found["gate"],
+                card_status=_card_status(rows),
+            )
+        )
+
+
+def _report(sess, from_rules: str | None, to_rules: str) -> dict:
+    """The comparison, read from the history table: each signal's old row against its latest row."""
+    hist: dict[str, list[db.InsightSignalHistory]] = {}
+    for h in sess.scalars(select(db.InsightSignalHistory).order_by(db.InsightSignalHistory.evaluated_at)):
+        hist.setdefault(h.signal_id, []).append(h)
+    names = {i: k for i, k in sess.execute(select(db.InsightSignal.id, db.InsightSignal.object_key))}
+    rows, ready, after = [], 0, {"card": 0, "listed": 0, "ledger": 0}
+    for signal_id, items in hist.items():
+        old = [
+            h for h in items if (h.rules_version == from_rules if from_rules else h.rules_version != to_rules)
+        ]
+        if not old:
+            continue
+        first, last = old[0], items[-1]
+        ready += first.card_status == "ready"
+        after[last.disposition] = after.get(last.disposition, 0) + 1
+        rows.append(
+            {
+                "nct": names[signal_id],
+                "old_kinds": [e.get("kind") for e in first.events],
+                "old_card_status": first.card_status,
+                "events": last.events,
+                "gate": last.gate,
+                "disposition": last.disposition,
+            }
+        )
+    rows.sort(key=lambda r: r["nct"])
+    return {
+        "from_rules": from_rules,
+        "to_rules": to_rules,
+        "before": {"signals": len(rows), "cards_ready": ready},
+        "after": after,
+        "rows": rows,
+    }
+
+
+def replay(from_rules: str | None = None, *, fabric=None, out_dir: str = OUT_DIR) -> dict:
+    """Re-evaluate the S1 signals of `from_rules` (all not on the current version without it), write the
+    comparison file and return it with `errors`, the signals Fabric could not answer for (skipped)."""
+    rule, mnc = detectors.rules("s1"), detectors.mnc()
+    current = rule["version"]
+    fabric = fabric or Fabric(settings())
+    with db.session() as sess:
+        q = select(db.InsightSignal.id).where(db.InsightSignal.signal_type == "S1")
+        q = q.where(
+            db.InsightSignal.rules_version == from_rules
+            if from_rules
+            else db.InsightSignal.rules_version != current
+        )
+        ids = list(sess.scalars(q.order_by(db.InsightSignal.created_at, db.InsightSignal.id)))
+    errors = 0
+    for signal_id in ids:
+        try:
+            with db.session() as sess:
+                sig = sess.get(db.InsightSignal, signal_id)
+                found = _evaluate(fabric, rule, mnc, sig)
+                _apply(sess, sig, found, current)
+        except Exception as exc:  # one signal Fabric cannot answer for must not stop the batch
+            errors += 1
+            log.warning("replay skipped %s: %s", signal_id, exc)
+    with db.session() as sess:
+        report = _report(sess, from_rules, current)
+    Path(out_dir, f"s1-replay-{current}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
+    return {**report, "errors": errors}
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    parser = argparse.ArgumentParser(description="Replay S1 signals under the current rules")
+    parser.add_argument("--from-rules", help="rules version of the signals to replay")
+    args = parser.parse_args()
+    print(json.dumps(replay(args.from_rules), ensure_ascii=False))

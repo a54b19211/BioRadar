@@ -2,12 +2,13 @@
 
 import uuid
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from functools import lru_cache
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -789,8 +790,8 @@ class Review(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
-# The radar's own measurement chain from before Fabric took it over (docs/设计.md 决策 0010): kept as it is, read
-# only. PostgreSQL refuses any write to these tables (migration 0023); a session refuses one before it is
+# The radar's own measurement chain from before Fabric took it over (docs/设计.md 决策 0010): kept as it is,
+# read only. PostgreSQL refuses any write to these tables (migration 0023); a session refuses one before it is
 # sent.
 FROZEN_HISTORY = frozenset(
     {
@@ -836,7 +837,7 @@ def _sessions():
 
 class InsightSignal(Base):
     """A detector hit (research/detectors.py): one per signal type and fixed version.
-    card_state: queued | done | failed."""
+    card_state: queued | done | failed | none | over_quota. disposition: card | listed | ledger."""
 
     __tablename__ = "insight_signals"
     __table_args__ = (UniqueConstraint("signal_type", "version_id"),)
@@ -851,10 +852,31 @@ class InsightSignal(Base):
     order_key: Mapped[list] = mapped_column(Json)
     card_state: Mapped[str] = mapped_column(String(10), default="queued")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    event_class: Mapped[str | None] = mapped_column(String(20))
+    disposition: Mapped[str | None] = mapped_column(String(20))
+    gate: Mapped[dict | None] = mapped_column(Json)
+    event_date: Mapped[date | None] = mapped_column(Date)
+    week: Mapped[date | None] = mapped_column(Date)
+
+
+class InsightSignalHistory(Base):
+    """One evaluation of a signal under one rules version (first detection or replay)."""
+
+    __tablename__ = "insight_signal_history"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    signal_id: Mapped[str] = mapped_column(ForeignKey("insight_signals.id"))
+    rules_version: Mapped[str] = mapped_column(String(40))
+    event_class: Mapped[str | None] = mapped_column(String(20))
+    disposition: Mapped[str | None] = mapped_column(String(20))
+    events: Mapped[list] = mapped_column(Json)
+    gate: Mapped[dict | None] = mapped_column(Json)
+    card_status: Mapped[str | None] = mapped_column(String(10))
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class InsightCard(Base):
-    """An insight card (research/cards.py). status: ready | withheld (no checked fact left) | failed."""
+    """An insight card (research/cards.py). status: ready | withheld (no checked fact left) | failed |
+    superseded (replaced by a replay under newer rules)."""
 
     __tablename__ = "insight_cards"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -870,6 +892,7 @@ class InsightCard(Base):
     rules_version: Mapped[str] = mapped_column(String(40))
     model: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    week: Mapped[date | None] = mapped_column(Date)
 
 
 class CardMark(Base):

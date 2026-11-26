@@ -1,13 +1,15 @@
 """Insight cards (初步观点卡, PRD 08 4.3.2-4.3.4): a signal -> the model writes five columns -> BioCheck
 checks every sentence -> what failed is removed -> stored. A round is: detect (research/detectors.py),
-queue the signals, write cards for the best-ordered ones up to the day's quota.
+queue the signals (a round writes no card); `--week` writes the week's cards for the queued card signals,
+best-ordered first, up to the week's quota.
 
 Columns: 发生了什么 (facts, each citing a material), 为什么值得看 (reason tags), 逻辑 (each line fact or
 inference), 反面和缺口, 可以往哪写. Materials are Fabric's own texts of the two fixed versions: the field diff
 and the current version's text. The model writes; it never decides what is pushed up - the rules do."""
 
+import argparse
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -23,16 +25,21 @@ log = logging.getLogger("bioradar")
 
 TAG_TEXT = {
     "jiangsu": "涉及江苏（试验点在江苏）",
-    "phase3": "三期试验",
-    "bad_news": "坏消息类变化（终止、暂停、撤回、减员或换主要终点）",
+    "key_trial": "有份量的试验（三期或随机且计划人数≥200）",
+    "stopped": "试验停止（终止、暂停或撤回）",
 }
 TRIGGER_TEXT = {
     "new_registration": "新登记",
-    "enrollment_drop": "计划人数大幅下降",
-    "primary_outcome_change": "主要终点被改",
+    "enrollment_cut": "计划人数下调",
+    "under_enrolled": "实际入组低于计划",
+    "primary_outcome_swap": "主要终点有增删",
+    "primary_outcome_wording": "主要终点只改了写法",
     "completion_delay": "主要完成日期推迟",
+    "completion_earlier": "主要完成日期提前",
     "sponsor_change": "申办方变更",
+    "results_posted": "结果已公布",
 }
+MAX_FAILED = 3
 MATERIAL_CHARS = 6000
 
 
@@ -68,7 +75,7 @@ def materials(signal: dict) -> list[dict]:
         if c.get("material"):
             old, new = detectors._value(c.get("old_value")), detectors._value(c.get("new_value"))
             lines.append(f"{c['field']}：{old} → {new}")
-    for h in signal["triggers"]:
+    for h in signal["events"]:
         if h["kind"] == "new_registration":
             lines.append(f"首次登记公布日期：{h['new']}")
     out = [{"id": "m1", "version_id": signal["version_id"], "text": "\n".join(lines)}]
@@ -82,7 +89,7 @@ def why(signal: dict) -> list[str]:
     sponsor = trial.get("sponsor") or {}
     method = "（模型判定）" if sponsor.get("country_method") == "model" else ""
     out = [f"申办方 {sponsor.get('name')} 是中国机构{method}", f"阶段 {'/'.join(trial.get('phase') or [])}"]
-    out += [TRIGGER_TEXT.get(h["kind"], "状态变为 " + h["kind"].split(":")[-1]) for h in signal["triggers"]]
+    out += [TRIGGER_TEXT.get(h["kind"], "状态变为 " + h["kind"].split(":")[-1]) for h in signal["events"]]
     out += [TAG_TEXT[t] for t in signal["tags"] if t in TAG_TEXT]
     return out
 
@@ -122,7 +129,7 @@ def write_card(s, signal: dict) -> dict:
     """One card for one signal: {status, body, check, materials, model}."""
     mats = materials(signal)
     payload = {
-        "signal": {k: signal[k] for k in ("object_key", "title", "triggers", "tags")},
+        "signal": {k: signal[k] for k in ("object_key", "title", "events", "tags")},
         "why": why(signal),
         "materials": mats,
     }
@@ -151,8 +158,13 @@ def _cursor(sess, name) -> db.InsightCursor:
     return row
 
 
+def _day(text) -> date | None:
+    return date.fromisoformat(text) if text else None
+
+
 def queue(signals: list[dict]) -> int:
-    """Store new signals once per (type, version)."""
+    """Store new signals once per (type, version), with a history row of the evaluation. A card signal waits
+    as queued; the others need no card (none)."""
     added = 0
     with db.session() as sess:
         for sig in signals:
@@ -164,43 +176,89 @@ def queue(signals: list[dict]) -> int:
             )
             if exists:
                 continue
+            row = db.InsightSignal(
+                signal_type=sig["signal_type"],
+                object_key=sig["object_key"],
+                version_id=sig["version_id"],
+                from_version_id=sig["from_version_id"],
+                rules_version=sig["rules_version"],
+                payload=sig,
+                tags=sig["tags"],
+                order_key=sig["order_key"],
+                card_state="queued" if sig["disposition"] == "card" else "none",
+                event_class=sig["event_class"],
+                disposition=sig["disposition"],
+                gate=sig["gate"],
+                event_date=_day(sig["event_date"]),
+                week=_day(sig["week"]),
+            )
+            sess.add(row)
+            sess.flush()
             sess.add(
-                db.InsightSignal(
-                    signal_type=sig["signal_type"],
-                    object_key=sig["object_key"],
-                    version_id=sig["version_id"],
-                    from_version_id=sig["from_version_id"],
+                db.InsightSignalHistory(
+                    signal_id=row.id,
                     rules_version=sig["rules_version"],
-                    payload=sig,
-                    tags=sig["tags"],
-                    order_key=sig["order_key"],
+                    event_class=sig["event_class"],
+                    disposition=sig["disposition"],
+                    events=sig["events"],
+                    gate=sig["gate"],
+                    card_status=None,
                 )
             )
             added += 1
     return added
 
 
-def write_due(s, *, now=None) -> dict:
-    """Cards for queued signals in rule order, up to today's quota."""
+def _todo(sess, week: date) -> list[db.InsightSignal]:
+    """Card signals up to `week` still owed a card, in rule order: order_key, newer event_date, object_key."""
+    rows = list(
+        sess.scalars(
+            select(db.InsightSignal).where(
+                db.InsightSignal.disposition == "card",
+                db.InsightSignal.week <= week,
+                db.InsightSignal.card_state.in_(("queued", "failed")),
+            )
+        )
+    )
+    states = {}
+    cards = select(db.InsightCard.signal_id, db.InsightCard.status).where(
+        db.InsightCard.signal_id.in_([r.id for r in rows])
+    )
+    for signal_id, status in sess.execute(cards):
+        states.setdefault(signal_id, []).append(status)
+
+    def owed(r):
+        got = states.get(r.id, [])
+        return not {"ready", "withheld"} & set(got) and got.count("failed") < MAX_FAILED
+
+    rows = [r for r in rows if owed(r)]
+    rows.sort(key=lambda r: (r.order_key, -(r.event_date or date.min).toordinal(), r.object_key))
+    return rows
+
+
+def write_week(s, week, now=None) -> dict:
+    """Cards for the card signals up to `week`, in rule order, until the week holds its quota of ready
+    cards; the signals left over are marked over_quota. No lower bound: zero cards is a normal end."""
     now = now or datetime.now(UTC)
-    day = now.date().isoformat()
-    quota = detectors.rules("s1")["quota"]["cards_per_day"]
+    wk = date.fromisoformat(week) if isinstance(week, str) else week
+    quota = detectors.rules("s1")["quota"]["cards_per_week"]
     with db.session() as sess:
         made = (
             sess.scalar(
                 select(func.count())
                 .select_from(db.InsightCard)
-                .where(db.InsightCard.day == day, db.InsightCard.status == "ready")
+                .where(db.InsightCard.week == wk, db.InsightCard.status == "ready")
             )
             or 0
         )
-        todo = list(sess.scalars(select(db.InsightSignal).where(db.InsightSignal.card_state == "queued")))
-        todo.sort(key=lambda r: (r.order_key, r.created_at))
-        payloads = [(r.id, r.payload) for r in todo]
-    counts = {"ready": 0, "withheld": 0, "failed": 0}
-    for signal_id, payload in payloads:
+        todo = [(r.id, r.payload) for r in _todo(sess, wk)]
+    counts = {"ready": 0, "withheld": 0, "failed": 0, "over_quota": 0}
+    for signal_id, payload in todo:
         if made >= quota:
-            break
+            counts["over_quota"] += 1
+            with db.session() as sess:
+                sess.get(db.InsightSignal, signal_id).card_state = "over_quota"
+            continue
         card = write_card(s, payload)
         counts[card["status"]] += 1
         made += card["status"] == "ready"
@@ -209,7 +267,8 @@ def write_due(s, *, now=None) -> dict:
                 db.InsightCard(
                     signal_id=signal_id,
                     signal_type=payload["signal_type"],
-                    day=day,
+                    day=now.date().isoformat(),
+                    week=wk,
                     status=card["status"],
                     body=card["body"],
                     check=card["check"],
@@ -227,7 +286,7 @@ def write_due(s, *, now=None) -> dict:
 
 
 def round_s1(*, now=None) -> dict:
-    """Detect -> queue -> write. The cursor moves only after the signals are stored."""
+    """Detect -> queue. Writes no card (`--week` does). The cursor moves only after the signals are stored."""
     s = settings()
     fabric, atlas = Fabric(s), Atlas(s)
     with db.session() as sess:
@@ -236,7 +295,6 @@ def round_s1(*, now=None) -> dict:
     counts["queued"] = queue(signals)
     with db.session() as sess:
         _cursor(sess, "s1").value = cursor
-    counts["cards"] = write_due(s, now=now)
     log.info("insight s1 round: %s", counts)
     return counts
 
@@ -246,6 +304,7 @@ def card_view(card: db.InsightCard, marks=()) -> dict:
         "id": card.id,
         "signal_type": card.signal_type,
         "day": card.day,
+        "week": card.week.isoformat() if card.week else None,
         "status": card.status,
         "tags": card.tags,
         "rules_version": card.rules_version,
@@ -261,7 +320,7 @@ def brief(week_start: str) -> list[dict]:
     """The weekly brief: the week's ready cards, per signal type its quota, in rule order."""
     start = datetime.fromisoformat(week_start).date()
     days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
-    per_type = {"S1": detectors.rules("s1")["quota"]["brief_per_week"]}
+    per_type = {"S1": detectors.rules("s1")["quota"]["cards_per_week"]}
     with db.session() as sess:
         rows = list(
             sess.scalars(
@@ -279,4 +338,11 @@ def brief(week_start: str) -> list[dict]:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    print(round_s1())
+    parser = argparse.ArgumentParser(description="S1 round (no argument) or the week's cards (--week)")
+    parser.add_argument("--week", help="Monday of the week, YYYY-MM-DD")
+    args = parser.parse_args()
+    if args.week:
+        date.fromisoformat(args.week)
+        print(write_week(settings(), args.week))
+    else:
+        print(round_s1())

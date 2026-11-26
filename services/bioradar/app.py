@@ -960,13 +960,19 @@ class MarkIn(BaseModel):
 
 
 @app.get("/api/cards", dependencies=api)
-def cards_list(day: str | None = None, status: str = "ready", limit: int = 50):
+def cards_list(day: str | None = None, status: str = "ready", limit: int = 50, week: str | None = None):
     from bioradar.research import cards
 
+    try:
+        monday = datetime.strptime(week, "%Y-%m-%d").date() if week else None
+    except ValueError:
+        raise HTTPException(422, "week must be a date, YYYY-MM-DD") from None
     with db.session() as s:
         q = select(db.InsightCard).where(db.InsightCard.status == status)
         if day:
             q = q.where(db.InsightCard.day == day)
+        if monday:
+            q = q.where(db.InsightCard.week == monday)
         rows = list(s.scalars(q.order_by(db.InsightCard.created_at.desc()).limit(min(limit, 200))))
         rows.sort(key=lambda r: (r.day, r.order_key), reverse=False)
         return [cards.card_view(r) for r in rows]

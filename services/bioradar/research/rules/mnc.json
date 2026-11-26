@@ -1,0 +1,25 @@
+{
+  "version": "mnc.2026-11-27.1",
+  "orgs": [
+    {"name": "Pfizer", "keywords": ["pfizer"]},
+    {"name": "Novartis", "keywords": ["novartis"]},
+    {"name": "Roche", "keywords": ["roche", "genentech"]},
+    {"name": "Merck", "keywords": ["merck", "msd"]},
+    {"name": "Johnson & Johnson", "keywords": ["johnson & johnson", "janssen"]},
+    {"name": "AstraZeneca", "keywords": ["astrazeneca"]},
+    {"name": "Sanofi", "keywords": ["sanofi"]},
+    {"name": "GSK", "keywords": ["gsk", "glaxosmithkline"]},
+    {"name": "AbbVie", "keywords": ["abbvie"]},
+    {"name": "Bristol-Myers Squibb", "keywords": ["bristol"]},
+    {"name": "Eli Lilly", "keywords": ["lilly"]},
+    {"name": "Amgen", "keywords": ["amgen"]},
+    {"name": "Gilead", "keywords": ["gilead"]},
+    {"name": "Novo Nordisk", "keywords": ["novo nordisk"]},
+    {"name": "Bayer", "keywords": ["bayer"]},
+    {"name": "Boehringer Ingelheim", "keywords": ["boehringer"]},
+    {"name": "Takeda", "keywords": ["takeda"]},
+    {"name": "Daiichi Sankyo", "keywords": ["daiichi"]},
+    {"name": "Astellas", "keywords": ["astellas"]},
+    {"name": "Regeneron", "keywords": ["regeneron"]}
+  ]
+}
