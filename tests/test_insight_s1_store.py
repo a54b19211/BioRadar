@@ -89,12 +89,13 @@ def writer(monkeypatch):
     """cards.write_card replaced: records the order, answers the status set for the object (default ready)."""
     calls, answers = [], {}
 
-    def fake(s, payload):
+    def fake(s, payload, current=None, previous=None):
         calls.append(payload["object_key"])
         status = answers.get(payload["object_key"], "ready")
         return {"status": status, "body": {"happened": []}, "check": {}, "materials": [], "model": "fake"}
 
     monkeypatch.setattr(cards, "write_card", fake)
+    monkeypatch.setattr(cards, "_versions", lambda s, sig, fabric=None: ({}, None))
     return calls, answers
 
 
@@ -341,7 +342,7 @@ def test_replay_history_and_comparison(verdicts, tmp_path):
     assert by["NCTA"]["old_card_status"] == "ready" and by["NCTA"]["disposition"] == "listed"
     assert by["NCTB"]["old_card_status"] == "failed" and by["NCTB"]["gate"]["pass"] is True
     assert json.loads((tmp_path / f"s1-replay-{NEW}.json").read_text()) == {
-        k: v for k, v in out.items() if k != "errors"
+        k: v for k, v in out.items() if k not in ("errors", "refresh")
     }
 
 
@@ -367,9 +368,13 @@ def test_replay_twice_changes_nothing(verdicts, tmp_path):
     before = snapshot()
     again = replay.replay(OLD, fabric=Fabric(), out_dir=str(tmp_path))
     assert snapshot() == before
-    assert again == first
+
+    def plain(out):  # the refresh counts differ: the first run changes the card, the later ones find it right
+        return {k: v for k, v in out.items() if k != "refresh"}
+
+    assert plain(again) == plain(first)
     noarg = replay.replay(fabric=Fabric(), out_dir=str(tmp_path))  # nothing is left to replay
-    assert noarg == {**first, "from_rules": None} and snapshot() == before
+    assert plain(noarg) == {**plain(first), "from_rules": None} and snapshot() == before
 
 
 def test_replay_skips_what_fabric_cannot_answer_and_counts_it(verdicts, tmp_path):

@@ -6,7 +6,8 @@ Each signal of the old rules version is re-evaluated from Fabric's diff and vers
 (payload.events, event_class, gate, disposition, tags, order_key, event_date, week, rules_version), its card
 state and cards put right, and its old and new evaluations kept in insight_signal_history. No card is
 written; a signal that now needs one is queued for `cards --week`. The comparison file is built from the
-history table, so running it again changes nothing and prints the same numbers."""
+history table, so running it again changes nothing and prints the same numbers. At the end the ready cards'
+why and fixed gaps are refreshed (cards.refresh_why, M2-R8); its counts come back under `refresh`."""
 
 import argparse
 import json
@@ -168,7 +169,8 @@ def _report(sess, from_rules: str | None, to_rules: str) -> dict:
 
 def replay(from_rules: str | None = None, *, fabric=None, out_dir: str = OUT_DIR) -> dict:
     """Re-evaluate the S1 signals of `from_rules` (all not on the current version without it), write the
-    comparison file and return it with `errors`, the signals Fabric could not answer for (skipped)."""
+    comparison file and return it with `errors`, the signals Fabric could not answer for (skipped), and
+    `refresh`, the counts of the why refresh."""
     rule, mnc = detectors.rules("s1"), detectors.mnc()
     current = rule["version"]
     fabric = fabric or Fabric(settings())
@@ -193,7 +195,12 @@ def replay(from_rules: str | None = None, *, fabric=None, out_dir: str = OUT_DIR
     with db.session() as sess:
         report = _report(sess, from_rules, current)
     Path(out_dir, f"s1-replay-{current}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
-    return {**report, "errors": errors}
+    try:  # M2-R8: the kept cards get the current why and fixed gaps; a failure here is not the replay's
+        refresh = cards.refresh_why(fabric=fabric)
+    except Exception as exc:
+        log.warning("refresh-why after replay failed: %s", exc)
+        refresh = {"error": str(exc)[:200]}
+    return {**report, "errors": errors, "refresh": refresh}
 
 
 if __name__ == "__main__":

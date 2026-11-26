@@ -23,11 +23,6 @@ from bioradar.research import detectors
 
 log = logging.getLogger("bioradar")
 
-TAG_TEXT = {
-    "jiangsu": "涉及江苏（试验点在江苏）",
-    "key_trial": "有份量的试验（三期或随机且计划人数≥200）",
-    "stopped": "试验停止（终止、暂停或撤回）",
-}
 TRIGGER_TEXT = {
     "new_registration": "新登记",
     "enrollment_cut": "计划人数下调",
@@ -64,34 +59,269 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 1. 事实句只复述材料里写明的东西，数字、日期、名称照抄，每句标出引用的材料号；材料没写的不许当事实。
 2. 推断句写成"可能……"，只能建立在卡里的事实句上，标出用了哪几条事实句。
 3. 登记状态或字段改变本身不等于药物失败、疗效或安全结论；要给出其他可能的解释（反面）。
-4. 不打分，不预测概率。中文，简洁。"""
+4. 不打分，不预测概率。中文，简洁。
+5. "实际入组低于计划"和"计划人数下调"是两回事，按事件类型如实写。
+6. template_facts 是程序按差分写好的事实句，照原样保留，不要改写；你另写的事实句最多 3 条。"""
 
 
-def materials(signal: dict) -> list[dict]:
-    """m1: Fabric's field diff of the two fixed versions, one line per changed field (values as stored);
-    m2: the current version's text. Both name the version they come from."""
-    lines = [f"登记变化（上一版 {signal.get('from_version_id') or '无'}，本版 {signal['version_id']}）："]
-    for c in signal["diff"]:
-        if c.get("material"):
-            old, new = detectors._value(c.get("old_value")), detectors._value(c.get("new_value"))
-            lines.append(f"{c['field']}：{old} → {new}")
-    for h in signal["events"]:
-        if h["kind"] == "new_registration":
-            lines.append(f"首次登记公布日期：{h['new']}")
-    out = [{"id": "m1", "version_id": signal["version_id"], "text": "\n".join(lines)}]
+FIELD_NAME = {
+    "status": "试验状态",
+    "enrollment": "计划入组人数",
+    "primary_outcomes": "主要终点",
+    "primary_completion_date": "主要完成日期",
+    "lead_sponsor": "主申办方",
+    "has_results": "是否公布结果",
+    "study_first_post_date": "首次公布日期",
+    "enrollment_type": "人数类型",
+    "why_stopped": "停止原因",
+}
+NONE_TEXT = "无"
+HIDDEN = "（内容过长，未列出）"
+LONG_VALUE = 200
+DRUG_TEXT = (("DRUG", "药物"), ("BIOLOGICAL", "生物制品"), ("GENETIC", "基因治疗"))
+COUNTRY_METHOD = {"model": "模型判定", "reviewed": "已复核"}
+WHY_LAST = "份量标签目前只判三条：关键试验、合作方有跨国药企、江苏试验点；监管认定、交易、属地尚未接入。"
+GAP_GAP = "两版登记更新相隔 {days} 天，变化具体发生在其间哪一天，登记库接口不提供。"
+GAP_MODEL = "申办方国家是模型判定，未经人工复核。"
+GAP_SOURCE = "未核对申办方的公告和新闻稿（公告源尚未接入）。"
+GAP_PREFIXES = ("两版登记更新相隔", "申办方国家是模型判定", "未核对申办方的公告和新闻稿")
+GAP_DAYS = 90
+MAX_MODEL_FACTS = 3
+MAX_CITIES = 5
+
+
+def _show(value) -> str:
+    """A diff value as text: a dict's name, a short text as it is; empty, list, other dict or long: hidden."""
+    if isinstance(value, dict) and "name" in value:
+        value = value["name"]
+    if value is None or value == "" or isinstance(value, (list, dict)):
+        return HIDDEN
+    text = str(value)
+    return HIDDEN if len(text) > LONG_VALUE else text
+
+
+def _plain(value) -> str:
+    """A value inside a sentence: a dict's name, 无 when absent."""
+    if isinstance(value, dict):
+        value = value.get("name")
+    return NONE_TEXT if value is None or value == "" else str(value)
+
+
+def _beijing_day(value) -> str:
+    try:
+        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return NONE_TEXT
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(detectors.BEIJING).date().isoformat()
+
+
+def _event_line(e: dict) -> str:
+    old, new = e.get("old"), e.get("new")
+    missing_old = old is None or old == ""
+    old_text = NONE_TEXT if missing_old and not (new is None or new == "") else _show(old)
+    return f"{FIELD_NAME.get(e.get('field'), e.get('field'))}：{old_text} → {_show(new)}"
+
+
+def _other_fields(signal: dict) -> str:
+    used = {e.get("field") for e in signal.get("events") or []}
+    out: list[str] = []
+    for c in signal.get("diff") or []:
+        if c.get("material") and c.get("field") not in used and c.get("field") not in out:
+            out.append(c["field"])
+    return "，".join(out) or NONE_TEXT
+
+
+def m1_text(signal: dict, current: dict | None, previous: dict | None) -> str:
+    """Material m1 written by the program, line by line (M2-R1): ids and dates, one line per event, the
+    other changed fields. No model touches it."""
+    before = ((previous or {}).get("source_updated_at") or {}).get("value") or NONE_TEXT
+    seen = signal.get("first_seen_at") or (current or {}).get("first_seen_at")
+    lines = [
+        f"登记号：{signal['object_key']}；标题：{signal.get('title') or ''}",
+        f"本版登记更新公布日：{signal.get('event_date') or NONE_TEXT}；上一版登记更新公布日：{before}；"
+        f"我们看到本版：{_beijing_day(seen)}",
+        f"版本号：上一版 {signal.get('from_version_id') or NONE_TEXT}，本版 {signal['version_id']}",
+    ]
+    lines += [_event_line(e) for e in signal.get("events") or []]
+    lines.append(f"同一次更新里还改了：{_other_fields(signal)}")
+    return "\n".join(lines)
+
+
+def materials(signal: dict, current: dict | None = None, previous: dict | None = None) -> list[dict]:
+    """m1: the program's own account of the change; m2: the current version's text. Both name the version."""
+    out = [{"id": "m1", "version_id": signal["version_id"], "text": m1_text(signal, current, previous)}]
     if signal.get("text"):
         out.append({"id": "m2", "version_id": signal["version_id"], "text": signal["text"][:MATERIAL_CHARS]})
     return out
 
 
-def why(signal: dict) -> list[str]:
+def _percent(old, new) -> int:
+    """(old - new) / old * 100, rounded half up."""
+    return (200 * (old - new) + old) // (2 * old)
+
+
+def _outcome_raw(item) -> str:
+    if isinstance(item, dict):
+        item = item.get("measure") or item.get("name")
+    return str(item)
+
+
+def leftover_outcomes(added, removed) -> tuple[list[str], list[str]]:
+    """The added and removed outcome names (original text) left after the pairing of detectors._leftover:
+    each added name takes the first unpaired removed name that equals it or contains / is contained in it."""
+    free = [(detectors._outcome_name(x), x) for x in removed]
+    left = []
+    for item in added:
+        name = detectors._outcome_name(item)
+        pair = next((i for i, (r, _) in enumerate(free) if name == r or name in r or r in name), None)
+        if pair is None:
+            left.append(item)
+        else:
+            del free[pair]
+    return [_outcome_raw(x) for x in left], [_outcome_raw(x) for _, x in free]
+
+
+def _stop_reason(diff: list[dict]) -> str:
+    for c in diff:
+        new = detectors._value(c.get("new_value"))
+        if c.get("field") == "why_stopped" and c.get("material") and new not in (None, ""):
+            return f'登记的停止原因是："{new}"。'
+    return ""
+
+
+def _fact_text(e: dict, day: str, diff: list[dict]) -> str | None:
+    """The template sentence of one deviation event (M2-R2); None for an event the table has no row for."""
+    kind, old, new = e.get("kind"), e.get("old"), e.get("new")
+    head = f"登记方在 {day} 公布的更新中，"
+    if kind == "completion_delay":
+        days = (e.get("detail") or {}).get("days")
+        return f"{head}把主要完成日期从 {_plain(old)} 改为 {_plain(new)}，推迟 {days} 天。"
+    if kind in detectors.STOPPED:
+        return f"{head}把试验状态从 {_plain(old)} 改为 {_plain(new)}。" + _stop_reason(diff)
+    if kind == "enrollment_cut":
+        return f"{head}把计划入组人数从 {old} 改为 {new}，下调 {_percent(old, new)}%，人数类型仍是预计。"
+    if kind == "under_enrolled":
+        return f"{head}把入组人数由预计 {old} 人改为实际 {new} 人，比预计少 {_percent(old, new)}%。"
+    if kind == "primary_outcome_swap":
+        detail = e.get("detail") or {}
+        added, removed = leftover_outcomes(detail.get("added") or [], detail.get("removed") or [])
+        added_text, removed_text = "、".join(added) or NONE_TEXT, "、".join(removed) or NONE_TEXT
+        return f"{head}主要终点有增删：新增 {added_text}；删去 {removed_text}。"
+    if kind == "sponsor_change":
+        return f"{head}主申办方由 {_plain(old)} 改为 {_plain(new)}。"
+    return None
+
+
+def template_facts(signal: dict) -> list[dict]:
+    """One program-written fact sentence per deviation event the table covers, f1 on, citing m1."""
+    out: list[dict] = []
+    day = signal.get("event_date") or NONE_TEXT
+    for e in signal.get("events") or []:
+        text = _fact_text(e, day, signal.get("diff") or []) if e.get("class") == "deviation" else None
+        if text:
+            out.append({"id": f"f{len(out) + 1}", "kind": "fact", "text": text, "cites": ["m1"], "uses": []})
+    return out
+
+
+def _with_facts(draft: CardDraft, facts: list[dict]) -> CardDraft:
+    """Template sentences first, then at most MAX_MODEL_FACTS of the model's; a model sentence that takes a
+    template's id is dropped, and so is any logic line that restates a dropped one."""
+    taken = {f["id"] for f in facts}
+    own = [x for x in draft.happened if x.id not in taken][:MAX_MODEL_FACTS]
+    dropped = {x.id for x in draft.happened} - taken - {x.id for x in own}
+    return draft.model_copy(
+        update={
+            "happened": [*(Line(**f) for f in facts), *own],
+            "logic": [x for x in draft.logic if x.id not in dropped],
+        }
+    )
+
+
+def _drug_types(facts: dict) -> str:
+    found = {i.get("type") for i in detectors._items(facts.get("interventions"))}
+    return "、".join(text for key, text in DRUG_TEXT if key in found)
+
+
+def _key_trial_line(signal: dict, facts: dict) -> str:
+    phase = facts.get("phase")
+    if "PHASE3" in (phase if isinstance(phase, list) else [phase]):
+        return "关键试验：三期"
+    planned = detectors._planned(facts, {"changes": signal.get("diff") or []})
+    return f"关键试验：随机对照，计划 {NONE_TEXT if planned is None else planned} 人"
+
+
+def _mnc_line(facts: dict) -> str:
+    keywords = [k for org in detectors.mnc().get("orgs") or [] for k in org.get("keywords") or []]
+    names: list[str] = []
+    for c in detectors._items(facts.get("collaborators")):
+        name = str(c.get("name") or "")
+        if c.get("class") == "INDUSTRY" and any(k in name.lower() for k in keywords) and name not in names:
+            names.append(name)
+    return f"合作方有跨国药企：{'、'.join(names) or NONE_TEXT}"
+
+
+def _jiangsu_line(facts: dict) -> str:
+    sites = [
+        s for s in detectors._items(facts.get("locations")) if "jiangsu" in str(s.get("state") or "").lower()
+    ]
+    cities: list[str] = []
+    for site in sites:
+        city = str(site.get("city") or "")
+        if city and city not in cities:
+            cities.append(city)
+    shown = f"（{'、'.join(cities[:MAX_CITIES])}）" if cities else ""
+    return f"江苏试验点：{len(sites)} 个{shown}"
+
+
+def why(signal: dict, current: dict | None) -> list[str]:
+    """为什么值得看, all by the program (M2-R3): the object, the sponsor, one line of evidence per weight the
+    gate found, one line per event, and the fixed last line."""
+    facts = (current or {}).get("facts") or {}
     trial = signal.get("trial") or {}
     sponsor = trial.get("sponsor") or {}
-    method = "（模型判定）" if sponsor.get("country_method") == "model" else ""
-    out = [f"申办方 {sponsor.get('name')} 是中国机构{method}", f"阶段 {'/'.join(trial.get('phase') or [])}"]
-    out += [TRIGGER_TEXT.get(h["kind"], "状态变为 " + h["kind"].split(":")[-1]) for h in signal["events"]]
-    out += [TAG_TEXT[t] for t in signal["tags"] if t in TAG_TEXT]
-    return out
+    lead = facts.get("lead_sponsor")
+    klass = (lead.get("class") if isinstance(lead, dict) else None) or "未登记"
+    method = sponsor.get("country_method") or "未标注"
+    out = [
+        f"对象：{_drug_types(facts)}试验，{'/'.join(trial.get('phase') or [])}",
+        f"申办方：{sponsor.get('name')}（登记库类别 {klass}）；"
+        f"中国机构（{COUNTRY_METHOD.get(method, method)}）",
+    ]
+    lines = {
+        "key_trial": lambda: _key_trial_line(signal, facts),
+        "mnc_partner": lambda: _mnc_line(facts),
+        "jiangsu_site": lambda: _jiangsu_line(facts),
+    }
+    out += [lines[w]() for w in (signal.get("gate") or {}).get("weights") or [] if w in lines]
+    out += [
+        TRIGGER_TEXT.get(e["kind"], "状态变为 " + e["kind"].split(":")[-1])
+        for e in signal.get("events") or []
+    ]
+    return [*out, WHY_LAST]
+
+
+def _gap_days(signal: dict, previous: dict | None) -> int | None:
+    before = ((previous or {}).get("source_updated_at") or {}).get("value")
+    try:
+        return (
+            date.fromisoformat(str(signal.get("event_date"))[:10]) - date.fromisoformat(str(before)[:10])
+        ).days
+    except ValueError:
+        return None
+
+
+def fixed_gaps(signal: dict, previous: dict | None) -> list[str]:
+    """The gap sentences the program adds after the model's (M2-R4): the days between the two versions'
+    update dates, a model-judged sponsor country, and the unchecked announcements."""
+    out = []
+    days = _gap_days(signal, previous)
+    if days is not None and days > GAP_DAYS:
+        out.append(GAP_GAP.format(days=days))
+    if ((signal.get("trial") or {}).get("sponsor") or {}).get("country_method") == "model":
+        out.append(GAP_MODEL)
+    return [*out, GAP_SOURCE]
 
 
 def check(s, draft: CardDraft, mats: list[dict]) -> tuple[dict, dict]:
@@ -125,17 +355,29 @@ def check(s, draft: CardDraft, mats: list[dict]) -> tuple[dict, dict]:
     return body, result
 
 
-def write_card(s, signal: dict) -> dict:
-    """One card for one signal: {status, body, check, materials, model}."""
-    mats = materials(signal)
+NOTE = (
+    "template_facts 是程序已写好的事实句，不要改写或重复；你的新事实句最多 3 条，"
+    "编号从 f{n} 起；逻辑里可以引用 template_facts 的编号。"
+)
+
+
+def write_card(s, signal: dict, current: dict | None = None, previous: dict | None = None) -> dict:
+    """One card for one signal: {status, body, check, materials, model}. `current` and `previous` are the
+    two versions' Fabric documents (previous None for a first version)."""
+    mats = materials(signal, current, previous)
+    facts = template_facts(signal)
+    why_lines = why(signal, current)
     payload = {
         "signal": {k: signal[k] for k in ("object_key", "title", "events", "tags")},
-        "why": why(signal),
+        "why": why_lines,
         "materials": mats,
+        "template_facts": facts,
+        "note": NOTE.format(n=len(facts) + 1),
     }
     draft, call = llm.chat_json(s, "insight_card", SYSTEM, payload, CardDraft, max_tokens=3000)
     if draft is None:
         return {"status": "failed", "body": {}, "check": {"error": call.get("error")}, "materials": mats}
+    draft = _with_facts(draft, facts)
     try:
         body, result = check(s, draft, mats)
     except services.ServiceError as exc:
@@ -145,9 +387,34 @@ def write_card(s, signal: dict) -> dict:
             "check": {"error": exc.args[0] if exc.args else str(exc)},
             "materials": mats,
         }
-    body["why"] = why(signal)
-    status = "ready" if body["happened"] else "withheld"  # no checked fact left: no card
+    body["why"] = why_lines
+    body["gaps"] = [*body["gaps"], *fixed_gaps(signal, previous)]
+    kept = {x["id"] for x in body["happened"]}
+    rejected = not {f["id"] for f in facts} <= kept  # a program-written sentence BioCheck refused
+    if rejected:
+        result["template_fact_rejected"] = True
+    status = "withheld" if rejected or not body["happened"] else "ready"  # no checked fact left: no card
     return {"status": status, "body": body, "check": result, "materials": mats, "model": call.get("model")}
+
+
+def _versions(s, signal: dict, fabric=None) -> tuple[dict, dict | None]:
+    """The signal's version document and its previous one (None for a first version), from Fabric."""
+    fabric = fabric or Fabric(s)
+    cutoff = datetime.now(UTC).isoformat()
+    current = detectors.fetch_version(fabric, signal["object_key"], signal["version_id"], cutoff)
+    before = signal.get("from_version_id")
+    previous = detectors.fetch_version(fabric, signal["object_key"], before, cutoff) if before else None
+    return current, previous
+
+
+def _card_for(s, payload: dict, fabric) -> dict:
+    """write_card with the versions fetched; a version Fabric cannot give is a failed card."""
+    try:
+        current, previous = _versions(s, payload, fabric)
+    except Exception as exc:  # any Fabric trouble: this signal's card fails, the week goes on
+        log.warning("card versions of %s: %s", payload.get("object_key"), exc)
+        return {"status": "failed", "body": {}, "check": {"error": f"fabric: {exc}"[:300]}, "materials": []}
+    return write_card(s, payload, current, previous)
 
 
 def _cursor(sess, name) -> db.InsightCursor:
@@ -253,13 +520,14 @@ def write_week(s, week, now=None) -> dict:
         )
         todo = [(r.id, r.payload) for r in _todo(sess, wk)]
     counts = {"ready": 0, "withheld": 0, "failed": 0, "over_quota": 0}
+    fabric = Fabric(s)
     for signal_id, payload in todo:
         if made >= quota:
             counts["over_quota"] += 1
             with db.session() as sess:
                 sess.get(db.InsightSignal, signal_id).card_state = "over_quota"
             continue
-        card = write_card(s, payload)
+        card = _card_for(s, payload, fabric)
         counts[card["status"]] += 1
         made += card["status"] == "ready"
         with db.session() as sess:
@@ -336,13 +604,95 @@ def brief(week_start: str) -> list[dict]:
     return out
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    parser = argparse.ArgumentParser(description="S1 round (no argument) or the week's cards (--week)")
+def rewrite_week(week) -> int:
+    """M2-R7: the week's S1 ready and withheld cards become superseded and their card signals go back to
+    queued, so the next write_week writes them again. Returns the number of cards superseded."""
+    wk = date.fromisoformat(week) if isinstance(week, str) else week
+    with db.session() as sess:
+        old = list(
+            sess.scalars(
+                select(db.InsightCard).where(
+                    db.InsightCard.week == wk,
+                    db.InsightCard.signal_type == "S1",
+                    db.InsightCard.status.in_(("ready", "withheld")),
+                )
+            )
+        )
+        for card in old:
+            card.status = "superseded"
+            signal = sess.get(db.InsightSignal, card.signal_id)
+            if signal is not None and signal.disposition == "card":
+                signal.card_state = "queued"
+    return len(old)
+
+
+def _refresh_one(card_id: str, payload: dict, s, fabric) -> bool:
+    """Rewrite the why and the fixed gaps of one ready card; True when the card changed."""
+    current, previous = _versions(s, payload, fabric)
+    new_why = why(payload, current)
+    with db.session() as sess:
+        card = sess.get(db.InsightCard, card_id)
+        gaps = [g for g in card.body.get("gaps") or [] if not str(g).startswith(GAP_PREFIXES)]
+        gaps += fixed_gaps(payload, previous)
+        if card.body.get("why") == new_why and card.body.get("gaps") == gaps:
+            return False
+        card.body = {**card.body, "why": new_why, "gaps": gaps}
+    return True
+
+
+def refresh_why(fabric=None) -> dict:
+    """M2-R8: for the ready S1 cards, rebuild body.why and the fixed gap sentences from the signal as it
+    stands now. No model, no other column; a card already right is not written. A card whose versions Fabric
+    cannot give is skipped."""
+    s = settings()
+    fabric = fabric or Fabric(s)
+    counts = {"refreshed": 0, "unchanged": 0, "skipped": 0}
+    with db.session() as sess:
+        todo = list(
+            sess.execute(
+                select(db.InsightCard.id, db.InsightSignal.payload)
+                .join(db.InsightSignal, db.InsightSignal.id == db.InsightCard.signal_id)
+                .where(db.InsightCard.status == "ready", db.InsightCard.signal_type == "S1")
+                .order_by(db.InsightCard.created_at, db.InsightCard.id)
+            )
+        )
+    for card_id, payload in todo:
+        try:
+            changed = _refresh_one(card_id, payload, s, fabric)
+        except Exception as exc:  # one card must not stop the rest
+            counts["skipped"] += 1
+            log.warning("refresh-why skipped card %s: %s", card_id, exc)
+            continue
+        counts["refreshed" if changed else "unchanged"] += 1
+    return counts
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(
+        description="S1 round (no argument), the week's cards (--week [--rewrite]) or --refresh-why"
+    )
     parser.add_argument("--week", help="Monday of the week, YYYY-MM-DD")
-    args = parser.parse_args()
-    if args.week:
+    parser.add_argument(
+        "--rewrite", action="store_true", help="with --week: supersede the week's cards first"
+    )
+    parser.add_argument(
+        "--refresh-why", action="store_true", help="rebuild why and fixed gaps of ready cards"
+    )
+    args = parser.parse_args(argv)
+    if args.rewrite and not args.week:
+        parser.error("--rewrite needs --week")
+    if args.refresh_why and (args.week or args.rewrite):
+        parser.error("--refresh-why is used on its own")
+    if args.refresh_why:
+        print(refresh_why())
+    elif args.week:
         date.fromisoformat(args.week)
-        print(write_week(settings(), args.week))
+        done = {"superseded": rewrite_week(args.week)} if args.rewrite else {}
+        print({**done, **write_week(settings(), args.week)})
     else:
         print(round_s1())
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    main()
