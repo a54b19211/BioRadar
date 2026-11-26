@@ -10,7 +10,7 @@ and the current version's text. The model writes; it never decides what is pushe
 import argparse
 import json
 import logging
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -35,6 +35,13 @@ TRIGGER_TEXT = {
     "sponsor_change": "申办方变更",
     "results_posted": "结果已公布",
 }
+
+
+def event_text(kind: str) -> str:
+    """An event's Chinese name; a status the table does not know reads as 状态变为 <status>."""
+    return TRIGGER_TEXT.get(kind, "状态变为 " + kind.split(":")[-1])
+
+
 MAX_FAILED = 3
 MATERIAL_CHARS = 6000
 
@@ -369,10 +376,7 @@ def why(signal: dict, current: dict | None) -> list[str]:
         "jiangsu_site": lambda: _jiangsu_line(facts),
     }
     out += [lines[w]() for w in (signal.get("gate") or {}).get("weights") or [] if w in lines]
-    out += [
-        TRIGGER_TEXT.get(e["kind"], "状态变为 " + e["kind"].split(":")[-1])
-        for e in signal.get("events") or []
-    ]
+    out += [event_text(e["kind"]) for e in signal.get("events") or []]
     return [*out, WHY_LAST]
 
 
@@ -663,26 +667,6 @@ def card_view(card: db.InsightCard, marks=()) -> dict:
         "created_at": card.created_at.isoformat(),
         "marks": [{"mark": m.mark, "user": m.user_name, "at": m.created_at.isoformat()} for m in marks],
     }
-
-
-def brief(week_start: str) -> list[dict]:
-    """The weekly brief: the week's ready cards, per signal type its quota, in rule order."""
-    start = datetime.fromisoformat(week_start).date()
-    days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
-    per_type = {"S1": detectors.rules("s1")["quota"]["cards_per_week"]}
-    with db.session() as sess:
-        rows = list(
-            sess.scalars(
-                select(db.InsightCard).where(db.InsightCard.day.in_(days), db.InsightCard.status == "ready")
-            )
-        )
-        rows.sort(key=lambda r: (r.order_key, r.created_at))
-        out, used = [], {}
-        for r in rows:
-            if used.get(r.signal_type, 0) < per_type.get(r.signal_type, 0):
-                used[r.signal_type] = used.get(r.signal_type, 0) + 1
-                out.append(card_view(r))
-    return out
 
 
 def rewrite_week(week) -> int:

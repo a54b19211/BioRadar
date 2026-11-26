@@ -28,7 +28,11 @@ get)
         { printf '{"name":"admin","credential":"'; cat; printf '"}'; } |
         curl -s -f -o /dev/null -c "$jar" -X POST -H 'Content-Type: application/json' \
             --data @- "$BASE/api/session" || { echo "login failed" >&2; exit 1; }
-    curl -s -f -b "$jar" "$BASE$2" || { echo "request failed: $2" >&2; exit 1; }
+    out=$(mktemp)
+    trap 'rm -f "$jar" "$out"' EXIT INT TERM
+    code=$(curl -s -o "$out" -w '%{http_code}' -b "$jar" "$BASE$2") || { echo "request failed: $2" >&2; exit 1; }
+    cat "$out"
+    [ "$code" -lt 400 ] || { echo "http $code: $2" >&2; exit 1; }
     ;;
 *)
     echo "usage: radar.sh run <module> [args...] | get '<path>'" >&2

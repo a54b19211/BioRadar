@@ -978,11 +978,17 @@ def cards_list(day: str | None = None, status: str = "ready", limit: int = 50, w
         return [cards.card_view(r) for r in rows]
 
 
-@app.get("/api/cards/brief", dependencies=api)
-def cards_brief(week_start: str):
-    from bioradar.research import cards
+@app.get("/api/brief", dependencies=api)
+def week_brief(week: str):
+    from bioradar.research import brief
 
-    return cards.brief(week_start)
+    try:
+        monday = datetime.strptime(week, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "week must be a date, YYYY-MM-DD") from None
+    if monday.weekday() != 0:
+        raise HTTPException(400, "week must be a Monday")
+    return brief.week_brief(monday)
 
 
 @app.get("/api/cards/{card_id}", dependencies=api)
