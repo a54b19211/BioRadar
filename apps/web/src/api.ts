@@ -416,3 +416,84 @@ export interface SourceReport {
   daily_auto_tokens: number;
 }
 export const getSources = () => request<SourceReport>("GET", "/api/sources");
+
+// ---- weekly brief (services/bioradar/app.py /api/brief, research/cards.py card_view) -------
+
+export type MarkValue = "worth" | "not_worth" | "known" | "none";
+export interface BriefLine {
+  id: string;
+  kind: "fact" | "inference";
+  text: string;
+  cites: string[];
+  uses: string[];
+}
+export interface BriefCard {
+  id: string;
+  signal_type: string;
+  day: string | null;
+  week: string | null;
+  status: string;
+  tags: string[];
+  rules_version: string;
+  body: {
+    happened: BriefLine[];
+    logic: BriefLine[];
+    counter: string[];
+    gaps: string[];
+    direction: string;
+    why: string[];
+  };
+  materials: { id: string; version_id: string; text: string }[];
+  check: Record<string, unknown>;
+  model: string | null;
+  created_at: string;
+  marks: { mark: MarkValue; user: string; at: string; card_id?: string }[]; // oldest first
+  nct: string;
+  event_date: string | null;
+}
+export interface BriefTrialRow {
+  nct: string;
+  title: string;
+  sponsor: string;
+  phase: string;
+  event_date: string | null;
+  events: string[];
+  not_passed: string[];
+  url: string;
+}
+export interface BriefLedgerRow {
+  nct: string;
+  title: string;
+  sponsor: string;
+  phase: string;
+  event_date: string | null;
+  weights: string[];
+}
+export interface BriefWithheldRow {
+  nct: string;
+  title: string;
+  sponsor: string;
+  phase: string;
+  event_date: string | null;
+  events: string[];
+  reason: string;
+}
+export interface Brief {
+  week: string;
+  cards: BriefCard[];
+  listed: BriefTrialRow[];
+  ledger: Record<string, BriefLedgerRow[]>;
+  over_quota: BriefTrialRow[];
+  withheld: BriefWithheldRow[];
+  coverage: {
+    source: string;
+    last_first_seen: string | null;
+    note: string;
+    last_daily_ok: string | null;
+    last_weekly_ok: string | null;
+  };
+  counts: { cards: number; listed: number; ledger: number; over_quota: number; withheld: number };
+}
+export const getBrief = (week: string) => request<Brief>("GET", `/api/brief?week=${encodeURIComponent(week)}`);
+export const markCard = (id: string, mark: MarkValue) =>
+  request<{ card_id: string; mark: MarkValue }>("POST", `/api/cards/${id}/mark`, { mark });

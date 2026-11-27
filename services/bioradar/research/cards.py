@@ -755,6 +755,17 @@ def round_s1(*, now=None) -> dict:
     return counts
 
 
+def marks_of(sess, signal_ids) -> dict[str, list[db.CardMark]]:
+    """The marks on all the cards of each signal, oldest first, in one query (M5-R3)."""
+    out: dict[str, list[db.CardMark]] = {}
+    ids = list(set(signal_ids))
+    if ids:
+        query = select(db.CardMark).where(db.CardMark.signal_id.in_(ids))
+        for mark in sess.scalars(query.order_by(db.CardMark.created_at, db.CardMark.id)):
+            out.setdefault(mark.signal_id, []).append(mark)
+    return out
+
+
 def card_view(card: db.InsightCard, marks=()) -> dict:
     return {
         "id": card.id,
@@ -767,8 +778,12 @@ def card_view(card: db.InsightCard, marks=()) -> dict:
         "body": card.body,
         "materials": card.materials,
         "check": card.check,
+        "model": card.model,
         "created_at": card.created_at.isoformat(),
-        "marks": [{"mark": m.mark, "user": m.user_name, "at": m.created_at.isoformat()} for m in marks],
+        "marks": [
+            {"mark": m.mark, "user": m.user_name, "at": m.created_at.isoformat(), "card_id": m.card_id}
+            for m in marks
+        ],
     }
 
 

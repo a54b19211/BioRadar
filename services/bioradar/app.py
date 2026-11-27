@@ -956,7 +956,7 @@ def usage():
 
 
 class MarkIn(BaseModel):
-    mark: Literal["worth", "not_worth", "known"]
+    mark: Literal["worth", "not_worth", "known", "none"]
 
 
 @app.get("/api/cards", dependencies=api)
@@ -975,7 +975,8 @@ def cards_list(day: str | None = None, status: str = "ready", limit: int = 50, w
             q = q.where(db.InsightCard.week == monday)
         rows = list(s.scalars(q.order_by(db.InsightCard.created_at.desc()).limit(min(limit, 200))))
         rows.sort(key=lambda r: (r.day, r.order_key), reverse=False)
-        return [cards.card_view(r) for r in rows]
+        marks = cards.marks_of(s, [r.signal_id for r in rows])
+        return [cards.card_view(r, marks.get(r.signal_id, [])) for r in rows]
 
 
 @app.get("/api/brief", dependencies=api)
@@ -999,14 +1000,22 @@ def card_get(card_id: str):
         row = s.get(db.InsightCard, card_id)
         if row is None:
             raise analyses.NotFound(card_id)
-        marks = list(s.scalars(select(db.CardMark).where(db.CardMark.card_id == card_id)))
-        return cards.card_view(row, marks)
+        return cards.card_view(row, cards.marks_of(s, [row.signal_id]).get(row.signal_id, []))
 
 
 @app.post("/api/cards/{card_id}/mark")
 def card_mark(card_id: str, body: MarkIn, user: db.User = Depends(require("analyst"))):
     with db.session() as s:
-        if s.get(db.InsightCard, card_id) is None:
+        card = s.get(db.InsightCard, card_id)
+        if card is None:
             raise analyses.NotFound(card_id)
-        s.add(db.CardMark(card_id=card_id, user_id=user.id, user_name=user.name, mark=body.mark))
+        s.add(
+            db.CardMark(
+                card_id=card_id,
+                signal_id=card.signal_id,
+                user_id=user.id,
+                user_name=user.name,
+                mark=body.mark,
+            )
+        )
     return {"card_id": card_id, "mark": body.mark}

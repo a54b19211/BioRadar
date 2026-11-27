@@ -909,11 +909,13 @@ class InsightCard(Base):
 
 
 class CardMark(Base):
-    """An expert's mark on a card: worth | not_worth | known, with who and when."""
+    """An expert's mark on a card: worth | not_worth | known | none (undo), with who and when. It follows the
+    card's signal (signal_id), so it stays when the card is written again."""
 
     __tablename__ = "card_marks"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     card_id: Mapped[str] = mapped_column(ForeignKey("insight_cards.id"), index=True)
+    signal_id: Mapped[str] = mapped_column(ForeignKey("insight_signals.id"), index=True)
     user_id: Mapped[str] = mapped_column(String(36))
     user_name: Mapped[str] = mapped_column(String(80))
     mark: Mapped[str] = mapped_column(String(12))

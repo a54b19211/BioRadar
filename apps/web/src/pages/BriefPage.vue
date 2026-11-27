@@ -1,0 +1,386 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { ApiError, auth, getBrief, markCard, type Brief, type BriefCard, type BriefLine, type MarkValue } from "../api";
+
+const route = useRoute();
+const router = useRouter();
+
+const DAY = 86400000;
+const tagText: Record<string, string> = { jiangsu: "涉及江苏", key_trial: "关键试验", stopped: "试验停止" };
+const weightText: Record<string, string> = {
+  key_trial: "关键试验",
+  mnc_partner: "合作方有跨国药企",
+  jiangsu_site: "江苏试验点",
+};
+const groups: [string, string][] = [
+  ["results_posted", "出结果"],
+  ["completed", "完成"],
+  ["enrollment_closed", "入组完成"],
+  ["recruiting", "开始招募"],
+  ["new_registration", "新登记"],
+  ["other", "其余"],
+];
+const buttons: [MarkValue, string][] = [
+  ["worth", "值得写"],
+  ["not_worth", "不值得"],
+  ["known", "已知道"],
+];
+
+// Monday of the week that contains today (Beijing time), as YYYY-MM-DD.
+function thisMonday(): string {
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date());
+  const d = new Date(`${today}T00:00:00Z`);
+  const back = (d.getUTCDay() + 6) % 7;
+  return new Date(d.getTime() - back * DAY).toISOString().slice(0, 10);
+}
+const shiftWeek = (w: string, weeks: number) =>
+  new Date(new Date(`${w}T00:00:00Z`).getTime() + weeks * 7 * DAY).toISOString().slice(0, 10);
+
+const LOOKBACK = 26; // weeks to look back for the newest week that has any signal (M5-R1)
+const route_week = computed(() => route.params.week as string | undefined);
+const week = ref(route_week.value || thisMonday());
+const brief = ref<Brief | null>(null);
+const loading = ref(false);
+const error = ref("");
+const marking = ref<string | null>(null);
+const total = (b: Brief) => Object.values(b.counts).reduce((a, n) => a + n, 0);
+
+async function load() {
+  const wanted = route_week.value;
+  loading.value = true;
+  error.value = "";
+  try {
+    let w = wanted || thisMonday();
+    let got = await getBrief(w);
+    if (!wanted) {
+      // /brief with no week: the newest week that has a signal, else this week (empty).
+      const first = { w, got };
+      for (let i = 1; i <= LOOKBACK && total(got) === 0; i++) {
+        w = shiftWeek(w, -1);
+        got = await getBrief(w);
+      }
+      if (total(got) === 0) ({ w, got } = first);
+    }
+    if (wanted === route_week.value) {
+      week.value = w;
+      brief.value = got;
+    }
+  } catch (e) {
+    if (wanted !== route_week.value) return;
+    brief.value = null;
+    error.value =
+      e instanceof ApiError && e.status === 400
+        ? `这一天不是周一，请选周一的日期（${e.message}）`
+        : e instanceof Error
+          ? e.message
+          : "加载失败";
+  } finally {
+    if (wanted === route_week.value) loading.value = false;
+  }
+}
+watch(route_week, load, { immediate: true });
+
+function go(w: string) {
+  router.push(`/brief/${w}`);
+}
+const picked = computed({
+  get: () => week.value,
+  set: (v: string | null) => {
+    if (v) go(v);
+  },
+});
+
+const beijing = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+function when(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? iso : beijing.format(d);
+}
+
+const ctgov = (nct: string) => `https://clinicaltrials.gov/study/${nct}`;
+const join = (xs: string[] | undefined, sep: string) => (xs && xs.length ? xs.join(sep) : "");
+const weights = (ws: string[]) => (ws.length ? ws.map((w) => weightText[w] ?? w).join("、") : "无");
+const material = (card: BriefCard, id: string) => card.materials.find((m) => m.id === id);
+const lines = (xs: BriefLine[] | undefined) => xs ?? [];
+
+// Each person's last mark on the card; "none" (withdrawn) is not shown.
+function latestMarks(card: BriefCard) {
+  const last = new Map<string, { mark: MarkValue; user: string; at: string }>();
+  for (const m of card.marks) last.set(m.user, m);
+  return [...last.values()].filter((m) => m.mark !== "none");
+}
+function myMark(card: BriefCard): MarkValue {
+  return latestMarks(card).find((m) => m.user === auth.name)?.mark ?? "none";
+}
+const markText = (m: MarkValue) => buttons.find((b) => b[0] === m)?.[1] ?? m;
+
+async function click(card: BriefCard, mark: MarkValue) {
+  const next: MarkValue = myMark(card) === mark ? "none" : mark;
+  marking.value = card.id;
+  try {
+    await markCard(card.id, next);
+    card.marks = [...card.marks, { mark: next, user: auth.name, at: new Date().toISOString() }];
+  } catch (e) {
+    ElMessage.error(
+      e instanceof ApiError && e.status === 403
+        ? "没有标记权限（需要分析员角色）"
+        : `标记失败：${e instanceof Error ? e.message : e}`,
+    );
+  } finally {
+    marking.value = null;
+  }
+}
+const ledgerRows = (key: string) => brief.value?.ledger?.[key] ?? [];
+const openGroups = ref<string[]>([]);
+</script>
+
+<template>
+  <div class="brief">
+    <div class="bar">
+      <el-button size="small" @click="go(shiftWeek(week, -1))">上一周</el-button>
+      <el-date-picker v-model="picked" type="date" value-format="YYYY-MM-DD" :clearable="false" size="small" />
+      <el-button size="small" @click="go(shiftWeek(week, 1))">下一周</el-button>
+      <strong>{{ week }} 起的一周</strong>
+    </div>
+
+    <el-skeleton v-if="loading && !brief" :rows="6" animated />
+    <el-alert v-else-if="error" type="error" :closable="false" show-icon :title="error" />
+    <template v-else-if="brief">
+      <h2>卡片（{{ brief.cards.length }}）</h2>
+      <el-empty v-if="!brief.cards.length" description="本周没有过门的偏离事件" />
+      <el-card v-for="card in brief.cards" :key="card.id" class="card" shadow="never">
+        <template #header>
+          <div class="head">
+            <el-link :href="ctgov(card.nct)" target="_blank" type="primary">{{ card.nct }}</el-link>
+            <span class="muted">事件日期 {{ card.event_date || "未知" }}</span>
+            <el-tag v-for="t in card.tags" :key="t" size="small" type="warning">{{ tagText[t] ?? t }}</el-tag>
+          </div>
+        </template>
+
+        <section>
+          <h4>发生了什么</h4>
+          <p v-for="l in lines(card.body.happened)" :key="l.id" class="line">
+            <el-tag v-if="l.kind === 'inference'" size="small" type="info">推断</el-tag>
+            {{ l.text }}
+            <template v-if="l.kind === 'fact'">
+              <el-popover v-for="c in l.cites" :key="c" placement="bottom" :width="420" trigger="click">
+                <template #reference>
+                  <el-link type="primary" underline="never">[{{ c }}]</el-link>
+                </template>
+                <template v-if="material(card, c)">
+                  <div class="muted">材料 {{ c }}，版本 {{ material(card, c)!.version_id }}</div>
+                  <pre class="source">{{ material(card, c)!.text }}</pre>
+                </template>
+                <span v-else class="muted">没有找到材料 {{ c }}</span>
+              </el-popover>
+            </template>
+          </p>
+        </section>
+        <section>
+          <h4>为什么值得看</h4>
+          <ul>
+            <li v-for="(w, i) in card.body.why" :key="i">{{ w }}</li>
+          </ul>
+        </section>
+        <section>
+          <h4>逻辑</h4>
+          <p v-for="l in lines(card.body.logic)" :key="l.id" class="line">
+            <el-tag v-if="l.kind === 'inference'" size="small" type="info">推断</el-tag>
+            {{ l.text }}
+            <template v-if="l.kind === 'fact'">
+              <el-popover v-for="c in l.cites" :key="c" placement="bottom" :width="420" trigger="click">
+                <template #reference>
+                  <el-link type="primary" underline="never">[{{ c }}]</el-link>
+                </template>
+                <template v-if="material(card, c)">
+                  <div class="muted">材料 {{ c }}，版本 {{ material(card, c)!.version_id }}</div>
+                  <pre class="source">{{ material(card, c)!.text }}</pre>
+                </template>
+                <span v-else class="muted">没有找到材料 {{ c }}</span>
+              </el-popover>
+            </template>
+          </p>
+        </section>
+        <section>
+          <h4>反面和缺口</h4>
+          <h5>反面</h5>
+          <ul>
+            <li v-for="(w, i) in card.body.counter" :key="i">{{ w }}</li>
+          </ul>
+          <h5>缺口</h5>
+          <ul>
+            <li v-for="(w, i) in card.body.gaps" :key="i">{{ w }}</li>
+          </ul>
+        </section>
+        <section>
+          <h4>可以往哪写</h4>
+          <p>{{ card.body.direction }}</p>
+        </section>
+
+        <div class="marks">
+          <el-button
+            v-for="[m, text] in buttons"
+            :key="m"
+            size="small"
+            :type="myMark(card) === m ? 'primary' : 'default'"
+            :disabled="marking === card.id"
+            @click="click(card, m)"
+          >
+            {{ text }}
+          </el-button>
+          <span v-for="m in latestMarks(card)" :key="m.user" class="muted">
+            {{ m.user }}：{{ markText(m.mark) }}（{{ when(m.at) }}）
+          </span>
+        </div>
+        <div class="foot muted">
+          登记号
+          <el-link :href="ctgov(card.nct)" target="_blank" type="primary">{{ card.nct }}</el-link>
+          · 规则版本 {{ card.rules_version }}<template v-if="card.model"> · 模型 {{ card.model }}</template>
+        </div>
+      </el-card>
+
+      <h2>偏离未过门（{{ brief.listed.length }}）</h2>
+      <el-table :data="brief.listed" size="small" empty-text="本周没有">
+        <el-table-column label="登记号" width="130">
+          <template #default="{ row }">
+            <el-link :href="ctgov(row.nct)" target="_blank" type="primary">{{ row.nct }}</el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="标题" min-width="200" />
+        <el-table-column prop="sponsor" label="申办方" min-width="120" />
+        <el-table-column prop="phase" label="阶段" width="90" />
+        <el-table-column prop="event_date" label="事件日期" width="110" />
+        <el-table-column label="事件" min-width="100">
+          <template #default="{ row }">{{ join(row.events, "、") }}</template>
+        </el-table-column>
+        <el-table-column label="没过哪条" min-width="180">
+          <template #default="{ row }">{{ join(row.not_passed, "；") }}</template>
+        </el-table-column>
+      </el-table>
+
+      <h2>正常进展</h2>
+      <el-collapse v-model="openGroups">
+        <el-collapse-item
+          v-for="[key, name] in groups"
+          :key="key"
+          :name="key"
+          :title="`${name}（${ledgerRows(key).length}）`"
+        >
+          <el-table :data="ledgerRows(key)" size="small" empty-text="本组没有">
+            <el-table-column label="登记号" width="130">
+              <template #default="{ row }">
+                <el-link :href="ctgov(row.nct)" target="_blank" type="primary">{{ row.nct }}</el-link>
+              </template>
+            </el-table-column>
+            <el-table-column prop="title" label="标题" min-width="200" />
+            <el-table-column prop="sponsor" label="申办方" min-width="120" />
+            <el-table-column prop="phase" label="阶段" width="90" />
+            <el-table-column prop="event_date" label="事件日期" width="110" />
+            <el-table-column label="份量标签" min-width="140">
+              <template #default="{ row }">{{ weights(row.weights) }}</template>
+            </el-table-column>
+          </el-table>
+        </el-collapse-item>
+      </el-collapse>
+
+      <h2>来源最近采到日和最近一次成功运行</h2>
+      <ul>
+        <li>
+          来源：{{ brief.coverage.source }}，最近采到日：{{ when(brief.coverage.last_first_seen) || "未取到采集时间" }}
+        </li>
+        <li>最近一次成功入账：{{ when(brief.coverage.last_daily_ok) || "尚无记录" }}</li>
+        <li>最近一次成功出卡：{{ when(brief.coverage.last_weekly_ok) || "尚无记录" }}</li>
+        <li>范围说明：{{ brief.coverage.note }}</li>
+      </ul>
+
+      <h2>被扣下的（{{ brief.withheld.length }}）</h2>
+      <p v-if="!brief.withheld.length" class="muted">本周没有被扣下的</p>
+      <el-table v-else :data="brief.withheld" size="small">
+        <el-table-column label="登记号" width="130">
+          <template #default="{ row }">
+            <el-link :href="ctgov(row.nct)" target="_blank" type="primary">{{ row.nct }}</el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="标题" min-width="200" />
+        <el-table-column label="事件" min-width="100">
+          <template #default="{ row }">{{ join(row.events, "、") }}</template>
+        </el-table-column>
+        <el-table-column prop="reason" label="原因" min-width="180" />
+      </el-table>
+
+      <h2>超出名额的（{{ brief.over_quota.length }}）</h2>
+      <p v-if="!brief.over_quota.length" class="muted">本周没有超出名额的</p>
+      <el-table v-else :data="brief.over_quota" size="small">
+        <el-table-column label="登记号" width="130">
+          <template #default="{ row }">
+            <el-link :href="ctgov(row.nct)" target="_blank" type="primary">{{ row.nct }}</el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="标题" min-width="200" />
+        <el-table-column prop="sponsor" label="申办方" min-width="120" />
+        <el-table-column prop="phase" label="阶段" width="90" />
+        <el-table-column prop="event_date" label="事件日期" width="110" />
+        <el-table-column label="事件" min-width="100">
+          <template #default="{ row }">{{ join(row.events, "、") }}</template>
+        </el-table-column>
+        <el-table-column label="没过哪条" min-width="180">
+          <template #default="{ row }">{{ join(row.not_passed, "；") }}</template>
+        </el-table-column>
+      </el-table>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.card {
+  margin-bottom: 16px;
+}
+.head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+h4 {
+  margin: 12px 0 4px;
+}
+h5 {
+  margin: 6px 0 2px;
+  color: var(--el-text-color-secondary);
+}
+.line {
+  margin: 4px 0;
+}
+.source {
+  white-space: pre-wrap;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 12px;
+}
+.marks {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.foot {
+  margin-top: 8px;
+  font-size: 12px;
+}
+</style>

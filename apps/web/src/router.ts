@@ -13,6 +13,8 @@ const router = createRouter({
     { path: "/topics", component: () => import("./pages/TopicsPage.vue") },
     { path: "/topics/:id", component: () => import("./pages/TopicPage.vue") },
     { path: "/monitor", component: () => import("./pages/MonitorPage.vue") },
+    { path: "/brief", component: () => import("./pages/BriefPage.vue") },
+    { path: "/brief/:week", component: () => import("./pages/BriefPage.vue") },
     { path: "/:rest(.*)*", redirect: "/" },
   ],
 });

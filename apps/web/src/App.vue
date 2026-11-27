@@ -18,6 +18,7 @@ async function signOut() {
       <RouterLink to="/">提问与调查</RouterLink>
       <RouterLink to="/topics">专题</RouterLink>
       <RouterLink to="/monitor">监测</RouterLink>
+      <RouterLink to="/brief">周简报</RouterLink>
     </nav>
     <span class="muted">{{ auth.name }}（{{ label("role", auth.role) }}）</span>
     <el-button size="small" @click="signOut">退出登录</el-button>

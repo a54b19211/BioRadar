@@ -135,9 +135,10 @@ def _cards(sess, week: date) -> list[dict]:
         )
     ).all()
     rows.sort(key=lambda r: _rule_order(r[1]))
+    marks = cards.marks_of(sess, [card.signal_id for card, _ in rows])
     return [
         {
-            **cards.card_view(card),
+            **cards.card_view(card, marks.get(card.signal_id, [])),
             "nct": sig.object_key,
             "event_date": sig.event_date.isoformat() if sig.event_date else None,
         }
