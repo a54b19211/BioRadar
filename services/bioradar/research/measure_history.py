@@ -1,5 +1,5 @@
 """The radar's own measurement chain from before Fabric took it over, read only
-(docs/设计.md 决策 0010).
+(README 决策 0010).
 
 Before the cut-over the radar extracted measures itself. Those tables are kept, unchanged and frozen
 (migration 0023); nothing writes them and no analysis reads them. What is left here is the reading-plan

@@ -790,7 +790,7 @@ class Review(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
-# The radar's own measurement chain from before Fabric took it over (docs/设计.md 决策 0010): kept as it is,
+# The radar's own measurement chain from before Fabric took it over (README 决策 0010): kept as it is,
 # read only. PostgreSQL refuses any write to these tables (migration 0023); a session refuses one before it is
 # sent.
 FROZEN_HISTORY = frozenset(
