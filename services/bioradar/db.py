@@ -930,6 +930,25 @@ class InsightCursor(Base):
     value: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class EvalRun(Base):
+    """One run of the replay evaluation (research/evaluate.py). mode: all | prospective. official: the first
+    run of this bank on these rules; practice: the rules differ from those of the very first run."""
+
+    __tablename__ = "eval_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    mode: Mapped[str] = mapped_column(String(12))
+    bank_sha256: Mapped[str] = mapped_column(String(64))
+    rules: Mapped[dict] = mapped_column(Json)
+    rules_key: Mapped[str] = mapped_column(String(64))
+    commit: Mapped[str] = mapped_column(String(40))
+    dirty: Mapped[bool] = mapped_column(Boolean, default=False)
+    official: Mapped[bool] = mapped_column(Boolean, default=False)
+    practice: Mapped[bool] = mapped_column(Boolean, default=False)
+    case_prints: Mapped[dict] = mapped_column(Json)
+    result: Mapped[dict] = mapped_column(Json)
+
+
 @contextmanager
 def session():
     guard.check()

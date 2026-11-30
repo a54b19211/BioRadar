@@ -1115,3 +1115,11 @@ def card_mark(card_id: str, body: MarkIn, user: db.User = Depends(require("analy
             )
         )
     return {"card_id": card_id, "mark": body.mark}
+
+
+@app.get("/api/eval/latest", dependencies=api)
+def eval_latest():
+    """The latest replay evaluation of the whole bank (M33-R5). Internal: no page shows it (08)."""
+    from bioradar.research import evaluate
+
+    return evaluate.latest() or {"run": None}
