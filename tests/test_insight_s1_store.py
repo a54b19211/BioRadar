@@ -428,3 +428,20 @@ def test_cards_api_week_filter_and_default_ready_only():
     assert [(c["status"], c["week"]) for c in week] == [("ready", "2026-11-23")]
     assert client.get("/api/cards", params={"week": "2026-11-09"}).json() == []
     assert client.get("/api/cards", params={"week": "23-11-2026"}).status_code == 422
+
+
+# --- M12: first_phase3 once per trial ---
+
+
+def test_first_phase3_is_asked_once_per_trial_only_earlier_other_signals_count():
+    from bioradar.research import upgrades
+
+    a = signal("NCT9", "va")
+    a["events"] = [{"kind": "first_phase3", "class": "upgrade"}]
+    assert cards.queue([a, signal("NCT8", "vc")]) == 2
+    assert upgrades.earlier_first_phase3("NCT9", "vb") is True
+    assert upgrades.earlier_first_phase3("NCT9", "va") is False  # itself does not count
+    assert upgrades.earlier_first_phase3("NCT8", "vb") is False  # no first_phase3 on it
+    assert (
+        upgrades.earlier_first_phase3("NCT9", "vb", datetime(2000, 1, 1)) is False
+    )  # stored later than `before`

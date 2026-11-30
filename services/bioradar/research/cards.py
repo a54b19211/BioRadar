@@ -34,6 +34,8 @@ TRIGGER_TEXT = {
     "completion_earlier": "主要完成日期提前",
     "sponsor_change": "申办方变更",
     "results_posted": "结果已公布",
+    "first_phase3": "疑似首个三期",
+    "mnc_partner_new": "合作方首次出现跨国药企",
 }
 
 
@@ -69,7 +71,8 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 3. 登记状态或字段改变本身不等于药物失败、疗效或安全结论；要给出其他可能的解释（反面）。
 4. 不打分，不预测概率。中文，简洁。
 5. "实际入组低于计划"和"计划人数下调"是两回事，按事件类型如实写。
-6. template_facts 是程序按差分写好的事实句，照原样保留，不要改写；你另写的事实句最多 3 条。"""
+6. template_facts 是程序按差分写好的事实句，照原样保留，不要改写；你另写的事实句最多 3 条。
+7. "疑似首个三期"只是按药名和疾病编码在美国登记库查出来的结果，不能写成"全球首个""首创"。"""
 
 
 NONE_TEXT = "无"
@@ -79,7 +82,16 @@ WHY_LAST = "份量标签目前只判三条：关键试验、合作方有跨国�
 GAP_GAP = "两版登记更新相隔 {days} 天，变化具体发生在其间哪一天，登记库接口不提供。"
 GAP_MODEL = "申办方国家是模型判定，未经人工复核。"
 GAP_SOURCE = "未核对申办方的公告和新闻稿（公告源尚未接入）。"
-GAP_PREFIXES = ("两版登记更新相隔", "申办方国家是模型判定", "未核对申办方的公告和新闻稿")
+GAP_FIRST = (
+    '"疑似首个三期"的查法：按药名 {drug} 和疾病编码 {mesh} 在美国登记库查，此前三期 0 个。'
+    "药名别写法、联合用药、只在国内平台登记的三期，这样查不到。"
+)
+GAP_PREFIXES = (
+    "两版登记更新相隔",
+    "申办方国家是模型判定",
+    "未核对申办方的公告和新闻稿",
+    '"疑似首个三期"的查法',
+)
 GAP_DAYS = 90
 MAX_MODEL_FACTS = 3
 MAX_CITIES = 5
@@ -251,12 +263,45 @@ def _sponsor_parts(e, head, diff):
     return [f"主申办方：{o} → {n}"], f"{head}主申办方由 {o} 改为 {n}。", [o, n], []
 
 
+def _mnc_new_parts(e, head, diff):
+    names = "、".join(e.get("new") or [])
+    return [f"合作方：新增 {names}"], f"{head}合作方栏新增 {names}。", [names], []
+
+
+def _first_checks(signal: dict) -> list[dict]:
+    """The zero-count pairs of the first_phase3 event that go on the card (at most the rule's number)."""
+    detail = next(
+        (e.get("detail") or {} for e in signal.get("events") or [] if e.get("kind") == "first_phase3"), {}
+    )
+    limit = detectors.rules("s1")["upgrade"]["first_phase3"]["max_lines_on_card"]
+    return (detail.get("checks") or [])[:limit]
+
+
+def _first_phase3_parts(signal: dict) -> list[dict]:
+    """One part per pair: sentence and m1 row say the same sponsor, date, drug, term and number (G8)."""
+    trial, nct = signal.get("trial") or {}, signal["object_key"]
+    sponsor = (trial.get("sponsor") or {}).get("name") or NONE_TEXT
+    detail = next(e.get("detail") or {} for e in signal["events"] if e.get("kind") == "first_phase3")
+    posted, phase = detail.get("first_posted") or NONE_TEXT, "/".join(trial.get("phase") or [])
+    out = []
+    for c in _first_checks(signal):
+        drug, term, mesh = c.get("drug_query"), c.get("term"), c.get("mesh")
+        row = (
+            f"首次登记：主申办方 {sponsor}；首次公布日 {posted}；试验组药 {drug}；"
+            f"适应症 {term}（{mesh}）；阶段 {phase}；登记号 {nct}"
+        )
+        text = f"{sponsor}在 {posted} 首次公布了 {drug} 治疗 {term} 的三期试验登记（{nct}）。"
+        out.append({"rows": [row], "text": text, "values": [sponsor, posted, drug, term, nct], "fields": []})
+    return out
+
+
 PARTS = {
     "completion_delay": _delay_parts,
     "enrollment_cut": _enrollment_parts,
     "under_enrolled": _enrollment_parts,
     "primary_outcome_swap": _swap_parts,
     "sponsor_change": _sponsor_parts,
+    "mnc_partner_new": _mnc_new_parts,
     **dict.fromkeys(detectors.STOPPED, _stop_parts),
 }
 
@@ -272,12 +317,15 @@ def _parts_of(e: dict, day: str, diff: list[dict]) -> dict | None:
 
 
 def _parts(signal: dict) -> list[dict]:
-    day = signal.get("event_date") or NONE_TEXT
-    parts = (
-        _parts_of(e, day, signal.get("diff") or []) if e.get("class") == "deviation" else None
-        for e in signal.get("events") or []
-    )
-    return [p for p in parts if p]
+    """The parts of the deviation and upgrade events, in event order (first_phase3 gives one per pair)."""
+    day, out = signal.get("event_date") or NONE_TEXT, []
+    for e in signal.get("events") or []:
+        if e.get("kind") == "first_phase3":
+            out += _first_phase3_parts(signal)
+        elif e.get("class") in ("deviation", "upgrade"):
+            part = _parts_of(e, day, signal.get("diff") or [])
+            out += [part] if part else []
+    return out
 
 
 def template_facts_with_values(signal: dict) -> list[tuple[dict, list[str]]]:
@@ -390,6 +438,7 @@ def fixed_gaps(signal: dict, previous: dict | None) -> list[str]:
         out.append(GAP_GAP.format(days=days))
     if ((signal.get("trial") or {}).get("sponsor") or {}).get("country_method") == "model":
         out.append(GAP_MODEL)
+    out += [GAP_FIRST.format(drug=c.get("drug_query"), mesh=c.get("mesh")) for c in _first_checks(signal)]
     return [*out, GAP_SOURCE]
 
 

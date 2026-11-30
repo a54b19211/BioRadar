@@ -196,7 +196,9 @@ def events(diff: dict, facts: dict, first_posted: str | None, rule: dict, now: d
 
 
 def event_class(evts: list[dict]) -> str:
-    return "deviation" if any(e["class"] == "deviation" for e in evts) else "normal"
+    """deviation if any event is one; else upgrade if any is one; else normal (M12-R3)."""
+    classes = {e["class"] for e in evts}
+    return "deviation" if "deviation" in classes else "upgrade" if "upgrade" in classes else "normal"
 
 
 def in_scope(trial: dict | None, rule: dict) -> bool:
@@ -285,13 +287,13 @@ def gate(facts: dict, diff: dict, rule: dict, mnc_rule: dict) -> dict:
 
 
 def disposition(cls: str, gate_result: dict) -> str:
-    if cls == "deviation":
+    if cls in ("deviation", "upgrade"):
         return "card" if gate_result["pass"] else "listed"
     return "ledger"
 
 
 def signal_tags(evts: list[dict], gate_result: dict) -> list[str]:
-    """Sort tags in the rules' fixed order: jiangsu, key_trial, stopped."""
+    """Sort tags in the rules' fixed order: jiangsu, key_trial, stopped, upgrade."""
     out = []
     if "jiangsu_site" in gate_result["weights"]:
         out.append("jiangsu")
@@ -299,6 +301,8 @@ def signal_tags(evts: list[dict], gate_result: dict) -> list[str]:
         out.append("key_trial")
     if any(e["kind"] in STOPPED for e in evts):
         out.append("stopped")
+    if any(e.get("class") == "upgrade" for e in evts):
+        out.append("upgrade")
     return out
 
 
@@ -358,10 +362,31 @@ def _event_date(version: dict):
     return None
 
 
-def evaluate(*, trial, version, diff, first_posted, rule, mnc_rule, now) -> dict | None:
-    """Events, class, gate, disposition, tags and order of one version; None when it has no event."""
+def evaluate(
+    *,
+    trial,
+    version,
+    diff,
+    first_posted,
+    rule,
+    mnc_rule,
+    now,
+    atlas=None,
+    previous_facts=None,
+    first_done=None,
+) -> dict | None:
+    """Events, class, gate, disposition, tags and order of one version; None when it has no event.
+    The upgrade events (M12) come after the others: `atlas` is asked for first_phase3 (no atlas, no check),
+    `previous_facts()` gives the previous version's facts when the diff keeps only a hash, and
+    `first_done(nct)` says whether an earlier signal of the trial already carries first_phase3."""
+    from bioradar.research import upgrades
+
     facts = version.get("facts") or {}
     evts = events(diff, facts, first_posted, rule, now)
+    more, check = upgrades.upgrade_events(
+        evts, diff, facts, trial, rule, mnc_rule, atlas, previous_facts, first_done
+    )
+    evts = evts + more
     if not evts:
         return None
     cls, g = event_class(evts), gate(facts, diff, rule, mnc_rule)
@@ -375,6 +400,7 @@ def evaluate(*, trial, version, diff, first_posted, rule, mnc_rule, now) -> dict
         "order_key": order_key(tags, rule),
         "event_date": _event_date(version),
         "week": week_of(version["first_seen_at"]) if version.get("first_seen_at") else None,
+        "upgrade_check": check,
     }
 
 
@@ -397,9 +423,12 @@ def _signal(rule, doc, diff, trial, version, result):
 
 def s1_round(fabric, atlas, *, after: int, pages: int = 20, now: datetime | None = None):
     """One pass over the feed after `after`. Returns (signals, new cursor, counts)."""
+    from bioradar.research import upgrades
+
     rule, mnc_rule, now = rules("s1"), mnc(), now or datetime.now(UTC)
     cutoff = now.isoformat()
     signals, counts, cursor = [], {"versions": 0, "in_scope": 0, "hits": 0}, after
+    firsts: set[str] = set()  # trials that got first_phase3 earlier in this round (not stored yet)
     for _ in range(pages):
         items, end = fabric.changes(SOURCE, is_demo=False, after=cursor, limit=100)
         if not items:
@@ -434,9 +463,17 @@ def s1_round(fabric, atlas, *, after: int, pages: int = 20, now: datetime | None
                 rule=rule,
                 mnc_rule=mnc_rule,
                 now=now,
+                atlas=atlas,
+                previous_facts=upgrades.previous_loader(fabric, doc, diff, cutoff),
+                first_done=lambda nct, vid=doc["version_id"]: (
+                    nct in firsts or upgrades.earlier_first_phase3(nct, vid)
+                ),
             )
             if result is None:
                 continue
+            upgrades.count_check(counts, result)
+            if upgrades.has_first_phase3(result["events"]):
+                firsts.add(doc["record_id"])
             counts["hits"] += 1
             signals.append(_signal(rule, doc, diff, trial, version, result))
     return signals, cursor, counts

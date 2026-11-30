@@ -18,9 +18,10 @@ from pathlib import Path
 from sqlalchemy import select
 
 from bioradar import db
+from bioradar.adapters.atlas import Atlas
 from bioradar.adapters.fabric import CURRENT, Fabric
 from bioradar.config import settings
-from bioradar.research import cards, detectors
+from bioradar.research import cards, detectors, upgrades
 
 log = logging.getLogger("bioradar")
 OUT_DIR = "/data/tmp"
@@ -30,7 +31,7 @@ def _aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
-def _evaluate(fabric, rule: dict, mnc: dict, sig: db.InsightSignal) -> dict:
+def _evaluate(fabric, rule: dict, mnc: dict, sig: db.InsightSignal, atlas=None) -> dict:
     """The current rules' verdict on the signal's version; one with no event at all is a ledger entry."""
     payload, now = sig.payload, _aware(sig.created_at)
     cutoff = datetime.now(UTC).isoformat()
@@ -54,6 +55,9 @@ def _evaluate(fabric, rule: dict, mnc: dict, sig: db.InsightSignal) -> dict:
         rule=rule,
         mnc_rule=mnc,
         now=now,
+        atlas=atlas,
+        previous_facts=upgrades.previous_loader(fabric, {"record_id": sig.object_key}, diff, cutoff),
+        first_done=lambda nct: upgrades.earlier_first_phase3(nct, sig.version_id, sig.created_at),
     )
     if found is not None:
         return found
@@ -66,6 +70,7 @@ def _evaluate(fabric, rule: dict, mnc: dict, sig: db.InsightSignal) -> dict:
         "order_key": [1] * len(rule["order"]),
         "event_date": sig.event_date.isoformat() if sig.event_date else None,
         "week": sig.week.isoformat() if sig.week else None,
+        "upgrade_check": None,
     }
 
 
@@ -104,6 +109,7 @@ def _apply(sess, sig: db.InsightSignal, found: dict, rules_version: str) -> None
         )
     fields = {k: found[k] for k in ("events", "event_class", "gate", "disposition", "tags", "order_key")}
     fields.update(event_date=found["event_date"], week=found["week"], rules_version=rules_version)
+    fields["upgrade_check"] = found.get("upgrade_check")
     sig.payload = {**{k: v for k, v in sig.payload.items() if k != "triggers"}, **fields}
     sig.rules_version, sig.tags, sig.order_key = rules_version, found["tags"], found["order_key"]
     sig.event_class, sig.disposition, sig.gate = found["event_class"], found["disposition"], found["gate"]
@@ -167,13 +173,14 @@ def _report(sess, from_rules: str | None, to_rules: str) -> dict:
     }
 
 
-def replay(from_rules: str | None = None, *, fabric=None, out_dir: str = OUT_DIR) -> dict:
+def replay(from_rules: str | None = None, *, fabric=None, atlas=None, out_dir: str = OUT_DIR) -> dict:
     """Re-evaluate the S1 signals of `from_rules` (all not on the current version without it), write the
     comparison file and return it with `errors`, the signals Fabric could not answer for (skipped), and
     `refresh`, the counts of the why refresh."""
     rule, mnc = detectors.rules("s1"), detectors.mnc()
     current = rule["version"]
     fabric = fabric or Fabric(settings())
+    atlas = atlas or Atlas(settings())
     with db.session() as sess:
         q = select(db.InsightSignal.id).where(db.InsightSignal.signal_type == "S1")
         q = q.where(
@@ -187,7 +194,7 @@ def replay(from_rules: str | None = None, *, fabric=None, out_dir: str = OUT_DIR
         try:
             with db.session() as sess:
                 sig = sess.get(db.InsightSignal, signal_id)
-                found = _evaluate(fabric, rule, mnc, sig)
+                found = _evaluate(fabric, rule, mnc, sig, atlas)
                 _apply(sess, sig, found, current)
         except Exception as exc:  # one signal Fabric cannot answer for must not stop the batch
             errors += 1

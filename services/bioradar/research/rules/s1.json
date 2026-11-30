@@ -1,6 +1,6 @@
 {
   "signal": "S1",
-  "version": "s1.2026-11-27.2",
+  "version": "s1.2026-11-30.1",
   "scope": {"sponsor_country": ["CN", "HK", "MO"], "phases": ["PHASE2", "PHASE3"]},
   "object_gate": {
     "drug_types": ["DRUG", "BIOLOGICAL", "GENETIC"],
@@ -19,6 +19,14 @@
     },
     "normal": {"new_registration_days": 30, "completion_earlier_days": 180}
   },
-  "order": ["jiangsu", "key_trial", "stopped"],
+  "upgrade": {
+    "first_phase3": {
+      "trigger_kinds": ["new_registration", "status:RECRUITING", "status:NOT_YET_RECRUITING"],
+      "phase": "PHASE3",
+      "max_lines_on_card": 3
+    },
+    "mnc_partner_new": {"industry_class": "INDUSTRY", "list": "mnc.json"}
+  },
+  "order": ["jiangsu", "key_trial", "stopped", "upgrade"],
   "quota": {"cards_per_week": 8, "urgent_per_day": 2}
 }

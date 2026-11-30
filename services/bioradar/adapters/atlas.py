@@ -43,3 +43,8 @@ class Atlas:
     def trial(self, nct):
         """{nct, phase, status, sponsor {object_id, name, country, country_method}, drugs} or None."""
         return self._call("GET", f"/api/objects/trials/{nct}")
+
+    def first_phase3(self, nct):
+        """M11: the suspected first phase 3 of the trial's drug x indication pairs (Atlas asks the official
+        registry and keeps the answer 30 days); None when Atlas does not know the trial."""
+        return self._call("GET", f"/api/objects/trials/{nct}/first-phase3")

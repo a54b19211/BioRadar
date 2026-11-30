@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+from bioradar.adapters.atlas import AtlasError
 from bioradar.research import cards, detectors
 
 NOW = datetime(2026, 11, 25, tzinfo=UTC)
@@ -275,9 +276,11 @@ def test_tags_and_fixed_order():
     assert detectors.signal_tags([{"kind": "status:RECRUITING"}], {"weights": ["mnc_partner"]}) == []
     for kind in ("status:SUSPENDED", "status:WITHDRAWN"):
         assert detectors.signal_tags([{"kind": kind}], {"weights": []}) == ["stopped"]
-    assert detectors.order_key(tags, RULE) == [0, 0, 0]
-    assert detectors.order_key(["key_trial"], RULE) == [1, 0, 1]
-    assert detectors.order_key([], RULE) == [1, 1, 1]
+    assert detectors.order_key(tags, RULE) == [0, 0, 0, 1]
+    assert detectors.order_key(["key_trial"], RULE) == [1, 0, 1, 1]
+    assert detectors.order_key([], RULE) == [1, 1, 1, 1]
+    up = detectors.signal_tags([{"kind": "first_phase3", "class": "upgrade"}], {"weights": []})
+    assert up == ["upgrade"] and detectors.order_key(up, RULE) == [1, 1, 1, 0]
     first, later = detectors.order_key(tags, RULE), detectors.order_key(["key_trial"], RULE)
     assert sorted([later, first]) == [first, later]
 
@@ -323,7 +326,7 @@ def test_evaluate_puts_it_together():
     assert kinds(got["events"]) == [("status:TERMINATED", "deviation")]
     assert got["event_class"] == "deviation" and got["disposition"] == "card"
     assert got["gate"]["pass"] is True
-    assert got["tags"] == ["jiangsu", "key_trial", "stopped"] and got["order_key"] == [0, 0, 0]
+    assert got["tags"] == ["jiangsu", "key_trial", "stopped"] and got["order_key"] == [0, 0, 0, 1]
     assert got["event_date"] == "2026-11-28" and got["week"] == "2026-11-30"
 
 
@@ -533,3 +536,174 @@ def test_mnc_line_on_the_card_uses_the_same_whole_word_match_and_keeps_the_origi
         ]
     }
     assert cards._mnc_line(facts) == "合作方有跨国药企：Merck KGaA"
+
+
+# --- M12 upgrade events ---
+
+
+class FakeAtlas:
+    """Atlas stand-in: answers first_phase3 with what the test gives, or raises AtlasError."""
+
+    def __init__(self, answer=None, error=False):
+        self.answer, self.error, self.asked = answer, error, []
+
+    def first_phase3(self, nct):
+        self.asked.append(nct)
+        if self.error:
+            raise AtlasError("http_502", "x")
+        return self.answer
+
+
+FIRST = {
+    "applicable": True,
+    "suspected_first": True,
+    "first_posted": "2026-11-20",
+    "checks": [
+        {
+            "drug": "drug:dev_code:HMPL306",
+            "drug_name": "HMPL-306 Regimen",
+            "drug_query": "HMPL-306",
+            "mesh": "D015470",
+            "term": "Leukemia",
+            "prior_count": 0,
+            "query": "AREA[Phase]PHASE3",
+            "checked_at": "t",
+        },
+        {
+            "drug": "drug:name:x",
+            "drug_name": "x",
+            "drug_query": "x",
+            "mesh": "D1",
+            "term": "T",
+            "prior_count": 4,
+            "query": "q",
+            "checked_at": "t",
+        },
+    ],
+}
+P3 = {
+    "phase": ["PHASE3"],
+    "interventions": [{"type": "DRUG", "name": "d"}],
+    "lead_sponsor": {"class": "INDUSTRY", "name": "S"},
+}
+
+
+def run_eval(facts, diff, atlas, first_done=None, first="2026-11-20", previous=None):
+    return detectors.evaluate(
+        trial={"nct": "NCT1", "phase": ["PHASE3"]},
+        version={"facts": facts, "first_seen_at": "2026-11-24T00:00:00Z"},
+        diff=diff,
+        first_posted=first,
+        rule=RULE,
+        mnc_rule=MNC,
+        now=NOW,
+        atlas=atlas,
+        previous_facts=previous,
+        first_done=first_done,
+    )
+
+
+def collab(old, new, **extra):
+    return change("collaborators", old, new, **extra)
+
+
+def test_first_phase3_is_an_upgrade_event_for_a_new_registration_with_phase3():
+    atlas = FakeAtlas(FIRST)
+    got = run_eval(P3, {"from_version_id": None, "changes": []}, atlas)
+    assert kinds(got["events"]) == [("new_registration", "normal"), ("first_phase3", "upgrade")]
+    detail = got["events"][1]["detail"]
+    assert [c["drug_query"] for c in detail["checks"]] == ["HMPL-306"] and detail["lines_total"] == 2
+    assert (
+        got["event_class"] == "upgrade"
+        and got["disposition"] == "card"
+        and got["tags"] == ["key_trial", "upgrade"]
+    )
+    assert got["upgrade_check"] == "ok" and atlas.asked == ["NCT1"]
+
+
+def test_first_phase3_asks_only_with_a_trigger_event_phase3_and_no_earlier_one():
+    no_trigger = [change("primary_completion_date", "2027-01", "2028-01", detail=date_detail(365, "later"))]
+    assert not [
+        e
+        for e in run_eval(P3, diff_of(*no_trigger), FakeAtlas(FIRST))["events"]
+        if e["kind"] == "first_phase3"
+    ]
+    atlas = FakeAtlas(FIRST)
+    assert (
+        run_eval({**P3, "phase": ["PHASE2"]}, {"from_version_id": None, "changes": []}, atlas)[
+            "upgrade_check"
+        ]
+        is None
+    )
+    got = run_eval(P3, {"from_version_id": None, "changes": []}, atlas, first_done=lambda nct: True)
+    assert kinds(got["events"]) == [("new_registration", "normal")] and atlas.asked == []
+    recruiting = [change("status", "NOT_YET_RECRUITING", "RECRUITING")]
+    assert ("first_phase3", "upgrade") in kinds(
+        run_eval(P3, diff_of(*recruiting), FakeAtlas(FIRST))["events"]
+    )
+
+
+def test_first_phase3_not_suspected_failed_or_not_applicable_gives_no_event():
+    for answer in (
+        {**FIRST, "suspected_first": False},
+        {"applicable": False, "suspected_first": False},
+        None,
+    ):
+        got = run_eval(P3, {"from_version_id": None, "changes": []}, FakeAtlas(answer))
+        assert kinds(got["events"]) == [("new_registration", "normal")] and got["upgrade_check"] == "ok"
+        assert got["disposition"] == "ledger"
+    got = run_eval(P3, {"from_version_id": None, "changes": []}, FakeAtlas(error=True))
+    assert kinds(got["events"]) == [("new_registration", "normal")] and got["upgrade_check"] == "failed"
+
+
+def test_first_phase3_by_a_hospital_is_listed_not_a_card():
+    facts = {**P3, "lead_sponsor": {"class": "OTHER", "name": "H"}}
+    got = run_eval(facts, {"from_version_id": None, "changes": []}, FakeAtlas(FIRST))
+    assert got["event_class"] == "upgrade" and got["gate"]["pass"] is False and got["disposition"] == "listed"
+
+
+def test_mnc_partner_new_needs_a_new_industry_partner_on_the_list():
+    old = [{"name": "Local Bio", "class": "INDUSTRY"}]
+    pfizer = {"name": "Pfizer Inc.", "class": "INDUSTRY"}
+    got = run_eval(P3, diff_of(collab(old, old + [pfizer])), None)
+    assert kinds(got["events"]) == [("mnc_partner_new", "upgrade")]
+    assert got["events"][0]["new"] == ["Pfizer Inc."] and got["event_class"] == "upgrade"
+    for new in (
+        old + [{"name": "Pfizer Inc.", "class": "OTHER"}],  # not industry
+        old + [{"name": "Rochester Clinic", "class": "INDUSTRY"}],  # roche only as a whole word
+        old + [{"name": "Small Bio", "class": "INDUSTRY"}],  # not on the list
+        [pfizer, *old],  # was there before, only moved
+    ):
+        before = [pfizer] if pfizer in new else old
+        assert run_eval(P3, diff_of(collab(before, new)), None) is None  # no event, no signal
+    first = run_eval(P3, {"from_version_id": None, "changes": [collab(None, old + [pfizer])]}, None)
+    assert kinds(first["events"]) == [
+        ("new_registration", "normal")
+    ]  # a first version has nothing to compare
+
+
+def test_mnc_partner_new_reads_the_previous_version_when_the_diff_keeps_only_a_hash():
+    hashed = {
+        "field": "collaborators",
+        "material": True,
+        "old_value": {"present": True, "sha256": "x", "chars": 9000},
+        "new_value": {"present": True, "sha256": "y", "chars": 9100},
+    }
+    facts = {
+        **P3,
+        "collaborators": [
+            {"name": "Local Bio", "class": "INDUSTRY"},
+            {"name": "Novartis AG", "class": "INDUSTRY"},
+        ],
+    }
+    previous = lambda: {"collaborators": [{"name": "Local Bio", "class": "INDUSTRY"}]}  # noqa: E731
+    got = run_eval(facts, diff_of(hashed), None, previous=previous)
+    assert got["events"][0]["new"] == ["Novartis AG"]
+    got = run_eval(facts, diff_of(hashed), None, previous=lambda: None)
+    assert got is None  # nothing readable, nothing to say: no signal
+
+
+def test_event_class_puts_deviation_before_upgrade_before_normal():
+    dev, up, nor = {"class": "deviation"}, {"class": "upgrade"}, {"class": "normal"}
+    assert detectors.event_class([nor, up, dev]) == "deviation"
+    assert detectors.event_class([nor, up]) == "upgrade" and detectors.event_class([nor]) == "normal"

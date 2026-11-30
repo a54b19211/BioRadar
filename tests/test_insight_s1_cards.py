@@ -622,3 +622,71 @@ def test_cli_last_line_is_json(monkeypatch, capsys):
         "unchanged": 1,
         "skipped": 0,
     }
+
+
+# --- M12 upgrade events on the card (R4, G8) ---
+
+
+def first_event(n=1):
+    checks = [
+        {
+            "drug": f"drug:dev_code:D{i}",
+            "drug_name": f"D{i}-1 Regimen",
+            "drug_query": f"D{i}-1",
+            "mesh": f"D00000{i}",
+            "term": f"Term {i}",
+            "prior_count": 0,
+            "query": "q",
+            "checked_at": "t",
+        }
+        for i in range(1, n + 1)
+    ]
+    detail = {"first_posted": "2026-11-20", "checks": checks, "lines_total": n}
+    return ev("first_phase3", "phase", None, "PHASE3", detail, cls="upgrade")
+
+
+def test_first_phase3_sentence_m1_row_and_gap_say_the_same_values():
+    s = sig([first_event()])
+    s["trial"]["phase"] = ["PHASE2", "PHASE3"]
+    m1 = cards.m1_text(s, {}, PREVIOUS)
+    pairs = cards.template_facts_with_values(s)
+    assert [f["text"] for f, _ in pairs] == [
+        "江苏某药在 2026-11-20 首次公布了 D1-1 治疗 Term 1 的三期试验登记（NCT1）。"
+    ]
+    assert (
+        "首次登记：主申办方 江苏某药；首次公布日 2026-11-20；试验组药 D1-1；适应症 Term 1（D000001）；"
+        "阶段 PHASE2/PHASE3；登记号 NCT1"
+    ) in m1.split("\n")
+    assert cards.missing_values(pairs, m1) == []
+    gaps = cards.fixed_gaps(s, PREVIOUS)
+    assert gaps[-2] == (
+        '"疑似首个三期"的查法：按药名 D1-1 和疾病编码 D000001 在美国登记库查，此前三期 0 个。'
+        "药名别写法、联合用药、只在国内平台登记的三期，这样查不到。"
+    )
+    assert gaps[-1] == cards.GAP_SOURCE and gaps[-2].startswith(cards.GAP_PREFIXES)
+
+
+def test_first_phase3_puts_at_most_three_pairs_on_the_card():
+    s = sig([first_event(5)])
+    assert len(cards.template_facts(s)) == 3
+    assert sum(g.startswith('"疑似首个三期"') for g in cards.fixed_gaps(s, PREVIOUS)) == 3
+
+
+def test_mnc_partner_new_sentence_and_row_and_the_field_is_not_listed_again():
+    e = ev(
+        "mnc_partner_new", "collaborators", None, ["Pfizer Inc.", "Novartis AG"], {"names": []}, cls="upgrade"
+    )
+    s = sig([e], [ch("collaborators", [], ["x"]), ch("enrollment", 1, 2)])
+    m1 = cards.m1_text(s, {}, PREVIOUS)
+    assert [f["text"] for f in cards.template_facts(s)] == [
+        "登记方在 2026-11-24 公布的更新中，合作方栏新增 Pfizer Inc.、Novartis AG。"
+    ]
+    assert "合作方：新增 Pfizer Inc.、Novartis AG" in m1.split("\n")
+    assert m1.split("\n")[-1] == "同一次更新里还改了：入组人数"
+    assert cards.missing_values(cards.template_facts_with_values(s), m1) == []
+
+
+def test_upgrade_events_have_chinese_names_and_the_prompt_warns_against_first_in_the_world():
+    assert cards.event_text("first_phase3") == "疑似首个三期"
+    assert cards.event_text("mnc_partner_new") == "合作方首次出现跨国药企"
+    assert "不能写成" in cards.SYSTEM and "全球首个" in cards.SYSTEM
