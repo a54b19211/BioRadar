@@ -46,7 +46,7 @@ def sig(events, diff=(), **kw):
         "week": "2026-11-23",
         "first_seen_at": "2026-11-24T18:30:00Z",  # 02:30 on the 25th in Beijing
         "trial": {
-            "sponsor": {"name": "江苏某药", "country": "CN", "country_method": "model"},
+            "sponsor": {"name": "江苏某药", "country": "CN", "country_method": "model", "china": True},
             "phase": ["PHASE3"],
         },
         "diff": list(diff),
@@ -308,17 +308,21 @@ def test_why_object_sponsor_events_and_the_fixed_last_line():
     assert out[1] == "申办方：江苏某药（登记库类别 INDUSTRY）；中国机构（模型判定）"
     assert out[2:] == ["主要完成日期推迟", "状态变为 TERMINATED", cards.WHY_LAST]
     assert (
-        cards.WHY_LAST
-        == "份量标签目前只判三条：关键试验、合作方有跨国药企、江苏试验点；监管认定、交易、属地尚未接入。"
+        cards.WHY_LAST == "份量标签目前只判四条：关键试验、合作方有跨国药企、江苏试验点、走出去；"
+        "监管认定、交易、属地尚未接入。"
     )
     reviewed = sig(
-        [], trial={"sponsor": {"name": "A", "country_method": "reviewed"}, "phase": ["PHASE2", "PHASE3"]}
+        [],
+        trial={
+            "sponsor": {"name": "A", "country_method": "reviewed", "china": True},
+            "phase": ["PHASE2", "PHASE3"],
+        },
     )
     assert cards.why(reviewed, facts_doc(interventions=[{"type": "BIOLOGICAL"}]))[:2] == [
         "对象：生物制品试验，PHASE2/PHASE3",
         "申办方：A（登记库类别 INDUSTRY）；中国机构（已复核）",
     ]
-    other = sig([], trial={"sponsor": {"name": "A", "country_method": "atlas"}, "phase": []})
+    other = sig([], trial={"sponsor": {"name": "A", "country_method": "atlas", "china": True}, "phase": []})
     assert cards.why(other, facts_doc())[1].endswith("中国机构（atlas）")
 
 

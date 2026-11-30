@@ -170,12 +170,17 @@ def test_norm():
 # --- R2 scope ---
 
 
-def test_scope_is_chinese_sponsor_phase_two_or_three():
-    trial = {"phase": ["PHASE3"], "sponsor": {"country": "CN"}}
-    assert detectors.in_scope(trial, RULE)
-    assert not detectors.in_scope(trial | {"phase": ["PHASE1"]}, RULE)
-    assert not detectors.in_scope(trial | {"sponsor": {"country": "US"}}, RULE)
-    assert not detectors.in_scope(None, RULE)
+def test_scope_is_phase_two_or_three_and_a_chinese_sponsor_or_a_jiangsu_site():
+    trial = {"nct": "NCT1", "phase": ["PHASE3"], "sponsor": {"china": True}}
+    jiangsu = {"locations": [{"state": "Jiangsu", "country": "China"}]}
+    assert detectors.in_scope(trial, {}, RULE) == {"china_sponsor": True, "jiangsu_site": False}
+    assert detectors.in_scope(trial, jiangsu, RULE) == {"china_sponsor": True, "jiangsu_site": True}
+    assert detectors.in_scope(trial | {"phase": ["PHASE1"]}, jiangsu, RULE) is None
+    foreign = trial | {"sponsor": {"china": False, "country": "US"}}
+    assert detectors.in_scope(foreign, {}, RULE) is None
+    assert detectors.in_scope(foreign, jiangsu, RULE) == {"china_sponsor": False, "jiangsu_site": True}
+    assert detectors.in_scope(trial | {"sponsor": None}, jiangsu, RULE)["china_sponsor"] is False
+    assert detectors.in_scope(None, {}, RULE) is None
 
 
 # --- R4 object gate ---

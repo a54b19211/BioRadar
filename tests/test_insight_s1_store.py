@@ -229,7 +229,23 @@ class Fabric:
 @pytest.fixture
 def verdicts(monkeypatch):
     """detectors.evaluate by object (the trial's nct); None = no event under the new rules."""
-    found = {}
+    found = {"__out__": set()}  # "__out__": the ncts that are out of scope under the new rules
+
+    class TrialAtlas:  # Atlas as replay reads it: the trial again, with Atlas's verdict on the sponsor
+        def __init__(self, *a):
+            pass
+
+        def trial(self, nct):
+            return {"nct": nct, "phase": ["PHASE3"], "sponsor": {"china": True}}
+
+    monkeypatch.setattr(replay, "Atlas", TrialAtlas)
+    monkeypatch.setattr(
+        detectors,
+        "in_scope",
+        lambda trial, facts, rule: (
+            None if trial["nct"] in found["__out__"] else {"china_sponsor": True, "jiangsu_site": False}
+        ),
+    )
     monkeypatch.setattr(detectors, "fetch_version", lambda *a, **k: {"facts": {}}, raising=False)
     monkeypatch.setattr(detectors, "_first_posted", lambda *a, **k: None)
     monkeypatch.setattr(detectors, "evaluate", lambda **kw: found.get(kw["trial"]["nct"]), raising=False)
@@ -445,3 +461,25 @@ def test_first_phase3_is_asked_once_per_trial_only_earlier_other_signals_count()
     assert (
         upgrades.earlier_first_phase3("NCT9", "vb", datetime(2000, 1, 1)) is False
     )  # stored later than `before`
+
+
+# --- M13: replay puts the signals that left the scope out of it ---
+
+
+def test_replay_marks_out_of_scope_supersedes_ready_cards_and_lists_them(verdicts, tmp_path):
+    a = old_signal("NCTA", ["failed", "ready", "withheld"])
+    b = old_signal("NCTB", ["ready"])
+    verdicts["__out__"].add("NCTA")
+    verdicts.update(NCTB=verdict("card"))
+    out = replay.replay(OLD, fabric=Fabric(), out_dir=str(tmp_path))
+    assert out["out_of_scope"] == ["NCTA"] and out["after"]["out_of_scope"] == 1
+    with db.session() as s:
+        sig = {r.object_key: r for r in s.scalars(select(db.InsightSignal))}
+        cs = {(x.signal_id, x.status) for x in s.scalars(select(db.InsightCard))}
+    ours = sig["NCTA"]
+    assert (ours.disposition, ours.card_state, ours.gate, ours.tags) == ("out_of_scope", "none", {}, [])
+    assert ours.payload["trial"]["sponsor"] == {"china": True}  # the trial was read from Atlas again
+    assert (
+        (a, "superseded") in cs and (a, "ready") not in cs and (a, "failed") in cs and (a, "withheld") in cs
+    )
+    assert (b, "ready") in cs and sig["NCTB"].disposition == "card"

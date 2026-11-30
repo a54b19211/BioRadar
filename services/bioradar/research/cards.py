@@ -77,8 +77,11 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 
 NONE_TEXT = "无"
 DRUG_TEXT = (("DRUG", "药物"), ("BIOLOGICAL", "生物制品"), ("GENETIC", "基因治疗"))
-COUNTRY_METHOD = {"model": "模型判定", "reviewed": "已复核"}
-WHY_LAST = "份量标签目前只判三条：关键试验、合作方有跨国药企、江苏试验点；监管认定、交易、属地尚未接入。"
+COUNTRY_METHOD = {"model": "模型判定", "model_sites": "模型判定（带试验点国家）", "reviewed": "已复核"}
+MODEL_METHODS = ("model", "model_sites")
+WHY_LAST = (
+    "份量标签目前只判四条：关键试验、合作方有跨国药企、江苏试验点、走出去；监管认定、交易、属地尚未接入。"
+)
 GAP_GAP = "两版登记更新相隔 {days} 天，变化具体发生在其间哪一天，登记库接口不提供。"
 GAP_MODEL = "申办方国家是模型判定，未经人工复核。"
 GAP_SOURCE = "未核对申办方的公告和新闻稿（公告源尚未接入）。"
@@ -383,9 +386,8 @@ def _mnc_line(facts: dict) -> str:
 
 
 def _jiangsu_line(facts: dict) -> str:
-    sites = [
-        s for s in detectors._items(facts.get("locations")) if "jiangsu" in str(s.get("state") or "").lower()
-    ]
+    cfg = detectors.rules("s1")["object_gate"]["weights"]["jiangsu_site"]
+    sites = detectors.jiangsu_sites(facts, cfg)
     cities: list[str] = []
     for site in sites:
         city = str(site.get("city") or "")
@@ -393,6 +395,22 @@ def _jiangsu_line(facts: dict) -> str:
             cities.append(city)
     shown = f"（{'、'.join(cities[:MAX_CITIES])}）" if cities else ""
     return f"江苏试验点：{len(sites)} 个{shown}"
+
+
+def _sponsor_origin(sponsor: dict) -> str:
+    """The sponsor's side of the why line, from Atlas's verdict (M13): a Chinese institution (with the dual
+    head office marked), or a foreign one that is in scope through its Jiangsu sites."""
+    method = sponsor.get("country_method") or "未标注"
+    how = COUNTRY_METHOD.get(method, method)
+    if sponsor.get("china"):
+        return f"中国机构（{how}）" + ("；中美双总部" if sponsor.get("dual_hq") else "")
+    return f"申办方国家：{sponsor.get('country') or '未判'}（{how}）；因江苏有试验点进入范围"
+
+
+def _abroad_line(facts: dict, trial: dict) -> str:
+    cfg = detectors.rules("s1")["object_gate"]["weights"]["going_abroad"]
+    shown = detectors.abroad_countries(facts, trial, cfg)[: cfg["max_shown"]]
+    return f"走出去：试验点含 {'、'.join(shown)}"
 
 
 def why(signal: dict, current: dict | None) -> list[str]:
@@ -403,16 +421,15 @@ def why(signal: dict, current: dict | None) -> list[str]:
     sponsor = trial.get("sponsor") or {}
     lead = facts.get("lead_sponsor")
     klass = (lead.get("class") if isinstance(lead, dict) else None) or "未登记"
-    method = sponsor.get("country_method") or "未标注"
     out = [
         f"对象：{_drug_types(facts)}试验，{'/'.join(trial.get('phase') or [])}",
-        f"申办方：{sponsor.get('name')}（登记库类别 {klass}）；"
-        f"中国机构（{COUNTRY_METHOD.get(method, method)}）",
+        f"申办方：{sponsor.get('name')}（登记库类别 {klass}）；{_sponsor_origin(sponsor)}",
     ]
     lines = {
         "key_trial": lambda: _key_trial_line(signal, facts),
         "mnc_partner": lambda: _mnc_line(facts),
         "jiangsu_site": lambda: _jiangsu_line(facts),
+        "going_abroad": lambda: _abroad_line(facts, trial),
     }
     out += [lines[w]() for w in (signal.get("gate") or {}).get("weights") or [] if w in lines]
     out += [event_text(e["kind"]) for e in signal.get("events") or []]
@@ -436,7 +453,7 @@ def fixed_gaps(signal: dict, previous: dict | None) -> list[str]:
     days = _gap_days(signal, previous)
     if days is not None and days > GAP_DAYS:
         out.append(GAP_GAP.format(days=days))
-    if ((signal.get("trial") or {}).get("sponsor") or {}).get("country_method") == "model":
+    if ((signal.get("trial") or {}).get("sponsor") or {}).get("country_method") in MODEL_METHODS:
         out.append(GAP_MODEL)
     out += [GAP_FIRST.format(drug=c.get("drug_query"), mesh=c.get("mesh")) for c in _first_checks(signal)]
     return [*out, GAP_SOURCE]
@@ -554,9 +571,16 @@ def _day(text) -> date | None:
     return date.fromisoformat(text) if text else None
 
 
-def queue(signals: list[dict]) -> int:
+def _owes_card(sig: dict, hold_before: date | None) -> bool:
+    if sig["disposition"] != "card":
+        return False
+    return not (hold_before and sig.get("week") and _day(sig["week"]) < hold_before)
+
+
+def queue(signals: list[dict], hold_before: date | None = None) -> int:
     """Store new signals once per (type, version), with a history row of the evaluation. A card signal waits
-    as queued; the others need no card (none)."""
+    as queued; the others need no card (none). With `hold_before` (a reread, M13) a card signal of an older
+    week is only recorded: it gets no card."""
     added = 0
     with db.session() as sess:
         for sig in signals:
@@ -577,7 +601,7 @@ def queue(signals: list[dict]) -> int:
                 payload=sig,
                 tags=sig["tags"],
                 order_key=sig["order_key"],
-                card_state="queued" if sig["disposition"] == "card" else "none",
+                card_state="queued" if _owes_card(sig, hold_before) else "none",
                 event_class=sig["event_class"],
                 disposition=sig["disposition"],
                 gate=sig["gate"],

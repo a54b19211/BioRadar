@@ -1,14 +1,23 @@
 {
   "signal": "S1",
-  "version": "s1.2026-11-30.1",
-  "scope": {"sponsor_country": ["CN", "HK", "MO"], "phases": ["PHASE2", "PHASE3"]},
+  "version": "s1.2026-11-30.2",
+  "scope": {"phases": ["PHASE2", "PHASE3"], "jiangsu_site": true},
   "object_gate": {
     "drug_types": ["DRUG", "BIOLOGICAL", "GENETIC"],
     "industry_class": "INDUSTRY",
     "weights": {
       "key_trial": {"phase": "PHASE3", "randomized_min_enrollment": 200},
       "mnc_partner": {"list": "mnc.json"},
-      "jiangsu_site": {"state_contains": "jiangsu"}
+      "jiangsu_site": {
+        "state_contains": "jiangsu",
+        "cities": ["Nanjing", "Wuxi", "Changzhou", "Zhenjiang", "Nantong", "Yangzhou", "Xuzhou", "Lianyungang", "Huai'an", "Huaian", "Yancheng", "Suqian"],
+        "cities_need_state": ["Suzhou", "Taizhou"],
+        "provinces": ["Anhui", "Beijing", "Chongqing", "Fujian", "Gansu", "Guangdong", "Guangxi", "Guizhou", "Hainan", "Hebei", "Heilongjiang", "Henan", "Hubei", "Hunan", "Inner Mongolia", "Jiangsu", "Jiangxi", "Jilin", "Liaoning", "Ningxia", "Qinghai", "Shaanxi", "Shandong", "Shanghai", "Shanxi", "Sichuan", "Tianjin", "Tibet", "Xinjiang", "Yunnan", "Zhejiang", "Hong Kong", "Macau"]
+      },
+      "going_abroad": {
+        "countries": ["United States", "Canada", "United Kingdom", "Germany", "France", "Italy", "Spain", "Netherlands", "Belgium", "Poland", "Switzerland", "Sweden", "Denmark", "Austria"],
+        "max_shown": 3
+      }
     }
   },
   "events": {
@@ -27,6 +36,7 @@
     },
     "mnc_partner_new": {"industry_class": "INDUSTRY", "list": "mnc.json"}
   },
+  "reread": {"recent_weeks": 4},
   "order": ["jiangsu", "key_trial", "stopped", "upgrade"],
   "quota": {"cards_per_week": 8, "urgent_per_day": 2}
 }

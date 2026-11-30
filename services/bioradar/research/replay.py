@@ -31,10 +31,30 @@ def _aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
+def _cleared(rule: dict, sig: db.InsightSignal, trial: dict, scope) -> dict:
+    """The verdict for a signal with no event now: out of scope when `scope` is None (M13-R5), else a plain
+    ledger entry."""
+    return {
+        "events": [],
+        "event_class": "normal",
+        "gate": {},
+        "disposition": "ledger" if scope else "out_of_scope",
+        "tags": [],
+        "order_key": [1] * len(rule["order"]),
+        "event_date": sig.event_date.isoformat() if sig.event_date else None,
+        "week": sig.week.isoformat() if sig.week else None,
+        "upgrade_check": None,
+        "trial": trial,
+        "scope": scope,
+    }
+
+
 def _evaluate(fabric, rule: dict, mnc: dict, sig: db.InsightSignal, atlas=None) -> dict:
-    """The current rules' verdict on the signal's version; one with no event at all is a ledger entry."""
+    """The current rules' verdict on the signal's version, with the trial read from Atlas again (so it carries
+    Atlas's `china`): out_of_scope, or its events; one with no event at all is a ledger entry."""
     payload, now = sig.payload, _aware(sig.created_at)
     cutoff = datetime.now(UTC).isoformat()
+    trial = (atlas.trial(sig.object_key) if atlas else None) or payload.get("trial") or {}
     diff = (
         fabric.registry_changes(
             detectors.SOURCE, [sig.version_id], is_demo=False, mode=CURRENT, cutoff=cutoff
@@ -42,13 +62,16 @@ def _evaluate(fabric, rule: dict, mnc: dict, sig: db.InsightSignal, atlas=None) 
         or {}
     )
     version = detectors.fetch_version(fabric, sig.object_key, sig.version_id, cutoff)
+    scope = detectors.in_scope(trial, version.get("facts") or {}, rule)
+    if scope is None:
+        return _cleared(rule, sig, trial, None)
     first = (
         detectors._first_posted(fabric, sig.object_key, sig.version_id, cutoff)
         if not diff.get("from_version_id")
         else None
     )
     found = detectors.evaluate(
-        trial=payload.get("trial") or {},
+        trial=trial,
         version=version,
         diff=diff,
         first_posted=first,
@@ -58,20 +81,9 @@ def _evaluate(fabric, rule: dict, mnc: dict, sig: db.InsightSignal, atlas=None) 
         atlas=atlas,
         previous_facts=upgrades.previous_loader(fabric, {"record_id": sig.object_key}, diff, cutoff),
         first_done=lambda nct: upgrades.earlier_first_phase3(nct, sig.version_id, sig.created_at),
+        scope=scope,
     )
-    if found is not None:
-        return found
-    return {
-        "events": [],
-        "event_class": "normal",
-        "gate": {},
-        "disposition": "ledger",
-        "tags": [],
-        "order_key": [1] * len(rule["order"]),
-        "event_date": sig.event_date.isoformat() if sig.event_date else None,
-        "week": sig.week.isoformat() if sig.week else None,
-        "upgrade_check": None,
-    }
+    return {**found, "trial": trial} if found is not None else _cleared(rule, sig, trial, scope)
 
 
 def _card_status(rows: list[db.InsightCard]) -> str | None:
@@ -109,7 +121,11 @@ def _apply(sess, sig: db.InsightSignal, found: dict, rules_version: str) -> None
         )
     fields = {k: found[k] for k in ("events", "event_class", "gate", "disposition", "tags", "order_key")}
     fields.update(event_date=found["event_date"], week=found["week"], rules_version=rules_version)
-    fields["upgrade_check"] = found.get("upgrade_check")
+    fields.update(
+        upgrade_check=found.get("upgrade_check"),
+        trial=found.get("trial") or sig.payload.get("trial"),
+        scope=found.get("scope"),
+    )
     sig.payload = {**{k: v for k, v in sig.payload.items() if k != "triggers"}, **fields}
     sig.rules_version, sig.tags, sig.order_key = rules_version, found["tags"], found["order_key"]
     sig.event_class, sig.disposition, sig.gate = found["event_class"], found["disposition"], found["gate"]
@@ -169,6 +185,7 @@ def _report(sess, from_rules: str | None, to_rules: str) -> dict:
         "to_rules": to_rules,
         "before": {"signals": len(rows), "cards_ready": ready},
         "after": after,
+        "out_of_scope": [row["nct"] for row in rows if row["disposition"] == "out_of_scope"],
         "rows": rows,
     }
 

@@ -201,14 +201,51 @@ def event_class(evts: list[dict]) -> str:
     return "deviation" if "deviation" in classes else "upgrade" if "upgrade" in classes else "normal"
 
 
-def in_scope(trial: dict | None, rule: dict) -> bool:
-    if not trial:
+def sponsor_is_china(trial: dict | None) -> bool:
+    """Atlas says whether the sponsor is a Chinese one (M7-R5, 7.0 item 17); the radar does not judge. A trial
+    without a sponsor is not. A sponsor block with no `china` is an error: no second way (M13 ruling 2)."""
+    sponsor = (trial or {}).get("sponsor")
+    if not sponsor:
         return False
-    sponsor = trial.get("sponsor") or {}
-    phases = set(trial.get("phase") or [])
-    return sponsor.get("country") in rule["scope"]["sponsor_country"] and bool(
-        phases & set(rule["scope"]["phases"])
-    )
+    if "china" not in sponsor:
+        raise AtlasError("sponsor_china_missing", "Atlas gave no sponsor.china for " + str(trial.get("nct")))
+    return bool(sponsor["china"])
+
+
+def _place(value) -> str:
+    """A place as it is compared (M13 ruling 8): the text before the first comma, normalised, a closing 'city'
+    dropped. Huai'an and Huaian stay two spellings; the list holds both."""
+    name = norm(str(value or "").split(",")[0])
+    return name[: -len(" city")] if name.endswith(" city") else name
+
+
+def jiangsu_sites(facts: dict, cfg: dict) -> list[dict]:
+    """The sites in Jiangsu (M13-R2): the state holds `jiangsu`; or the country is China, the state names no
+    province, and the city or the state is one of the Jiangsu cities. Suzhou and Taizhou count only through
+    the state (other provinces have towns of the same name)."""
+    cities = {_place(c) for c in cfg["cities"]}
+    provinces = [f" {norm(p)} " for p in cfg["provinces"]]
+    out = []
+    for site in _items((facts or {}).get("locations")):
+        if cfg["state_contains"] in str(site.get("state") or "").lower():
+            out.append(site)
+        elif norm(site.get("country")) == "china" and not any(
+            p in f" {norm(site.get('state'))} " for p in provinces
+        ):
+            if _place(site.get("city")) in cities or _place(site.get("state")) in cities:
+                out.append(site)
+    return out
+
+
+def in_scope(trial: dict | None, facts: dict, rule: dict) -> dict | None:
+    """M13-R1: phase 2 or 3, and a Chinese sponsor (Atlas's verdict) or a site in Jiangsu. Returns
+    {china_sponsor, jiangsu_site} for a trial in scope, None otherwise."""
+    if not trial or not set(trial.get("phase") or []) & set(rule["scope"]["phases"]):
+        return None
+    china = sponsor_is_china(trial)
+    cfg = rule["object_gate"]["weights"]["jiangsu_site"]
+    site = bool(rule["scope"]["jiangsu_site"] and jiangsu_sites(facts, cfg))
+    return {"china_sponsor": china, "jiangsu_site": site} if china or site else None
 
 
 def _items(value):
@@ -265,12 +302,17 @@ def _mnc_partner(facts, mnc_rule):
     )
 
 
-def _jiangsu_site(facts, cfg):
-    sites = _items(facts.get("locations"))
-    return any(cfg["state_contains"] in str(s.get("state") or "").lower() for s in sites)
+def abroad_countries(facts: dict, trial: dict | None, cfg: dict) -> list[str]:
+    """M13-R3: the sites' countries on the rule's list, in its order; empty unless the sponsor is Chinese
+    and not a US-China dual headquarters (those already have a head office in the US)."""
+    sponsor = (trial or {}).get("sponsor") or {}
+    if not sponsor.get("china") or sponsor.get("dual_hq"):
+        return []
+    present = {str(s.get("country") or "") for s in _items((facts or {}).get("locations"))}
+    return [c for c in cfg["countries"] if c in present]
 
 
-def gate(facts: dict, diff: dict, rule: dict, mnc_rule: dict) -> dict:
+def gate(facts: dict, diff: dict, rule: dict, mnc_rule: dict, trial: dict | None = None) -> dict:
     """The object gate: a drug, an industry party, and at least one weight."""
     cfg, facts = rule["object_gate"], facts or {}
     w = cfg["weights"]
@@ -279,8 +321,10 @@ def gate(facts: dict, diff: dict, rule: dict, mnc_rule: dict) -> dict:
         weights.append("key_trial")
     if _mnc_partner(facts, mnc_rule):
         weights.append("mnc_partner")
-    if _jiangsu_site(facts, w["jiangsu_site"]):
+    if jiangsu_sites(facts, w["jiangsu_site"]):
         weights.append("jiangsu_site")
+    if abroad_countries(facts, trial, w["going_abroad"]):
+        weights.append("going_abroad")
     is_drug, industry = _is_drug(facts, cfg), _industry(facts, cfg)
     passed = is_drug and industry and bool(weights)
     return {"is_drug": is_drug, "industry": industry, "weights": weights, "pass": passed}
@@ -374,6 +418,7 @@ def evaluate(
     atlas=None,
     previous_facts=None,
     first_done=None,
+    scope=None,
 ) -> dict | None:
     """Events, class, gate, disposition, tags and order of one version; None when it has no event.
     The upgrade events (M12) come after the others: `atlas` is asked for first_phase3 (no atlas, no check),
@@ -389,7 +434,7 @@ def evaluate(
     evts = evts + more
     if not evts:
         return None
-    cls, g = event_class(evts), gate(facts, diff, rule, mnc_rule)
+    cls, g = event_class(evts), gate(facts, diff, rule, mnc_rule, trial)
     tags = signal_tags(evts, g)
     return {
         "events": evts,
@@ -401,6 +446,7 @@ def evaluate(
         "event_date": _event_date(version),
         "week": week_of(version["first_seen_at"]) if version.get("first_seen_at") else None,
         "upgrade_check": check,
+        "scope": scope,
     }
 
 
@@ -421,59 +467,129 @@ def _signal(rule, doc, diff, trial, version, result):
     }
 
 
-def s1_round(fabric, atlas, *, after: int, pages: int = 20, now: datetime | None = None):
-    """One pass over the feed after `after`. Returns (signals, new cursor, counts)."""
+def _site_countries(trial: dict) -> list:
+    """The latest trial.site_countries claim Atlas holds; [] without one."""
+    claims = [c for c in trial.get("claims") or [] if c.get("predicate") == "trial.site_countries"]
+    return (claims[-1].get("value") if claims else None) or []
+
+
+def _version_in_scope(fabric, doc: dict, trial: dict | None, rule: dict, cutoff: str):
+    """(version, scope) of a feed item; scope None when out of scope. The version text is read once. For a
+    trial of a non-Chinese sponsor it is read only when one of its sites could be in China (Atlas's list)."""
+    if not trial or not set(trial.get("phase") or []) & set(rule["scope"]["phases"]):
+        return None, None
+    if not sponsor_is_china(trial) and "China" not in _site_countries(trial):
+        return None, None
+    version = fetch_version(fabric, doc["record_id"], doc["version_id"], cutoff)
+    return version, in_scope(trial, version.get("facts") or {}, rule)
+
+
+def _seen_at(doc: dict, default: datetime) -> datetime:
+    """When the feed first showed the version (a reread judges "new" as it was then); `default` if unknown."""
+    try:
+        moment = datetime.fromisoformat(str(doc.get("first_seen_at")).replace("Z", "+00:00"))
+    except ValueError:
+        return default
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _read_doc(fabric, atlas, doc: dict, diff: dict, run: dict) -> dict | None:
+    """One feed item -> its signal; None when Atlas has no such trial, it is out of scope, or has no event."""
     from bioradar.research import upgrades
 
-    rule, mnc_rule, now = rules("s1"), mnc(), now or datetime.now(UTC)
-    cutoff = now.isoformat()
-    signals, counts, cursor = [], {"versions": 0, "in_scope": 0, "hits": 0}, after
-    firsts: set[str] = set()  # trials that got first_phase3 earlier in this round (not stored yet)
+    counts, rule = run["counts"], run["rule"]
+    trial = atlas.trial(doc["record_id"])
+    if trial is None and run["reread"]:
+        counts["not_in_atlas"] = counts.get("not_in_atlas", 0) + 1
+    version, scope = _version_in_scope(fabric, doc, trial, rule, run["cutoff"])
+    if scope is None:
+        counts["out_of_scope"] = counts.get("out_of_scope", 0) + 1
+        return None
+    counts["in_scope"] += 1
+    counts["in_scope_jiangsu"] = counts.get("in_scope_jiangsu", 0) + (not scope["china_sponsor"])
+    first = (
+        _first_posted(fabric, doc["record_id"], doc["version_id"], run["cutoff"])
+        if not diff.get("from_version_id")
+        else None
+    )
+    result = evaluate(
+        trial=trial,
+        version=version,
+        diff=diff,
+        first_posted=first,
+        rule=rule,
+        mnc_rule=run["mnc_rule"],
+        now=_seen_at(doc, run["now"]) if run["reread"] else run["now"],
+        atlas=atlas,
+        previous_facts=upgrades.previous_loader(fabric, doc, diff, run["cutoff"]),
+        first_done=lambda nct, vid=doc["version_id"]: (
+            nct in run["firsts"] or upgrades.earlier_first_phase3(nct, vid)
+        ),
+        scope=scope,
+    )
+    if result is None:
+        return None
+    upgrades.count_check(counts, result)
+    if upgrades.has_first_phase3(result["events"]):
+        run["firsts"].add(doc["record_id"])
+    counts["hits"] += 1
+    return _signal(rule, doc, diff, trial, version, result)
+
+
+def _sync_page(atlas, items: list[dict], counts: dict) -> None:
+    ids = [d["version_id"] for d in items]
+    for i in range(0, len(ids), 20):  # Atlas asks the model per new sponsor; keep each call short
+        try:
+            atlas.sync_trials(ids[i : i + 20])
+        except AtlasError as exc:  # a slow model call; unsynced trials read as out of scope this round
+            counts["sync_failed"] = counts.get("sync_failed", 0) + 1
+            log.warning("atlas sync failed: %s", exc)
+
+
+def s1_round(
+    fabric,
+    atlas,
+    *,
+    after: int,
+    pages: int = 20,
+    now: datetime | None = None,
+    skip: set | None = None,
+    reread: bool = False,
+):
+    """One pass over the feed after `after`. Returns (signals, new cursor, counts). A reread (M13-R5) does
+    not ask Atlas to sync (only trials Atlas already has are read), skips the versions in `skip` (they
+    have a signal) and judges "new registration" at the time the feed first showed the version."""
+    now = now or datetime.now(UTC)
+    run = {
+        "rule": rules("s1"),
+        "mnc_rule": mnc(),
+        "now": now,
+        "cutoff": now.isoformat(),
+        "reread": reread,
+        "firsts": set(),
+        "counts": {"versions": 0, "in_scope": 0, "hits": 0},
+    }
+    signals, cursor = [], after
     for _ in range(pages):
         items, end = fabric.changes(SOURCE, is_demo=False, after=cursor, limit=100)
         if not items:
             break
         cursor = end
-        counts["versions"] += len(items)
+        run["counts"]["versions"] += len(items)
+        if reread:
+            known = [d for d in items if d["version_id"] in (skip or ())]
+            run["counts"]["skipped_known"] = run["counts"].get("skipped_known", 0) + len(known)
+            items = [d for d in items if d not in known]
+        else:
+            _sync_page(atlas, items, run["counts"])
         ids = [d["version_id"] for d in items]
-        for i in range(0, len(ids), 20):  # Atlas asks the model per new sponsor; keep each call short
-            try:
-                atlas.sync_trials(ids[i : i + 20])
-            except AtlasError as exc:  # a slow model call; unsynced trials read as out of scope this round
-                counts["sync_failed"] = counts.get("sync_failed", 0) + 1
-                log.warning("atlas sync failed: %s", exc)
-        diffs = fabric.registry_changes(SOURCE, ids, is_demo=False, mode=CURRENT, cutoff=cutoff)
+        diffs = (
+            fabric.registry_changes(SOURCE, ids, is_demo=False, mode=CURRENT, cutoff=run["cutoff"])
+            if ids
+            else {}
+        )
         for doc in items:
-            trial = atlas.trial(doc["record_id"])
-            if not in_scope(trial, rule):
-                continue
-            counts["in_scope"] += 1
-            diff = diffs.get(doc["version_id"]) or {}
-            first = (
-                _first_posted(fabric, doc["record_id"], doc["version_id"], cutoff)
-                if not diff.get("from_version_id")
-                else None
-            )
-            version = fetch_version(fabric, doc["record_id"], doc["version_id"], cutoff)
-            result = evaluate(
-                trial=trial,
-                version=version,
-                diff=diff,
-                first_posted=first,
-                rule=rule,
-                mnc_rule=mnc_rule,
-                now=now,
-                atlas=atlas,
-                previous_facts=upgrades.previous_loader(fabric, doc, diff, cutoff),
-                first_done=lambda nct, vid=doc["version_id"]: (
-                    nct in firsts or upgrades.earlier_first_phase3(nct, vid)
-                ),
-            )
-            if result is None:
-                continue
-            upgrades.count_check(counts, result)
-            if upgrades.has_first_phase3(result["events"]):
-                firsts.add(doc["record_id"])
-            counts["hits"] += 1
-            signals.append(_signal(rule, doc, diff, trial, version, result))
-    return signals, cursor, counts
+            signal = _read_doc(fabric, atlas, doc, diffs.get(doc["version_id"]) or {}, run)
+            if signal is not None:
+                signals.append(signal)
+    return signals, cursor, run["counts"]
