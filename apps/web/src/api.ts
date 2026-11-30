@@ -521,3 +521,123 @@ export interface Brief {
 export const getBrief = (week: string) => request<Brief>("GET", `/api/brief?week=${encodeURIComponent(week)}`);
 export const markCard = (id: string, mark: MarkValue) =>
   request<{ card_id: string; mark: MarkValue }>("POST", `/api/cards/${id}/mark`, { mark });
+// ---- data holdings (M55): read only ---------------------------------------------------------------------------------------
+
+export interface InvStatus {
+  kind: string;
+  text: string;
+}
+export interface InvCard {
+  id: string;
+  name: string;
+  what: string;
+  status: InvStatus;
+  count: string;
+  span: string;
+  fresh: string;
+  collecting: boolean;
+  source: string;
+  share: number;
+}
+export interface InvHome {
+  read_at: string | null;
+  live_ok: boolean;
+  reconciled_at: string | null;
+  ui: Record<string, string>;
+  intro: string;
+  total: string;
+  facts: { label: string; value: string }[];
+  ticker: { title: string; arrived: string }[];
+  categories: InvCard[];
+  provenance: {
+    title: string;
+    hint: string;
+    items: { mark: string; name: string; what: string }[];
+  };
+}
+export interface InvColumn {
+  id: string;
+  name: string;
+  note: string;
+  url: string | null;
+  table: boolean;
+  count: string;
+  status: InvStatus;
+  span: string;
+  fresh: string;
+  collecting: boolean;
+  as_of: string | null;
+  site_note: string | null;
+}
+export interface InvSample {
+  title: string;
+  column: string;
+  dated: string;
+  arrived: string;
+  url: string | null;
+  body: string;
+  attachments: string[];
+}
+export interface InvCategoryPage {
+  read_at: string | null;
+  reconciled_at: string | null;
+  ui: Record<string, string>;
+  id: string;
+  name: string;
+  what: string;
+  status: InvStatus;
+  count: string;
+  span: string;
+  fresh: string;
+  source: string;
+  collecting: boolean;
+  sources: { name: string; url: string }[];
+  columns: InvColumn[];
+  fields: {
+    rows: { name: string; use: string; example: string; where: string }[];
+    note: string;
+  };
+  samples: InvSample[];
+  no_samples: string;
+}
+export interface InvTable {
+  unreadable: boolean;
+  no_rows: string;
+  headers: { name: string; use: string; raw: string }[];
+  rows: {
+    n: number;
+    dated: string;
+    arrived: string;
+    url: string | null;
+    version: string | null;
+    cells: { text: string; long: boolean; key: string | null }[];
+  }[];
+  cursor: string | null;
+  from: number;
+  to: number;
+  total: number | null;
+  has_more: boolean;
+}
+export const getInventory = () => request<InvHome>("GET", "/api/inventory");
+export const getInventoryCategory = (id: string) =>
+  request<InvCategoryPage>("GET", `/api/inventory/${id}`);
+export const getInventoryRows = (
+  id: string,
+  column: string,
+  cursor: string | null,
+  start: number,
+) =>
+  request<InvTable>(
+    "GET",
+    `/api/inventory/${id}/${column}/rows?start=${start}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
+export const getInventoryValue = (
+  id: string,
+  column: string,
+  version: string,
+  key: string,
+) =>
+  request<{ text: string }>(
+    "GET",
+    `/api/inventory/${id}/${column}/value?version=${encodeURIComponent(version)}&key=${encodeURIComponent(key)}`,
+  );

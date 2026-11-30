@@ -48,3 +48,14 @@ class Atlas:
         """M11: the suspected first phase 3 of the trial's drug x indication pairs (Atlas asks the official
         registry and keeps the answer 30 days); None when Atlas does not know the trial."""
         return self._call("GET", f"/api/objects/trials/{nct}/first-phase3")
+
+    def inventory(self):
+        """Counts of what the object store holds (M55): objects per kind, claims per predicate, China orgs."""
+        return self._call("GET", "/api/inventory/counts")
+
+    def inventory_rows(self, kind, after, predicates):
+        """One page of one kind of object with its claims, for the read-only table window (M55)."""
+        params = {"kind": kind, "predicates": list(predicates)}
+        if after:
+            params["after"] = after
+        return self._call("GET", "/api/inventory/rows", params=params)

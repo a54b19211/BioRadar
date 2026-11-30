@@ -889,6 +889,25 @@ class Fabric:
         """Fabric's own record of its crawl tasks for this source (state, last success/failure, scope)."""
         return self._get("/api/fabric/source-health", {"source_id": source})
 
+    def inventory(self):
+        """The nightly reconciled snapshot of what is held (M55): count, site total, gap, span."""
+        return self._get("/api/fabric/collection/inventory", {})
+
+    def inventory_rows(self, plans, paths, cursor):
+        """One page of a column's records for the read-only table window (M55): newest first, by cursor."""
+        params = {"plans": list(plans), "paths": list(paths)}
+        if cursor:
+            params["cursor"] = cursor
+        return self._get("/api/fabric/collection/inventory/rows", params)
+
+    def inventory_value(self, version, path):
+        """The whole text of one cell the table window cut short."""
+        return self._get("/api/fabric/collection/inventory/value", {"version": version, "path": path})
+
+    def inventory_live(self):
+        """The light numbers that follow collection (M55): arrived since the snapshot, newest 20."""
+        return self._get("/api/fabric/collection/inventory/live", {})
+
     def latest(self, source, *, is_demo):
         """The newest record of a feed, or None."""
         head = self.head(source, is_demo=is_demo)

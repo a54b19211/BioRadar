@@ -1,0 +1,101 @@
+"""The small rules of the data-holdings page (M55): what a plan, a column or a category is called ("齐不齐"),
+how a count,
+a time span and a freshness are written. Pure functions over the snapshot rows; no I/O.
+
+The status words are fixed, five of them:
+  ok      已采齐
+  short   还在补 (with "，差 N 条" when every short plan has a known gap)
+  none    还没开始采 (also: the plan has no data in the database; a count of 0 is never shown)
+  latest  只看最新 (only a column the list marks so, and only while the database has data for it)
+  paused  已暂停 (the plan is not scheduled any more but has data: the real count is shown)
+A category that mixes several states shows only 还在补."""
+
+from datetime import date, datetime, timedelta, timezone
+
+OK, SHORT, NONE, LATEST, PAUSED = "ok", "short", "none", "latest", "paused"
+WORDS = {OK: "已采齐", SHORT: "还在补", NONE: "还没开始采", LATEST: "只看最新", PAUSED: "已暂停"}
+NOT_COUNTED = "还没统计"  # only for the numbers of the "我们整理出来的" category
+BEIJING = timezone(timedelta(hours=8))
+
+
+def plan_state(row: dict | None, fixed: str | None) -> tuple[str, int | None]:
+    """(kind, gap) of one plan from its snapshot row. No row or no data: none. Data but not scheduled: paused.
+    Marked
+    latest-only in the list: latest. Otherwise by the reconciliation verdict: ok, or short with the gap when
+    it is known."""
+    if not row or not row.get("stored"):
+        return NONE, None
+    # a latest-only column is never "paused": it is meant to keep just the newest
+    if fixed == WORDS[LATEST]:
+        return LATEST, None
+    if not row.get("scheduled"):
+        return PAUSED, None
+    if row.get("verdict") == "ok":
+        return OK, None
+    gap = row.get("gap")
+    return SHORT, gap if isinstance(gap, int) and gap > 0 else None
+
+
+def combine(states: list[tuple[str, int | None]], mixed_gap: bool) -> tuple[str, int | None]:
+    """One state from several. All alike: that state (short: the gaps added when all are known). A mix of ok
+    and short:
+    short, with the gaps added only if mixed_gap is true and every short member's gap is known. Any other
+    mix: short, no number."""
+    if not states:
+        return NONE, None
+    kinds = {kind for kind, _ in states}
+    shorts = [gap for kind, gap in states if kind == SHORT]
+    known = shorts and all(gap is not None for gap in shorts)
+    if len(kinds) == 1:
+        return (SHORT, sum(shorts) if known else None) if kinds == {SHORT} else (next(iter(kinds)), None)
+    if kinds <= {OK, SHORT} and mixed_gap:
+        return SHORT, sum(shorts) if known else None
+    return SHORT, None
+
+
+def status(kind: str, gap: int | None) -> dict:
+    text = WORDS[kind] + (f"，差 {gap:,} 条" if kind == SHORT and gap else "")
+    return {"kind": kind, "text": text}
+
+
+def count_text(stored: int, unit: str) -> str:
+    """ "1,448 项"; nothing stored: "还没开始采" (never 0)."""
+    return f"{stored:,} {unit}" if stored else WORDS[NONE]
+
+
+def span_text(earliest: str | None, latest: str | None, written: str, today: date) -> str:
+    """The span of the dates in the database: "2016 年至今" when the newest is recent, "2016–2021 年"
+    otherwise. Without
+    dates: the words the list gives."""
+    if not earliest or not latest:
+        return written
+    first, last = int(earliest[:4]), int(latest[:4])
+    if last >= today.year - 1:
+        return f"{first} 年至今"
+    return f"{first} 年" if first == last else f"{first}–{last} 年"
+
+
+def fresh_text(moment: str | None, now: datetime, written: str) -> str:
+    """ "今天" or "N 天前" (Beijing dates); no time known: the words the list gives."""
+    if not moment:
+        return written
+    then = datetime.fromisoformat(moment).astimezone(BEIJING).date()
+    days = (now.astimezone(BEIJING).date() - then).days
+    return "今天" if days <= 0 else f"{days} 天前"
+
+
+def clock(moment: str | None, written: str | None) -> str | None:
+    """A moment as Beijing "11-30 21:02"; no moment known: the words given."""
+    if not moment:
+        return written
+    return datetime.fromisoformat(moment).astimezone(BEIJING).strftime("%m-%d %H:%M")
+
+
+def clock_seconds(moment: str | None) -> str | None:
+    """ "21:02:15" in Beijing time (the page's "数据更新于")."""
+    return datetime.fromisoformat(moment).astimezone(BEIJING).strftime("%H:%M:%S") if moment else None
+
+
+def date_key(value: str | None) -> str:
+    """Sorts dates written YYYY, YYYY-MM or YYYY-MM-DD; none sorts last in a descending order."""
+    return value or ""

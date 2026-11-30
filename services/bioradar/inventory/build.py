@@ -1,0 +1,375 @@
+"""The data-holdings page (M55) built from what the databases say now and the two hand-written files.
+
+Three inputs:
+  snapshot  Fabric's nightly reconciliation (fetch/inventory.py): per plan the count at that time, the
+  site's own total, the gap, the
+            verdict, the time span; the date it was reconciled. These are the "heavy" numbers: complete or
+            not, gap, span.
+  live      Fabric's light numbers that follow collection (fetch/inventory_live.py): per plan how many
+  records arrived since that
+            reconciliation, when the newest arrived, which plan is being collected now, the newest 20. The
+            count on the page is the
+            nightly count plus these. A number that could not be read this round is the last one with its
+            time (as_of); one never read
+            is shown as the nightly count with the reconciliation's time.
+  counts    Atlas's counts for the "我们整理出来的" category.
+Every word on the page comes from catalog.json, fields.json or status.py. A missing input never raises: the
+page then has the same
+categories, columns and field descriptions, the counts say 还没开始采 and the samples 暂时没有 (R9). No
+number is made up: what could not
+be read is None, and the page writes 暂时读不到."""
+
+import re
+from datetime import datetime
+
+from bioradar.inventory import status as st
+from bioradar.inventory.data import load_catalog, load_fields
+
+EMPTY_SNAPSHOT = {"snapshot_at": None, "watches": [], "samples": []}
+SAMPLES = 20
+NO_SAMPLES = "暂时没有"
+STALE_AFTER = (
+    90  # seconds: a light number older than this against the round's time is shown with its own time
+)
+
+
+def plans_of(column: dict) -> list[str]:
+    return column.get("plans") or []
+
+
+def fabric_columns(category: dict) -> list[dict]:
+    return [c for c in category["columns"] if c.get("kind") != "atlas" and c.get("enabled", True)]
+
+
+def fill(template: str, numbers: dict) -> str:
+    """ "其中中国 {china_orgs|家}" with the numbers: "12 家"; a number the database cannot give yet, or 0, is
+    written 还没统计 (a 0 is never shown)."""
+
+    def one(found):
+        value = numbers.get(found.group(1))
+        return f"{value:,} {found.group(2)}" if isinstance(value, int) and value > 0 else st.NOT_COUNTED
+
+    return re.sub(r"\{(\w+)\|([^}]*)\}", one, template)
+
+
+def atlas_numbers(counts: dict | None) -> dict:
+    counts = counts or {}
+    kinds = counts.get("kinds") or {}
+    numbers = {name: kinds.get(name) for name in ("org", "drug", "trial", "condition", "application")}
+    numbers.update(
+        {
+            name: counts.get(name)
+            for name in ("china_orgs", "jiangsu_orgs", "drugs_with_target", "trials_linked")
+        }
+    )
+    return numbers
+
+
+def rows_by_plan(snapshot: dict) -> dict:
+    return {row["watch_id"]: row for row in snapshot.get("watches") or []}
+
+
+def seconds_between(a: str | None, b: str | None) -> float | None:
+    if not a or not b:
+        return None
+    return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds()
+
+
+def plan_rows(snapshot: dict, live: dict | None) -> dict:
+    """{plan: row}: the nightly row with the light numbers put in. stored is the count now (nightly + arrived
+    since), gap is the nightly
+    gap less what arrived, as_of is when that count was true, stale says it is older than this round,
+    last_at the newest arrival,
+    collecting that this plan is being written now. A plan with no nightly row has no starting point and is
+    not counted."""
+    rows = {
+        r["watch_id"]: dict(
+            r,
+            collecting=False,
+            stale=False,
+            as_of=snapshot.get("snapshot_at"),
+            last_at=r.get("last_success_at"),
+        )
+        for r in snapshot.get("watches") or []
+    }
+    asked = (live or {}).get("asked_at")
+    for source in ((live or {}).get("sources") or {}).values():
+        added = source.get("added")
+        for plan, n in (added or {}).items():
+            row = rows.get(plan)
+            if row is None:
+                continue
+            if n is not None:
+                row["stored"] += n
+                if isinstance(row.get("gap"), int) and row["gap"] > 0:
+                    row["gap"] = max(row["gap"] - n, 0)
+                row["as_of"] = source.get("added_as_of")
+            lag = seconds_between(row["as_of"], asked)
+            row["stale"] = n is None or (lag is not None and lag > STALE_AFTER)
+            row["collecting"] = source.get("collecting_plan") == plan
+            if len(added) == 1 or row["collecting"]:
+                row["last_at"] = max(filter(None, [row["last_at"], source.get("newest_at")]), default=None)
+    return rows
+
+
+def column_times(own: list[dict]) -> tuple:
+    """Over a column's plan rows: the earliest dates, the latest dates, the newest arrivals, the
+    as-of times of the numbers that
+    are older than this round, and the site's own total when every plan has one."""
+    firsts = [r["earliest_date"] for r in own if r.get("earliest_date")]
+    lasts = [r["latest_date"] for r in own if r.get("latest_date")]
+    done = [r["last_at"] for r in own if r.get("last_at")]
+    stale = [r["as_of"] for r in own if r["stale"] and r["stored"]]
+    totals = [r.get("site_total") for r in own]
+    site = sum(totals) if totals and all(isinstance(t, int) for t in totals) else None
+    return firsts, lasts, done, stale, site
+
+
+def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
+    """One column row of a fabric category: counts added over its plans, the state over its plans."""
+    own = [rows[p] for p in plans_of(column) if p in rows]
+    stored = sum(r["stored"] for r in own)
+    kind, gap = st.combine(
+        [st.plan_state(rows.get(p), column.get("fixed_status")) for p in plans_of(column)], mixed_gap=True
+    )
+    firsts, lasts, done, stale, site = column_times(own)
+    return {
+        "id": column["id"],
+        "name": column["name"],
+        "note": column.get("note", ""),
+        "url": column.get("official_url"),
+        "stored": stored,
+        "table": stored > 0,
+        "count": st.count_text(stored, column.get("unit", "条")),
+        "status": st.status(kind, gap),
+        "span": st.span_text(
+            min(firsts, default=None), max(lasts, default=None), column.get("since_text", ""), now.date()
+        ),
+        "fresh": st.clock(max(done, default=None), "计划中" if not stored else "—"),
+        "collecting": any(r["collecting"] for r in own),
+        "as_of": st.clock(min(stale, default=None), None) if stale else None,
+        "site_total": site,
+        "site_note": ui["site_total_note"].format(n=f"{site:,}", unit=column.get("unit", "条"))
+        if site
+        else None,
+        "_first": min(firsts, default=None),
+        "_last": max(lasts, default=None),
+        "_done": max(done, default=None),
+        "_state": (kind, gap),
+    }
+
+
+def atlas_column(column: dict, numbers: dict, ui: dict) -> dict:
+    """One column row of "我们整理出来的": the number from Atlas; nothing counted yet reads 还没开始采."""
+    value = numbers.get(column["count_key"])
+    has = isinstance(value, int) and value > 0
+    kind = st.SHORT if has else st.NONE
+    return {
+        "id": column["id"],
+        "name": column["name"],
+        "note": fill(column.get("note", ""), numbers),
+        "url": None,
+        "stored": value if has else 0,
+        "table": has,
+        "count": st.count_text(value or 0, column.get("unit", "个")),
+        "status": st.status(kind, None),
+        "span": column.get("since_text", ""),
+        "fresh": ui["made_fresh"] if has else "计划中",
+        "collecting": False,
+        "as_of": None,
+        "site_total": None,
+        "site_note": None,
+        "_first": None,
+        "_last": None,
+        "_done": None,
+        "_state": (kind, None),
+    }
+
+
+def category_columns(category: dict, rows: dict, numbers: dict, now: datetime, ui: dict) -> list[dict]:
+    out = []
+    for column in category["columns"]:
+        if column.get("enabled", True):
+            out.append(
+                atlas_column(column, numbers, ui)
+                if column.get("kind") == "atlas"
+                else fabric_column(column, rows, now, ui)
+            )
+    return out
+
+
+def category_summary(category: dict, columns: list[dict], numbers: dict, now: datetime) -> dict:
+    """The card of one category on the overview page (and the numbers at the top of its own page). All columns
+    alike: that state;
+    any mix: 还在补 only."""
+    stored = sum(c["stored"] for c in columns)
+    firsts, lasts = [c["_first"] for c in columns if c["_first"]], [c["_last"] for c in columns if c["_last"]]
+    done = [c["_done"] for c in columns if c["_done"]]
+    kind, gap = st.combine([c["_state"] for c in columns], mixed_gap=False)
+    count = st.count_text(stored, category.get("unit", "条"))
+    if category.get("count_template") and stored:
+        count = fill(category["count_template"], numbers)
+    span = (
+        category.get("span_text", "")
+        if category.get("span_fixed")
+        else st.span_text(
+            min(firsts, default=None), max(lasts, default=None), category.get("span_text", ""), now.date()
+        )
+    )
+    return {
+        "id": category["id"],
+        "name": category["name"],
+        "what": category["what"],
+        "status": st.status(kind, gap),
+        "count": count,
+        "span": span,
+        "fresh": st.clock(max(done, default=None), category.get("fresh_text", "计划中")),
+        "collecting": any(c["collecting"] for c in columns),
+        "source": category.get("source_text", ""),
+        "stored": stored,
+    }
+
+
+def sample_dict(s: dict, column: str, live: bool) -> dict:
+    return {
+        "title": s["title"],
+        "column": column,
+        "dated": s.get("dated") or "—",
+        "arrived": st.clock(s.get("received_at"), ""),
+        "url": s.get("url"),
+        "body": s.get("body_head") or "",
+        "attachments": s.get("attachments") or [],
+        "_sort": s.get("received_at") or s.get("dated") or "",
+        "_version": s["version_id"],
+        "_live": live,
+    }
+
+
+def samples_of(category: dict, snapshot: dict, live: dict | None) -> list[dict]:
+    """The newest 20 of the category. From the light layer (what was stored last, newest first)
+    when it has any
+    for these columns;
+    otherwise the nightly list (newest by official date)."""
+    names = {plan: column["name"] for column in fabric_columns(category) for plan in plans_of(column)}
+    fresh = [
+        sample_dict(s, names[s["watch_id"]], True)
+        for source in ((live or {}).get("sources") or {}).values()
+        for s in source.get("samples") or []
+        if s.get("watch_id") in names
+    ]
+    if fresh:
+        fresh.sort(key=lambda s: s["_sort"], reverse=True)
+        return fresh[:SAMPLES]
+    old = [
+        dict(sample_dict(s, names[s["watch_id"]], False), _sort=(s.get("dated") or "", -s["rank"]))
+        for s in snapshot.get("samples") or []
+        if s["watch_id"] in names
+    ]
+    old.sort(key=lambda s: s["_sort"], reverse=True)
+    return old[:SAMPLES]
+
+
+def field_rows(category_id: str, fields: dict) -> dict:
+    given = (fields.get("categories") or {}).get(category_id) or {}
+    return {
+        "rows": [
+            {"name": f["name"], "use": f["use"], "example": f["example"], "where": f["where"]}
+            for f in given.get("fields", [])
+        ],
+        "note": given.get("note", ""),
+    }
+
+
+def reading(live: dict | None, snapshot: dict) -> dict:
+    """What the page says about its own freshness: when the numbers were read, when reconciled, whether the
+    light layer was readable."""
+    return {
+        "read_at": st.clock_seconds((live or {}).get("asked_at")),
+        "live_ok": bool(live and live.get("sources")),
+        "reconciled_at": st.clock(snapshot.get("snapshot_at"), None),
+    }
+
+
+def overview(
+    snapshot: dict | None, live: dict | None, counts: dict | None, now: datetime, catalog=None
+) -> dict:
+    catalog, snapshot = catalog or load_catalog(), snapshot or EMPTY_SNAPSHOT
+    ui, numbers, rows = catalog["ui"], atlas_numbers(counts), plan_rows(snapshot or EMPTY_SNAPSHOT, live)
+    cards, columns_total, collecting, tick = [], 0, 0, []
+    for category in catalog["categories"]:
+        columns = category_columns(category, rows, numbers, now, ui)
+        card = category_summary(category, columns, numbers, now)
+        cards.append(card)
+        if not any(c.get("kind") == "atlas" for c in category["columns"]):
+            columns_total += len(columns)
+            collecting += card["collecting"]
+            tick += [
+                (s["_sort"], s["title"], s["arrived"])
+                for s in samples_of(category, snapshot, live)[:4]
+                if s["_live"]
+            ]
+    largest = max((c["stored"] for c in cards if c["id"] != "made"), default=0)
+    originals = sum(c["stored"] for c in cards if c["id"] != "made")
+    return {
+        **reading(live, snapshot),
+        "ui": ui,
+        "intro": catalog["intro"],
+        "total": f"{originals:,}" if originals else st.WORDS[st.NONE],
+        "facts": [
+            {"label": ui["total_categories"], "value": f"{len(cards)} 类"},
+            {"label": ui["total_columns"], "value": f"{columns_total} 个"},
+            {"label": ui["total_collecting"], "value": f"{collecting} 类"},
+        ],
+        "ticker": [{"title": t, "arrived": a} for _, t, a in sorted(tick, reverse=True)[:4]],
+        "categories": [
+            {
+                **{k: v for k, v in c.items() if k != "stored"},
+                "share": round(c["stored"] / largest * 100) if largest and c["id"] != "made" else 0,
+            }
+            for c in cards
+        ],
+        "provenance": catalog["provenance"],
+    }
+
+
+def category_page(
+    category_id: str,
+    snapshot: dict | None,
+    live: dict | None,
+    counts: dict | None,
+    now: datetime,
+    catalog=None,
+    fields=None,
+) -> dict | None:
+    catalog, fields = catalog or load_catalog(), fields or load_fields()
+    category = next((c for c in catalog["categories"] if c["id"] == category_id), None)
+    if category is None:
+        return None
+    snapshot = snapshot or EMPTY_SNAPSHOT
+    numbers = atlas_numbers(counts)
+    columns = category_columns(category, plan_rows(snapshot, live), numbers, now, catalog["ui"])
+    summary = category_summary(category, columns, numbers, now)
+    made = any(c.get("kind") == "atlas" for c in category["columns"])
+    return {
+        **reading(live, snapshot),
+        "ui": catalog["ui"],
+        **{
+            k: summary[k]
+            for k in ("id", "name", "what", "status", "count", "span", "fresh", "source", "collecting")
+        },
+        "sources": category.get("sources", []),
+        "columns": [{k: v for k, v in c.items() if k != "stored"} for c in columns],
+        "fields": field_rows(category["id"], fields),
+        "samples": [] if made else samples_of(category, snapshot, live),
+        "no_samples": NO_SAMPLES,
+    }
+
+
+def public(value):
+    """What goes out to the page: every key that starts with an underscore (internal numbers, version refs)
+    removed."""
+    if isinstance(value, dict):
+        return {k: public(v) for k, v in value.items() if not k.startswith("_")}
+    if isinstance(value, list):
+        return [public(v) for v in value]
+    return value

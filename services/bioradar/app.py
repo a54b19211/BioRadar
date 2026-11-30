@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 
-from bioradar import db, service_api
+from bioradar import db, inventory_api, service_api
 from bioradar.adapters.capabilities import CapabilityError, SourceCapabilities
 from bioradar.adapters.fabric import Fabric, FabricError, time_value
 from bioradar.config import settings
@@ -162,6 +162,7 @@ def session_state(request: Request):
 
 
 api = [Depends(require("viewer"))]
+app.include_router(inventory_api.router, dependencies=api)  # M55 data-holdings page, read-only
 analyst = [Depends(require("analyst"))]
 admin = [Depends(require("admin"))]
 

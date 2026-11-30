@@ -1,0 +1,819 @@
+{
+ "version": "inventory.2026-11-30.1",
+ "ui": {
+  "title": "数据家底",
+  "eyebrow": "数据家底",
+  "headline": "我们手里有什么",
+  "lead": "从官方公开渠道把原件一份份存下来。这一页是活的：采到一条，这里就多一条。点任何一类，能看到它每条记了什么、每项是干什么用的。",
+  "total_caption": "已存下的原件",
+  "total_unit": "份",
+  "live_badge": "实时 · 每 30 秒刷新",
+  "updated_at": "数据更新于",
+  "total_categories": "类别",
+  "total_columns": "官方栏目",
+  "total_collecting": "此刻正在采",
+  "total_recon": "最近一次对账",
+  "collecting": "正在采",
+  "ticker_tag": "刚刚入库",
+  "empty": "暂时没有",
+  "unreadable": "暂时读不到",
+  "by_category": "八类家底",
+  "by_category_hint": "横条是这一类占全部原件的多少",
+  "back": "← 返回总览",
+  "count": "存了多少",
+  "span": "时间跨度",
+  "status": "状态",
+  "fresh": "最近更新",
+  "source": "官方来源",
+  "columns_title": "下面有哪些栏目",
+  "col_name": "栏目",
+  "col_fresh": "最近更新",
+  "col_state": "齐不齐",
+  "official_site": "官方网站",
+  "site_total_note": "官方网站上共 {n} {unit}",
+  "reconciled_on": "对账于",
+  "as_of": "{t} 的数",
+  "fields_title": "每条记了什么",
+  "fields_hint": "叫什么 · 干什么用 · 一个真实的例子 · 哪些栏目有",
+  "field_name": "记了什么",
+  "field_use": "干什么用",
+  "field_example": "例子",
+  "field_where": "哪些栏目有",
+  "samples_title": "最新入库",
+  "samples_hint": "点一条看原文网址和正文开头",
+  "sample_url": "原文网址",
+  "sample_body": "正文开头",
+  "sample_attachments": "附件",
+  "footer": "数字直接读自正式库，不经人工填写。",
+  "made_fresh": "随原件更新",
+  "total_none": "还没开始采",
+  "view_table": "看表",
+  "table_close": "关闭",
+  "table_raw_toggle": "显示库里的原始字段名",
+  "table_n": "序号",
+  "table_date": "日期",
+  "table_original": "原文",
+  "table_prev": "上一页",
+  "table_next": "下一页",
+  "table_total": "共 {total} 条，现在是第 {from} 到 {to} 条",
+  "table_note": "只读。最新入库的在前，每页五十条。",
+  "table_open_full": "点一下看全文",
+  "table_arrived": "入库时间"
+ },
+ "intro": "从官方公开渠道把原件一份份存下来。这一页是活的：采到一条，这里就多一条。点任何一类，能看到它每条记了什么、每项是干什么用的。",
+ "provenance": {
+  "title": "每份原件都带的留痕",
+  "hint": "所以任何一条都能追回到官方原文",
+  "items": [
+   {
+    "mark": "壹",
+    "name": "原文网址",
+    "what": "这份东西在官方网站上的地址，点开就是原件。"
+   },
+   {
+    "mark": "贰",
+    "name": "采到的时间",
+    "what": "我们哪一天、几点第一次把它存下来的。"
+   },
+   {
+    "mark": "叁",
+    "name": "官方改动的时间",
+    "what": "官方后来改了内容，新旧两版都留着，能看出改了什么、哪天改的。"
+   }
+  ]
+ },
+ "hidden_plans": [
+  "fda-drug-label",
+  "gdelt-fda-approval",
+  "who-recent"
+ ],
+ "vocab": {
+  "phase": {
+   "PHASE1": "一期",
+   "PHASE2": "二期",
+   "PHASE3": "三期",
+   "PHASE4": "四期",
+   "PHASE1/PHASE2": "一二期",
+   "PHASE2/PHASE3": "二三期",
+   "EARLY_PHASE1": "早期一期",
+   "NA": "不分期"
+  },
+  "status": {
+   "RECRUITING": "招募中",
+   "COMPLETED": "已完成",
+   "TERMINATED": "已终止",
+   "WITHDRAWN": "已撤回",
+   "SUSPENDED": "暂停",
+   "NOT_YET_RECRUITING": "尚未招募",
+   "ACTIVE_NOT_RECRUITING": "进行中，不再招募",
+   "ENROLLING_BY_INVITATION": "邀请入组",
+   "UNKNOWN": "状态未知"
+  },
+  "recall_class": {
+   "Class I": "一级",
+   "Class II": "二级",
+   "Class III": "三级"
+  },
+  "recall_status": {
+   "Ongoing": "进行中",
+   "Completed": "已结束",
+   "Terminated": "已终止"
+  },
+  "letter_type": {
+   "COMPLETE RESPONSE": "完整回应函"
+  },
+  "approval_status": {
+   "Unapproved": "未批准",
+   "Approved": "已批准"
+  },
+  "version_status": {
+   "现行": "现行",
+   "颁布": "颁布"
+  }
+ },
+ "categories": [
+  {
+   "id": "trials",
+   "name": "全球临床试验登记",
+   "what": "全世界药物试验的官方登记。用来看谁在做什么药、治什么病、做到哪一步。",
+   "unit": "项",
+   "span_text": "不设起始年，全部",
+   "source_text": "美国临床试验登记网站 ClinicalTrials.gov；中国临床试验注册中心",
+   "sources": [
+    {
+     "name": "美国临床试验登记网站 ClinicalTrials.gov",
+     "url": "https://clinicaltrials.gov"
+    },
+    {
+     "name": "中国临床试验注册中心",
+     "url": "https://www.chictr.org.cn"
+    }
+   ],
+   "columns": [
+    {
+     "id": "ct",
+     "name": "全球药物类试验",
+     "note": "药物、生物制品、基因治疗，不限国家",
+     "plans": [
+      "ct-drug-trials"
+     ],
+     "since_text": "全部",
+     "unit": "项",
+     "official_url": "https://clinicaltrials.gov"
+    },
+    {
+     "id": "chictr",
+     "name": "中国临床试验注册中心",
+     "note": "只留最新，历史不回填",
+     "plans": [
+      "chictr-list"
+     ],
+     "since_text": "只留最新",
+     "unit": "项",
+     "official_url": "https://www.chictr.org.cn/searchproj.html",
+     "fixed_status": "只看最新"
+    }
+   ],
+   "span_fixed": true
+  },
+  {
+   "id": "cde",
+   "name": "中国药品审评",
+   "what": "国家药监局药品审评中心公开的受理、加快通道、许可和指导原则。用来看哪些药在报批、谁拿到了加快资格。",
+   "unit": "条",
+   "span_text": "2016 年至今",
+   "source_text": "国家药监局药品审评中心",
+   "sources": [
+    {
+     "name": "国家药监局药品审评中心",
+     "url": "https://www.cde.org.cn"
+    }
+   ],
+   "columns": [
+    {
+     "id": "accept",
+     "name": "受理品种",
+     "note": "每年一份，药企递交申请就会出现在这里",
+     "plans": [
+      "cde-xxgk-1",
+      "cde-xxgk-1-2016",
+      "cde-xxgk-1-2017",
+      "cde-xxgk-1-2018",
+      "cde-xxgk-1-2019",
+      "cde-xxgk-1-2020",
+      "cde-xxgk-1-2021",
+      "cde-xxgk-1-2022",
+      "cde-xxgk-1-2023",
+      "cde-xxgk-1-2024",
+      "cde-xxgk-1-2025"
+     ],
+     "since_text": "2016 年",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/main/xxgk/listpage/9f9c74c73e0f8f56a8bfbc646055026d"
+    },
+    {
+     "id": "implied",
+     "name": "临床试验默示许可",
+     "note": "获准开展临床试验的名单",
+     "plans": [
+      "cde-xxgk-2"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/main/xxgk/listpage/4b5255eb0a84820cef4ca3e8b6bbe20c"
+    },
+    {
+     "id": "tp",
+     "name": "突破性治疗",
+     "note": "已纳入的和正在公示的",
+     "plans": [
+      "cde-gs-tp",
+      "cde-gs-tp-ni"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/main/xxgk/listpage/da6efd086c099b7fc949121166f0130c"
+    },
+    {
+     "id": "yx",
+     "name": "优先审评",
+     "note": "已纳入的和正在公示的",
+     "plans": [
+      "cde-gs-yx",
+      "cde-gs-yx-ni"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/main/xxgk/listpage/2f78f372d351c6851af7431c7710a731"
+    },
+    {
+     "id": "ftjpz",
+     "name": "附条件批准上市品种",
+     "note": "",
+     "plans": [
+      "cde-ftjpz"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
+    },
+    {
+     "id": "sjbh",
+     "name": "试验数据保护品种",
+     "note": "",
+     "plans": [
+      "cde-gs-sjbh"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/main/xxgk/listpage/940f6cce8604a8bb54b2ed4a24929c50"
+    },
+    {
+     "id": "zdyz",
+     "name": "技术指导原则",
+     "note": "全部篇目和附件",
+     "plans": [
+      "cde-zdyz"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/zdyz/listpage/9cd8db3b7530c6fa0c86485e563f93c7"
+    },
+    {
+     "id": "articles",
+     "name": "工作动态、政策法规、其他公开信息",
+     "note": "",
+     "plans": [
+      "cde-work",
+      "cde-policy",
+      "cde-other"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/main/news/listpage/3cc45b396497b598341ce3af000490e5"
+    }
+   ]
+  },
+  {
+   "id": "nmpa",
+   "name": "中国药监公告",
+   "what": "国家药监局发布的公告通告、法规文件和检查通报。用来看政策怎么变、谁被查了。",
+   "unit": "条",
+   "span_text": "计划从 2014 年采起",
+   "source_text": "国家药品监督管理局",
+   "sources": [
+    {
+     "name": "国家药品监督管理局",
+     "url": "https://www.nmpa.gov.cn"
+    }
+   ],
+   "columns": [
+    {
+     "id": "ggtg",
+     "name": "药品公告通告",
+     "note": "",
+     "plans": [
+      "nmpa-ggtg"
+     ],
+     "since_text": "2014 年",
+     "unit": "条",
+     "official_url": "https://www.nmpa.gov.cn/yaopin/ypggtg/index.html"
+    },
+    {
+     "id": "fgwj",
+     "name": "药品法规文件",
+     "note": "",
+     "plans": [
+      "nmpa-fgwj"
+     ],
+     "since_text": "2014 年",
+     "unit": "条",
+     "official_url": "https://www.nmpa.gov.cn/yaopin/ypfgwj/index.html"
+    },
+    {
+     "id": "zhqyi",
+     "name": "征求意见",
+     "note": "只要药品这一栏",
+     "plans": [
+      "nmpa-zhqyi"
+     ],
+     "since_text": "2014 年",
+     "unit": "条",
+     "official_url": "https://www.nmpa.gov.cn/xxgk/zhqyj/index.html"
+    },
+    {
+     "id": "zhcjd",
+     "name": "政策解读",
+     "note": "只要药品这一栏",
+     "plans": [
+      "nmpa-zhcjd"
+     ],
+     "since_text": "2014 年",
+     "unit": "条",
+     "official_url": "https://www.nmpa.gov.cn/yaopin/ypzhcjd/index.html"
+    },
+    {
+     "id": "fxjzh",
+     "name": "飞行检查",
+     "note": "只要药品这一栏",
+     "plans": [
+      "nmpa-fxjzh"
+     ],
+     "since_text": "2014 年",
+     "unit": "条",
+     "official_url": "https://www.nmpa.gov.cn/xxgk/fxjzh/ypfxjch/index.html"
+    },
+    {
+     "id": "zypzbh",
+     "name": "中药品种保护受理公示",
+     "note": "",
+     "plans": [
+      "nmpa-zypzbh"
+     ],
+     "since_text": "2014 年",
+     "unit": "条",
+     "official_url": "https://www.nmpa.gov.cn/zwfw/zwfwgggs/zypzbhslgs/index.html"
+    }
+   ]
+  },
+  {
+   "id": "fda",
+   "name": "美欧监管",
+   "what": "美国药监局和欧洲药监局的公开信息。用来看哪个药在美国被打回、被召回、被提示风险。",
+   "unit": "条",
+   "span_text": "回应函和召回是全部",
+   "source_text": "美国食品药品监督管理局；欧洲药品管理局",
+   "sources": [
+    {
+     "name": "美国食品药品监督管理局",
+     "url": "https://www.fda.gov"
+    },
+    {
+     "name": "欧洲药品管理局",
+     "url": "https://www.ema.europa.eu"
+    }
+   ],
+   "columns": [
+    {
+     "id": "crl",
+     "name": "美国完整回应函",
+     "note": "药监局拒绝批准时给公司的信",
+     "plans": [
+      "fda-crl"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.fda.gov"
+    },
+    {
+     "id": "recall",
+     "name": "美国药品召回",
+     "note": "",
+     "plans": [
+      "fda-enforcement"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.fda.gov"
+    },
+    {
+     "id": "press",
+     "name": "美国新闻稿、安全通讯",
+     "note": "只留最新",
+     "plans": [
+      "fda-press",
+      "fda-drug-safety"
+     ],
+     "since_text": "只留最新",
+     "unit": "条",
+     "official_url": "https://www.fda.gov/news-events/fda-newsroom/press-announcements",
+     "fixed_status": "只看最新"
+    },
+    {
+     "id": "ema",
+     "name": "欧洲药监局新闻",
+     "note": "只留最新",
+     "plans": [
+      "ema-news"
+     ],
+     "since_text": "只留最新",
+     "unit": "条",
+     "official_url": "https://www.ema.europa.eu",
+     "fixed_status": "只看最新"
+    }
+   ],
+   "span_fixed": true
+  },
+  {
+   "id": "filings",
+   "name": "上市公司公告",
+   "what": "上市药企在交易所发的公告和定期报告。用来看交易、里程碑付款和管线进展，这些是公司自己白纸黑字说的。",
+   "unit": "份",
+   "span_text": "计划从 2024 年采起",
+   "source_text": "香港交易所；美国证监会；上交所、深交所",
+   "sources": [
+    {
+     "name": "香港交易所",
+     "url": "https://www.hkexnews.hk"
+    },
+    {
+     "name": "美国证监会",
+     "url": "https://www.sec.gov"
+    }
+   ],
+   "columns": [
+    {
+     "id": "hkex",
+     "name": "港股公告",
+     "note": "名单上每家公司的全部公告",
+     "plans": [
+      "hkex"
+     ],
+     "since_text": "2024 年",
+     "unit": "份",
+     "official_url": "https://www.hkexnews.hk"
+    },
+    {
+     "id": "hkex_reports",
+     "name": "港股年报、中期报告",
+     "note": "",
+     "plans": [
+      "hkex-reports"
+     ],
+     "since_text": "2025 年",
+     "unit": "份",
+     "official_url": "https://www.hkexnews.hk"
+    },
+    {
+     "id": "sec8k",
+     "name": "美股临时公告",
+     "note": "",
+     "plans": [
+      "sec-8k"
+     ],
+     "since_text": "2024 年",
+     "unit": "份",
+     "official_url": "https://www.sec.gov"
+    },
+    {
+     "id": "sec_filings",
+     "name": "美股年报、季报",
+     "note": "",
+     "plans": [
+      "sec-filings"
+     ],
+     "since_text": "2025 年",
+     "unit": "份",
+     "official_url": "https://www.sec.gov"
+    },
+    {
+     "id": "ashare",
+     "name": "A 股公告",
+     "note": "",
+     "plans": [],
+     "since_text": "待定",
+     "unit": "份"
+    }
+   ]
+  },
+  {
+   "id": "papers",
+   "name": "文献和预印本",
+   "what": "新发表的论文和还没正式发表的预印本。用来最早看到一个新靶点、新结果冒头。只留最近的，不回填历史。",
+   "unit": "篇",
+   "span_text": "只留最近的",
+   "source_text": "美国国家医学图书馆文献库；欧洲文献库；生物和医学预印本平台",
+   "sources": [
+    {
+     "name": "美国国家医学图书馆文献库",
+     "url": "https://pubmed.ncbi.nlm.nih.gov"
+    },
+    {
+     "name": "欧洲文献库",
+     "url": "https://europepmc.org"
+    },
+    {
+     "name": "生物预印本平台",
+     "url": "https://www.biorxiv.org"
+    },
+    {
+     "name": "医学预印本平台",
+     "url": "https://www.medrxiv.org"
+    },
+    {
+     "name": "arXiv",
+     "url": "https://arxiv.org"
+    }
+   ],
+   "columns": [
+    {
+     "id": "pubmed",
+     "name": "药物试验文献",
+     "note": "",
+     "plans": [
+      "pubmed-drug-trials"
+     ],
+     "since_text": "只留最新",
+     "unit": "篇",
+     "official_url": "https://pubmed.ncbi.nlm.nih.gov",
+     "fixed_status": "只看最新"
+    },
+    {
+     "id": "epmc",
+     "name": "六个专题检索",
+     "note": "三期结果、代谢、新技术路线、监管等",
+     "plans": [
+      "epmc-bcma-updates",
+      "epmc-phase3",
+      "epmc-outbreak",
+      "epmc-metabolic",
+      "epmc-modalities",
+      "epmc-regulatory"
+     ],
+     "since_text": "只留最新",
+     "unit": "篇",
+     "official_url": "https://europepmc.org",
+     "fixed_status": "只看最新"
+    },
+    {
+     "id": "preprints",
+     "name": "生物、医学预印本",
+     "note": "",
+     "plans": [
+      "biorxiv",
+      "medrxiv",
+      "arxiv-qbio"
+     ],
+     "since_text": "最近 14 天",
+     "unit": "篇",
+     "official_url": "https://www.biorxiv.org",
+     "fixed_status": "只看最新"
+    }
+   ]
+  },
+  {
+   "id": "news",
+   "name": "行业新闻和协会动态",
+   "what": "行业协会和药企的新闻稿。用来补充背景，不作为下结论的依据。",
+   "unit": "条",
+   "span_text": "只留最近的",
+   "source_text": "药品审评中心政务新闻；中国医药创新促进会；药企新闻稿",
+   "sources": [
+    {
+     "name": "药品审评中心政务新闻",
+     "url": "https://www.cde.org.cn"
+    },
+    {
+     "name": "中国医药创新促进会",
+     "url": "https://www.phirda.com"
+    }
+   ],
+   "columns": [
+    {
+     "id": "cde_news",
+     "name": "药审中心政务新闻",
+     "note": "",
+     "plans": [
+      "cde-news"
+     ],
+     "since_text": "只留最新",
+     "unit": "条",
+     "official_url": "https://www.cde.org.cn/main/news/listpage/545cf855a50574699b46b26bcb165f32",
+     "fixed_status": "只看最新"
+    },
+    {
+     "id": "phirda",
+     "name": "医药创新促进会四个栏目",
+     "note": "行业、政策、研发、改革",
+     "plans": [
+      "phirda-industry",
+      "phirda-policy",
+      "phirda-rd",
+      "phirda-reform"
+     ],
+     "since_text": "只留最新",
+     "unit": "条",
+     "official_url": "https://www.phirda.com/news_9.html",
+     "fixed_status": "只看最新"
+    },
+    {
+     "id": "pharma_releases",
+     "name": "跨国药企新闻稿",
+     "note": "目前没有中国药企的",
+     "plans": [
+      "roche-releases",
+      "rss-press"
+     ],
+     "since_text": "只留最新",
+     "unit": "条",
+     "fixed_status": "只看最新"
+    }
+   ]
+  },
+  {
+   "id": "made",
+   "name": "我们整理出来的",
+   "what": "上面七类是原件。这一类是我们从原件里认出来、对齐过的东西：同一家公司的各种写法归成一家，同一个药的各种叫法归成一个药。",
+   "unit": "个",
+   "span_text": "随原件更新",
+   "source_text": "从上面七类原件整理而来",
+   "sources": [],
+   "columns": [
+    {
+     "id": "companies",
+     "name": "公司名录",
+     "kind": "atlas",
+     "count_key": "org",
+     "unit": "家",
+     "note": "其中中国 {china_orgs|家}。省市还没开始整理",
+     "since_text": "",
+     "table": [
+      {
+       "header": "统一名称",
+       "from": "name"
+      },
+      {
+       "header": "官方编号",
+       "from": "id"
+      },
+      {
+       "header": "所在国家",
+       "from": "claims",
+       "parts": [
+        {
+         "predicate": "org.country"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "drugs",
+     "name": "药品名录",
+     "kind": "atlas",
+     "count_key": "drug",
+     "unit": "个",
+     "note": "靶点还没开始整理",
+     "since_text": "",
+     "table": [
+      {
+       "header": "统一名称",
+       "from": "name"
+      },
+      {
+       "header": "官方编号",
+       "from": "id"
+      }
+     ]
+    },
+    {
+     "id": "trials",
+     "name": "试验",
+     "kind": "atlas",
+     "count_key": "trial",
+     "unit": "项",
+     "note": "已对上公司和药的 {trials_linked|项}",
+     "since_text": "",
+     "table": [
+      {
+       "header": "官方编号",
+       "from": "id"
+      },
+      {
+       "header": "申办方",
+       "from": "claims",
+       "parts": [
+        {
+         "predicate": "trial.sponsor"
+        }
+       ]
+      },
+      {
+       "header": "试验用药",
+       "from": "claims",
+       "parts": [
+        {
+         "predicate": "trial.test_drugs"
+        }
+       ]
+      },
+      {
+       "header": "适应症",
+       "from": "claims",
+       "parts": [
+        {
+         "predicate": "trial.conditions"
+        }
+       ]
+      },
+      {
+       "header": "分期和状态",
+       "from": "claims",
+       "parts": [
+        {
+         "predicate": "trial.phase",
+         "vocab": "phase"
+        },
+        {
+         "predicate": "trial.status",
+         "vocab": "status"
+        }
+       ]
+      },
+      {
+       "header": "首次登记日期",
+       "from": "claims",
+       "parts": [
+        {
+         "predicate": "trial.first_posted"
+        }
+       ]
+      },
+      {
+       "header": "试验所在国家",
+       "from": "claims",
+       "parts": [
+        {
+         "predicate": "trial.site_countries"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "conditions",
+     "name": "疾病",
+     "kind": "atlas",
+     "count_key": "condition",
+     "unit": "种",
+     "note": "",
+     "since_text": "",
+     "table": [
+      {
+       "header": "统一名称",
+       "from": "name"
+      },
+      {
+       "header": "官方编号",
+       "from": "id"
+      }
+     ]
+    },
+    {
+     "id": "graph",
+     "name": "关系图",
+     "kind": "atlas",
+     "count_key": "graph",
+     "unit": "个",
+     "note": "公司、药、靶点、疾病之间的连线",
+     "since_text": "",
+     "enabled": false,
+     "table": []
+    }
+   ],
+   "span_fixed": true,
+   "count_template": "公司 {org|家}，药 {drug|个}，试验 {trial|项}，疾病 {condition|种}",
+   "fresh_text": "随原件更新"
+  }
+ ]
+}

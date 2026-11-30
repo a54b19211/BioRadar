@@ -15,6 +15,8 @@ const router = createRouter({
     { path: "/monitor", component: () => import("./pages/MonitorPage.vue") },
     { path: "/brief", component: () => import("./pages/BriefPage.vue") },
     { path: "/brief/:week", component: () => import("./pages/BriefPage.vue") },
+    { path: "/inventory", component: () => import("./pages/InventoryPage.vue") },
+    { path: "/inventory/:id", component: () => import("./pages/InventoryPage.vue") },
     { path: "/:rest(.*)*", redirect: "/" },
   ],
 });

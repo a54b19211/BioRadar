@@ -1,0 +1,138 @@
+"""Where the page's numbers come from: Fabric's daily snapshot and Atlas's counts. Each read has a 5 second
+limit and any failure is an
+empty answer, never an error to the person looking at the page (R9). Only the error type is logged, never an
+address or a token."""
+
+import logging
+import time
+
+import httpx
+
+from bioradar.adapters.atlas import Atlas
+from bioradar.adapters.fabric import Fabric
+from bioradar.config import Settings, settings
+from bioradar.inventory.build import EMPTY_SNAPSHOT
+
+LIMIT = 5
+logger = logging.getLogger(__name__)
+
+
+def read_snapshot(s: Settings | None = None, client: httpx.Client | None = None) -> dict:
+    s = s or settings()
+    try:
+        client = client or httpx.Client(base_url=s.fabric_url, timeout=LIMIT)
+        snapshot = Fabric(s, client=client).inventory()
+        if (
+            isinstance(snapshot, dict)
+            and isinstance(snapshot.get("watches"), list)
+            and isinstance(snapshot.get("samples"), list)
+        ):
+            return snapshot
+    except Exception as exc:  # noqa: BLE001 -- the page opens whatever happened
+        logger.warning("inventory snapshot unreadable: %s", type(exc).__name__)
+    return dict(EMPTY_SNAPSHOT)
+
+
+def read_live(s: Settings | None = None, client: httpx.Client | None = None) -> dict | None:
+    """Fabric's light numbers (count arrived since the reconciliation, newest 20, which plan is
+    being written).
+    None: not readable."""
+    s = s or settings()
+    try:
+        client = client or httpx.Client(base_url=s.fabric_url, timeout=LIMIT)
+        live = Fabric(s, client=client).inventory_live()
+        return live if isinstance(live, dict) and isinstance(live.get("sources"), dict) else None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inventory live unreadable: %s", type(exc).__name__)
+        return None
+
+
+def read_rows(
+    plans: list[str],
+    paths: list[str],
+    cursor: str | None,
+    s: Settings | None = None,
+    client: httpx.Client | None = None,
+) -> dict | None:
+    """One page of a column's records from Fabric (read-only, newest stored first, cursor paging). None: not
+    readable."""
+    s = s or settings()
+    try:
+        client = client or httpx.Client(base_url=s.fabric_url, timeout=LIMIT)
+        got = Fabric(s, client=client).inventory_rows(plans, paths, cursor)
+        return got if isinstance(got, dict) and isinstance(got.get("rows"), list) else None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inventory rows unreadable: %s", type(exc).__name__)
+        return None
+
+
+def read_value(
+    version: str, path: str, s: Settings | None = None, client: httpx.Client | None = None
+) -> str | None:
+    s = s or settings()
+    try:
+        client = client or httpx.Client(base_url=s.fabric_url, timeout=LIMIT)
+        got = Fabric(s, client=client).inventory_value(version, path)
+        return got.get("text") if isinstance(got, dict) else None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inventory value unreadable: %s", type(exc).__name__)
+        return None
+
+
+def read_atlas_rows(
+    kind: str,
+    after: str | None,
+    predicates: list[str],
+    s: Settings | None = None,
+    client: httpx.Client | None = None,
+) -> dict | None:
+    s = s or settings()
+    try:
+        client = client or httpx.Client(base_url=s.atlas_url, timeout=LIMIT)
+        got = Atlas(s, client=client).inventory_rows(kind, after, predicates)
+        return got if isinstance(got, dict) and isinstance(got.get("rows"), list) else None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inventory atlas rows unreadable: %s", type(exc).__name__)
+        return None
+
+
+def read_counts(s: Settings | None = None, client: httpx.Client | None = None) -> dict | None:
+    s = s or settings()
+    try:
+        client = client or httpx.Client(base_url=s.atlas_url, timeout=LIMIT)
+        counts = Atlas(s, client=client).inventory()
+        return counts if isinstance(counts, dict) else None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inventory counts unreadable: %s", type(exc).__name__)
+        return None
+
+
+# What the two routes call: the same read is shared by everyone looking, for TTL seconds; a read that fails
+# gives the last good one
+# (the page then shows its own time, so it is never passed off as new). Fabric keeps the light numbers 60
+# seconds on its side as well.
+TTL = {"snapshot": 60, "live": 15, "counts": 60}
+CACHE: dict = {}
+
+
+def cached(name: str, read, empty):
+    value, at = CACHE.get(name, (None, 0.0))
+    if value is not None and time.monotonic() - at < TTL[name]:
+        return value
+    fresh = read()
+    if fresh is None or fresh is empty or (name == "snapshot" and not fresh.get("watches") and value):
+        return value if value is not None else fresh
+    CACHE[name] = (fresh, time.monotonic())
+    return fresh
+
+
+def snapshot() -> dict:
+    return cached("snapshot", read_snapshot, EMPTY_SNAPSHOT) or dict(EMPTY_SNAPSHOT)
+
+
+def live() -> dict | None:
+    return cached("live", read_live, None)
+
+
+def counts() -> dict | None:
+    return cached("counts", read_counts, None)

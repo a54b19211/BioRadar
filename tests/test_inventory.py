@@ -1,0 +1,464 @@
+"""M55 data-holdings page: the page opens on an empty database and when Fabric or Atlas cannot be read (A7,
+R9), no banned words (A2),
+the status words (R3, rulings 7 and 9), the light numbers (nightly + arrived since, with their time),
+nothing hard-coded (A9).
+The databases are stood in for by made-up snapshot dicts: this tests the logic, the numbers on the real page
+come only from the API."""
+
+import re
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from bioradar import app as api_module
+from bioradar.app import app
+from bioradar.config import settings
+from bioradar.inventory import build, check, data, source
+from bioradar.inventory import status as st
+
+NOW = datetime(2026, 12, 1, 4, 0, tzinfo=timezone.utc)
+SNAP_AT = "2026-11-30T21:00:00+00:00"
+
+
+def row(plan, stored, verdict="ok", scheduled=True, gap=0, **more):
+    return {
+        "watch_id": plan,
+        "tier": "must",
+        "scheduled": scheduled,
+        "state": "idle",
+        "verdict": verdict,
+        "stored": stored,
+        "site_total": stored + (gap or 0),
+        "gap": gap,
+        "earliest_date": "2016-01-01",
+        "latest_date": "2026-11-27",
+        "last_success_at": SNAP_AT,
+        "bottom_reached_at": SNAP_AT,
+        "record_keys": ["facts.trial_id", "source_url", "first_seen_at"],
+        "source_seq": 100,
+        "snapshot_at": SNAP_AT,
+        **more,
+    }
+
+
+def snapshot(*rows, samples=()):
+    return {"snapshot_at": SNAP_AT, "watches": list(rows), "samples": list(samples)}
+
+
+def live_for(plan, added, **more):
+    return {
+        "asked_at": "2026-12-01T03:59:30+00:00",
+        "sources": {
+            "s": {
+                "added": {plan: added},
+                "added_as_of": "2026-12-01T03:59:30+00:00",
+                "newest_at": "2026-12-01T03:59:00+00:00",
+                "newest_as_of": "2026-12-01T03:59:30+00:00",
+                "collecting_plan": plan,
+                "samples": [],
+                "samples_as_of": None,
+                **more,
+            }
+        },
+    }
+
+
+def client(monkeypatch, snap=None, live=None, counts=None):
+    monkeypatch.setattr(source, "snapshot", lambda: snap or dict(build.EMPTY_SNAPSHOT))
+    monkeypatch.setattr(source, "live", lambda: live)
+    monkeypatch.setattr(source, "counts", lambda: counts)
+    c = TestClient(app)
+    assert c.post("/api/session", json={"credential": settings().dev_credential}).status_code == 200
+    return c
+
+
+def test_the_page_opens_on_an_empty_database_and_says_nothing_is_collected(monkeypatch):
+    c = client(monkeypatch)
+    home = c.get("/api/inventory")
+    assert home.status_code == 200
+    view = home.json()
+    assert len(view["categories"]) == 8 and view["total"] == "还没开始采" and view["read_at"] is None
+    assert {x["count"] for x in view["categories"] if x["id"] != "made"} == {"还没开始采"}
+    for category in view["categories"]:
+        page = c.get(f"/api/inventory/{category['id']}")
+        assert page.status_code == 200
+        body = page.json()
+        assert body["samples"] == [] and body["no_samples"] == "暂时没有" and body["columns"]
+        assert all(col["count"] == "还没开始采" for col in body["columns"])
+    assert c.get("/api/inventory/trials").json()["fields"]["rows"], (
+        "the field text comes from the hand-written file, not the database"
+    )
+
+
+def test_unreadable_sources_never_become_errors(monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(source.Fabric, "inventory", broken)
+    monkeypatch.setattr(source.Fabric, "inventory_live", broken)
+    monkeypatch.setattr(source.Atlas, "inventory", broken)
+    source.CACHE.clear()
+    assert (
+        source.read_snapshot()["watches"] == []
+        and source.read_live() is None
+        and source.read_counts() is None
+    )
+
+
+def test_no_login_no_page_and_an_unknown_category_is_a_404(monkeypatch):
+    client(monkeypatch)
+    assert TestClient(app).get("/api/inventory").status_code == 401
+    assert client(monkeypatch).get("/api/inventory/nope").status_code == 404
+
+
+def test_banned_words_and_zero_counts_are_not_on_the_page(monkeypatch):
+    snap = snapshot(
+        row("ct-drug-trials", 1448),
+        row("fda-crl", 462, verdict="short", gap=4),
+        row("nmpa-ggtg", 0, verdict="not_read", scheduled=False),
+        samples=[
+            {
+                "watch_id": "ct-drug-trials",
+                "rank": 1,
+                "version_id": "a" * 64,
+                "title": "payload verdict",
+                "dated": "2026-11-20",
+                "url": "https://x",
+                "body_head": "正文",
+                "attachments": [],
+            }
+        ],
+    )
+    counts = {
+        "kinds": {"org": 10, "drug": 0, "trial": 5, "condition": 2, "application": 0},
+        "predicates": {},
+        "china_orgs": 3,
+    }
+    texts = [
+        t
+        for page in [build.overview(snap, None, counts, NOW)]
+        + [build.category_page(c["id"], snap, None, counts, NOW) for c in data.load_catalog()["categories"]]
+        for t in check.strings(build.public(page))
+    ]
+    report = check.banned_report(
+        texts + check.file_texts(data.DIR / "catalog.json", data.DIR / "fields.json")
+    )
+    assert not any(report["banned"].values()), report
+    assert report["zero_counts"] == []
+
+
+def test_status_words_follow_the_rulings():
+    ok, short, none = ("ok", None), ("short", 3), ("none", None)
+    assert st.plan_state(row("p", 5), None) == ok
+    assert st.plan_state(row("p", 5, verdict="short", gap=7), None) == ("short", 7)
+    assert st.plan_state(row("p", 5, verdict="short", gap=None), None) == (
+        "short",
+        None,
+    )  # gap unknown: no number
+    assert st.plan_state(row("p", 5, scheduled=False), None) == (
+        "paused",
+        None,
+    )  # paused with data: real count, 已暂停
+    # paused with no data: still not started
+    assert st.plan_state(row("p", 0, scheduled=False), None) == none
+    assert st.plan_state(row("p", 5, scheduled=False), "只看最新") == ("latest", None)
+    # latest-only shows only when the database has data
+    assert st.plan_state(row("p", 0), "只看最新") == none
+    assert st.combine([ok, ok], False) == ok and st.combine([short, short], False) == ("short", 6)
+    # inside one column: the gap of what is still short
+    assert st.combine([ok, short], True) == ("short", 3)
+    assert st.combine([ok, short], False) == ("short", None) and st.combine([ok, none], False) == (
+        "short",
+        None,
+    )  # a category mix: only 还在补
+    assert (
+        st.status("short", 1200)["text"] == "还在补，差 1,200 条"
+        and st.status("short", None)["text"] == "还在补"
+    )
+
+
+def test_the_count_is_the_nightly_count_plus_what_arrived_and_is_marked_collecting():
+    snap = snapshot(row("ct-drug-trials", 100, verdict="short", gap=30))
+    rows = build.plan_rows(snap, live_for("ct-drug-trials", 12))
+    assert (
+        rows["ct-drug-trials"]["stored"] == 112
+        and rows["ct-drug-trials"]["gap"] == 18
+        and rows["ct-drug-trials"]["collecting"]
+    )
+    page = build.category_page("trials", snap, live_for("ct-drug-trials", 12), None, NOW)
+    first = page["columns"][0]
+    assert (
+        first["count"] == "112 项"
+        and first["status"]["text"] == "还在补，差 18 条"
+        and first["collecting"]
+        and page["collecting"]
+    )
+    assert page["read_at"] == "11:59:30" and first["as_of"] is None  # a fresh read carries no "as of" mark
+
+
+def test_a_light_number_that_could_not_be_read_is_the_last_one_with_its_time():
+    snap = snapshot(row("ct-drug-trials", 100))
+    stale = live_for("ct-drug-trials", 12)
+    stale["asked_at"] = "2026-12-01T04:00:00+00:00"
+    stale["sources"]["s"]["added_as_of"] = "2026-12-01T03:50:00+00:00"  # ten minutes older than this round
+    first = build.category_page("trials", snap, stale, None, NOW)["columns"][0]
+    assert first["count"] == "112 项" and first["as_of"] == "12-01 11:50"  # Beijing time
+    never = live_for("ct-drug-trials", None)
+    first = build.category_page("trials", snap, never, None, NOW)["columns"][0]
+    assert (
+        first["count"] == "100 项" and first["as_of"] == "12-01 05:00"
+    )  # only the nightly count, with the reconciliation's time
+
+
+def test_samples_are_the_newest_stored_and_fall_back_to_the_nightly_list():
+    nightly = [
+        {
+            "watch_id": "ct-drug-trials",
+            "rank": 1,
+            "version_id": "a" * 64,
+            "title": "夜里的",
+            "dated": "2026-11-01",
+            "url": "u",
+            "body_head": "",
+            "attachments": [],
+        }
+    ]
+    snap = snapshot(row("ct-drug-trials", 100), samples=nightly)
+    assert [s["title"] for s in build.category_page("trials", snap, None, None, NOW)["samples"]] == ["夜里的"]
+    fresh = live_for(
+        "ct-drug-trials",
+        1,
+        samples=[
+            {
+                "watch_id": "ct-drug-trials",
+                "version_id": "b" * 64,
+                "title": "刚入库的",
+                "dated": "2026-12-01",
+                "url": "https://x/b",
+                "body_head": "正文",
+                "attachments": ["附件"],
+                "received_at": "2026-12-01T03:59:00+00:00",
+            }
+        ],
+    )
+    page = build.category_page("trials", snap, fresh, None, NOW)
+    assert [s["title"] for s in page["samples"]] == ["刚入库的"] and page["samples"][0][
+        "url"
+    ] == "https://x/b"
+    assert [t["title"] for t in build.overview(snap, fresh, None, NOW)["ticker"]] == ["刚入库的"]
+
+
+def test_the_lists_are_consistent_and_hold_no_hard_coded_counts():
+    catalog, fields = data.load_catalog(), data.load_fields()
+    assert data.check_catalog(catalog) == []
+    problems = [p for p in data.check_fields(catalog, fields) if "is empty" not in p or "example" not in p]
+    assert problems == []
+    columns = [c for _, c in data.all_columns(catalog) if c.get("kind") != "atlas" and c.get("enabled", True)]
+    assert (
+        len(columns) == 31 and sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 59
+    )  # 56 plans shown, 3 hidden
+    raw = (data.DIR / "catalog.json").read_text(encoding="utf-8") + (data.DIR / "fields.json").read_text(
+        encoding="utf-8"
+    )
+    assert not re.search(r"\d{1,3}(,\d{3})+", raw), "a count written into the list"
+
+
+def test_a9_no_count_is_written_into_the_lists_or_the_page_code(tmp_path):
+    files = [data.DIR / "catalog.json", data.DIR / "fields.json"]
+    page = data.DIR.parents[2] / "apps" / "web" / "src" / "pages" / "InventoryPage.vue"
+    assert check.hardcoded_report(files + ([page] if page.exists() else [])) == []
+    bad = tmp_path / "x.json"
+    bad.write_text('{"note": "官方网站上共 228,268 项", "n": "1448 项"}', encoding="utf-8")
+    assert {f["text"] for f in check.hardcoded_report([bad])} == {"228,268 项", "228,268", "1448 项"}
+
+
+def test_the_field_check_passes_when_any_listed_key_is_in_the_record_and_waits_when_there_is_no_record():
+    catalog, fields = data.load_catalog(), data.load_fields()
+    keys = [
+        "facts.structured.fields.申请人",
+        "facts.structured.fields.受理号",
+        "facts.structured.fields.药品名称",
+        "source_url",
+        "first_seen_at",
+    ]
+    snap = snapshot(row("cde-xxgk-2", 5, record_keys=keys))
+    report = check.fields_report(catalog, fields, snap, None)
+    assert (
+        "cde/企业@implied" not in report["missing"] and "cde/企业@accept" in report["unchecked"]
+    )  # 申请人 is one of its four keys; no record: wait
+    assert report["provenance_missing"] == [] and "cde/受理号@implied" not in report["missing"]
+    bare = snapshot(row("cde-xxgk-2", 5, record_keys=["source_url", "first_seen_at"]))
+    assert "cde/受理号@implied" in check.fields_report(catalog, fields, bare, None)["missing"]
+
+
+def test_the_cache_shares_one_read_and_keeps_the_last_good_one(monkeypatch):
+    source.CACHE.clear()
+    calls = {"n": 0}
+
+    def read():
+        calls["n"] += 1
+        return {"sources": {"a": 1}} if calls["n"] == 1 else None
+
+    assert source.cached("live", read, None) == {"sources": {"a": 1}}
+    assert (
+        source.cached("live", read, None) == {"sources": {"a": 1}} and calls["n"] == 1
+    )  # inside the TTL: no new read
+    source.CACHE["live"] = (source.CACHE["live"][0], 0.0)  # expired
+    assert (
+        source.cached("live", read, None) == {"sources": {"a": 1}} and calls["n"] == 2
+    )  # the read failed: the last good one
+    source.CACHE.clear()
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    source.CACHE.clear()
+    yield
+    source.CACHE.clear()
+    assert api_module.app is app
+
+
+# ——小窗看表（M55-R11）——
+
+from bioradar.inventory import table  # noqa: E402
+
+
+def cell(text, long=False):
+    return {"text": text, "long": long, "length": len(text)}
+
+
+def fake_rows(n, cursor="c1"):
+    return lambda plans, paths, cur: {
+        "rows": [
+            {
+                "version_id": "a" * 64,
+                "seq": 100 - i,
+                "received_at": "2026-12-01T03:00:00+00:00",
+                "dated": "2026-11-30",
+                "url": f"https://x/{i}",
+                "cells": {
+                    "facts.trial_id": cell(f"NCT{i}"),
+                    "facts.phase": cell('["PHASE3"]'),
+                    "facts.official_title": cell("长" * 300, True),
+                },
+            }
+            for i in range(n)
+        ],
+        "cursor": cursor,
+    }
+
+
+def trial_table(read, start=0, stored=500):
+    catalog, fields = data.load_catalog(), data.load_fields()
+    category, column = table.find(catalog, "trials", "ct")
+    snap = snapshot(row("ct-drug-trials", stored))
+    return table.fabric_table(
+        category,
+        column,
+        table.column_fields(category, column, fields),
+        None,
+        start,
+        snap,
+        None,
+        catalog,
+        read=read,
+    )
+
+
+def test_the_table_window_has_chinese_headers_hover_text_raw_keys_and_row_numbers():
+    page = trial_table(fake_rows(50), start=50)
+    names = [h["name"] for h in page["headers"]]
+    assert names[:3] == ["登记号", "试验名称", "申办方"] and all(h["use"] for h in page["headers"])
+    assert (
+        page["headers"][0]["raw"] == "facts.trial_id"
+    )  # shown under the header when the person asks for the database's own names
+    assert (
+        [r["n"] for r in page["rows"]][:2] == [51, 52]
+        and page["from"] == 51
+        and page["to"] == 100
+        and page["total"] == 500
+        and page["has_more"]
+    )
+    assert page["rows"][0]["url"] == "https://x/0" and page["rows"][0]["dated"] == "2026-11-30"
+
+
+def test_table_cells_use_chinese_for_fixed_words_cut_long_values_and_take_any_listed_key():
+    page = trial_table(fake_rows(1))
+    by_header = dict(zip([h["name"] for h in page["headers"]], page["rows"][0]["cells"]))
+    assert by_header["分期"]["text"] == "三期"  # PHASE3 shown in Chinese
+    assert by_header["试验名称"]["long"] is True and by_header["登记号"]["text"] == "NCT0"
+    cde = table.find(data.load_catalog(), "cde", "accept")
+    field = next(f for f in table.column_fields(*cde, data.load_fields()) if f["name"] == "企业")
+    assert (
+        table.fabric_cells(
+            field, {"facts.structured.fields.企业名称": cell("某某制药")}, data.load_catalog()
+        )["text"]
+        == "某某制药"
+    )
+
+
+def test_the_last_page_has_no_next_and_an_unreadable_source_gives_an_unreadable_empty_table():
+    assert trial_table(fake_rows(10, cursor=None), start=490, stored=500)["has_more"] is False
+    page = trial_table(lambda *a: None)
+    assert page["unreadable"] is True and page["rows"] == [] and page["total"] == 500
+
+
+def test_atlas_tables_show_names_ids_and_claims_in_words():
+    catalog = data.load_catalog()
+    _, column = table.find(catalog, "made", "trials")
+    got = {
+        "rows": [
+            {
+                "id_scheme": "nct",
+                "id_value": "NCT1",
+                "name": "",
+                "claims": {
+                    "trial.phase": ["PHASE3"],
+                    "trial.status": "RECRUITING",
+                    "trial.sponsor": {"name": "某公司"},
+                },
+            }
+        ],
+        "cursor": None,
+    }
+    page = table.atlas_table(
+        column, None, 0, {"kinds": {"trial": 1}}, catalog, data.load_fields(), read=lambda *a: got
+    )
+    cells = dict(zip([h["name"] for h in page["headers"]], page["rows"][0]["cells"]))
+    assert (
+        cells["官方编号"]["text"] == "NCT1"
+        and cells["申办方"]["text"] == "某公司"
+        and cells["分期和状态"]["text"] == "三期，招募中"
+    )
+    assert page["total"] == 1 and page["headers"][0]["use"]
+    assert (
+        table.atlas_table(column, None, 0, None, catalog, data.load_fields(), read=lambda *a: None)[
+            "unreadable"
+        ]
+        is True
+    )
+
+
+def test_the_window_is_read_only_every_route_is_a_get_and_the_full_text_route_only_serves_listed_keys(
+    monkeypatch,
+):
+    paths = {p: set(ms) for p, ms in app.openapi()["paths"].items() if p.startswith("/api/inventory")}
+    assert len(paths) == 4 and all(
+        ms == {"get"} for ms in paths.values()
+    )  # overview, category, table rows, full text: reads only
+    c = client(monkeypatch)
+    monkeypatch.setattr(source, "read_value", lambda version, key: "全文")
+    assert c.get(
+        "/api/inventory/trials/ct/value", params={"version": "a" * 64, "key": "facts.official_title"}
+    ).json() == {"text": "全文"}
+    assert (
+        c.get(
+            "/api/inventory/trials/ct/value", params={"version": "a" * 64, "key": "raw_content"}
+        ).status_code
+        == 404
+    )  # not a listed field
+    monkeypatch.setattr(source, "read_rows", lambda *a: None)
+    got = c.get("/api/inventory/trials/ct/rows")
+    assert got.status_code == 200 and got.json()["unreadable"] is True
+    assert c.get("/api/inventory/trials/nope/rows").status_code == 404

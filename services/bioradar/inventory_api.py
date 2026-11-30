@@ -1,0 +1,58 @@
+"""The data-holdings page's two read-only routes (M55): GET /api/inventory and GET /api/inventory/{category}.
+app.py includes this router
+with the viewer login dependency. No route writes anything, calls the model or reads a big table: the
+numbers are Fabric's daily
+snapshot and Atlas's counts, read with a 5 second limit; when either is missing the page still opens
+(R9)."""
+
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, HTTPException, Query
+
+from bioradar.inventory import build, source, table
+from bioradar.inventory.data import load_catalog, load_fields
+
+router = APIRouter(prefix="/api/inventory")
+
+
+@router.get("")
+def inventory_overview():
+    now = datetime.now(timezone.utc)
+    return build.public(build.overview(source.snapshot(), source.live(), source.counts(), now))
+
+
+@router.get("/{category_id}/{column_id}/rows")
+def inventory_rows(category_id: str, column_id: str, cursor: str | None = None, start: int = Query(0, ge=0)):
+    """小窗看表：一个栏目的一页记录（只读，最新入库的在前，一页 50
+    行，游标往后翻；上一页由页面记着上一页的游标
+    ）。"""
+    page = table.page(
+        category_id, column_id, cursor, start, source.snapshot(), source.live(), source.counts()
+    )
+    if page is None:
+        raise HTTPException(404, "没有这个栏目")
+    return page
+
+
+@router.get("/{category_id}/{column_id}/value")
+def inventory_value(category_id: str, column_id: str, version: str, key: str):
+    """小窗里点开一个被截断的单元格：全文。只给这个栏目的字段清单里列着的键。"""
+    category, column = table.find(load_catalog(), category_id, column_id)
+    allowed = (
+        {k for f in table.column_fields(category, column, load_fields()) for k in f["keys"]}
+        if column
+        else set()
+    )
+    if column is None or key not in allowed:
+        raise HTTPException(404, "没有这个键")
+    text = source.read_value(version, key)
+    return {"text": text if text is not None else "暂时读不到"}
+
+
+@router.get("/{category_id}")
+def inventory_category(category_id: str):
+    now = datetime.now(timezone.utc)
+    page = build.category_page(category_id, source.snapshot(), source.live(), source.counts(), now)
+    if page is None:
+        raise HTTPException(404, "没有这一类")
+    return build.public(page)

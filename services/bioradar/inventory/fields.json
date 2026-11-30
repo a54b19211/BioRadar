@@ -1,0 +1,822 @@
+{
+ "version": "inventory-fields.2026-11-30.1",
+ "categories": {
+  "trials": {
+   "fields": [
+    {
+     "name": "登记号",
+     "use": "这项试验的身份证号，凭它能在官方网站查到原文。",
+     "example": "NCT02530151",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.trial_id"
+     ]
+    },
+    {
+     "name": "试验名称",
+     "use": "一句话说明在试什么。照官方英文原文显示。",
+     "example": "英文原名",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.official_title"
+     ]
+    },
+    {
+     "name": "申办方",
+     "use": "谁出钱、谁负责。用来认这是哪家公司的试验。",
+     "example": "Northwestern University",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.lead_sponsor.name"
+     ]
+    },
+    {
+     "name": "申办方类别",
+     "use": "企业、高校医院还是政府机构。用来把公司的试验和学校医院的分开。",
+     "example": "其他（高校医院）",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.lead_sponsor.class"
+     ]
+    },
+    {
+     "name": "试验用药和做法",
+     "use": "在试哪个药、怎么用。用来把同一个药的所有试验串起来。",
+     "example": "Morphine with clonidine（药物）",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.interventions"
+     ]
+    },
+    {
+     "name": "适应症",
+     "use": "治什么病。",
+     "example": "Pain, Postoperative",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.conditions"
+     ]
+    },
+    {
+     "name": "疾病标准编号",
+     "use": "国际通用的疾病编号。归赛道靠它，不靠人去读病名。",
+     "example": "D057925",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.condition_mesh"
+     ]
+    },
+    {
+     "name": "分期",
+     "use": "一期到四期。看这个药走到哪一步了。",
+     "example": "四期",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.phase"
+     ],
+     "vocab": "phase"
+    },
+    {
+     "name": "状态",
+     "use": "招募中、已完成、已终止等。状态一变就是值得看的信号。",
+     "example": "已完成",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.status"
+     ],
+     "vocab": "status"
+    },
+    {
+     "name": "开始日期",
+     "use": "试验哪个月开始的。",
+     "example": "2015-11",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.start_date"
+     ]
+    },
+    {
+     "name": "主要完成日期、完成日期",
+     "use": "预计或实际哪个月做完。到了预计日期还没动静，雷达会提醒。",
+     "example": "2017-05（实际）",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.primary_completion_date",
+      "facts.completion_date"
+     ]
+    },
+    {
+     "name": "入组人数",
+     "use": "看试验规模。分计划数和实际数。",
+     "example": "70 人（实际）",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.enrollment"
+     ]
+    },
+    {
+     "name": "试验地点",
+     "use": "在哪些国家、哪些城市做。用来看中国药企是不是在海外开了试验。",
+     "example": "美国 伊利诺伊州 芝加哥",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.locations"
+     ]
+    },
+    {
+     "name": "主要终点",
+     "use": "这项试验拿什么指标判断药有没有效。",
+     "example": "照官方英文原文",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.primary_outcomes"
+     ]
+    },
+    {
+     "name": "试验设计",
+     "use": "是不是随机、有没有对照、设不设盲。看证据硬不硬。",
+     "example": "随机、平行对照、四盲",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.design_info"
+     ]
+    },
+    {
+     "name": "入组条件",
+     "use": "什么样的病人能参加。",
+     "example": "18 岁以上，男女不限",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.eligibility"
+     ]
+    },
+    {
+     "name": "是否已公布结果",
+     "use": "官方登记上有没有贴出结果。有的话结果数据也一并存了。",
+     "example": "是",
+     "where": "全球药物类试验",
+     "columns": [
+      "ct"
+     ],
+     "keys": [
+      "facts.has_results"
+     ]
+    }
+   ],
+   "note": ""
+  },
+  "cde": {
+   "fields": [
+    {
+     "name": "标题",
+     "use": "一眼看出是哪个栏目、哪个药。",
+     "example": "突破性治疗品种：注射用硼[10B]法仑（CXHL2401266）",
+     "where": "全部栏目",
+     "columns": [
+      "accept",
+      "implied",
+      "tp",
+      "yx",
+      "ftjpz",
+      "sjbh"
+     ],
+     "keys": [
+      "facts.structured.title"
+     ]
+    },
+    {
+     "name": "受理号",
+     "use": "每个申请的编号。字头能看出是新药还是仿制药、国产还是进口、是申请做临床还是申请上市。",
+     "example": "CXHL2601181",
+     "where": "受理品种、默示许可、突破性治疗、优先审评、数据保护",
+     "columns": [
+      "accept",
+      "implied",
+      "tp",
+      "yx",
+      "sjbh"
+     ],
+     "keys": [
+      "facts.structured.fields.受理号"
+     ]
+    },
+    {
+     "name": "药品名称",
+     "use": "报的是哪个药。还没起名的新药写的是研发代号。",
+     "example": "罗泽利昔珠单抗注射液",
+     "where": "各名单栏目",
+     "columns": [
+      "accept",
+      "implied",
+      "tp",
+      "yx",
+      "sjbh",
+      "ftjpz"
+     ],
+     "keys": [
+      "facts.structured.fields.药品名称"
+     ]
+    },
+    {
+     "name": "企业",
+     "use": "谁报的、谁持有。用来认是哪家公司。各栏目叫法不同：企业名称、申请人、注册申请人、上市许可持有人。",
+     "example": "苏州宜联生物医药有限公司",
+     "where": "各名单栏目",
+     "columns": [
+      "accept",
+      "implied",
+      "tp",
+      "yx",
+      "sjbh",
+      "ftjpz"
+     ],
+     "keys": [
+      "facts.structured.fields.企业名称",
+      "facts.structured.fields.申请人",
+      "facts.structured.fields.注册申请人",
+      "facts.structured.fields.上市许可持有人"
+     ]
+    },
+    {
+     "name": "药品类型",
+     "use": "化学药、生物制品还是中药。",
+     "example": "治疗用生物制品",
+     "where": "受理品种",
+     "columns": [
+      "accept"
+     ],
+     "keys": [
+      "facts.structured.fields.药品类型"
+     ]
+    },
+    {
+     "name": "申请类型",
+     "use": "新药、仿制药、进口药还是补充申请。",
+     "example": "补充申请",
+     "where": "受理品种",
+     "columns": [
+      "accept"
+     ],
+     "keys": [
+      "facts.structured.fields.申请类型"
+     ]
+    },
+    {
+     "name": "承办日期",
+     "use": "药审中心哪天接下这个申请。",
+     "example": "2026-11-27",
+     "where": "受理品种",
+     "columns": [
+      "accept"
+     ],
+     "keys": [
+      "facts.structured.fields.承办日期"
+     ]
+    },
+    {
+     "name": "注册分类",
+     "use": "创新程度。1 类是全新的药。",
+     "example": "化学药品:1类",
+     "where": "默示许可、数据保护",
+     "columns": [
+      "implied",
+      "sjbh"
+     ],
+     "keys": [
+      "facts.structured.fields.注册分类"
+     ]
+    },
+    {
+     "name": "适应症",
+     "use": "治什么病。照官方原文显示。",
+     "example": "JMKX003948 联合氟维司群治疗……",
+     "where": "默示许可、附条件批准",
+     "columns": [
+      "implied",
+      "ftjpz"
+     ],
+     "keys": [
+      "facts.structured.fields.适应症",
+      "facts.structured.fields.适应症1"
+     ]
+    },
+    {
+     "name": "申请日期",
+     "use": "企业哪天申请加快资格的。",
+     "example": "2026-10-21",
+     "where": "突破性治疗、优先审评",
+     "columns": [
+      "tp",
+      "yx"
+     ],
+     "keys": [
+      "facts.structured.fields.申请日期"
+     ]
+    },
+    {
+     "name": "公示日期和截止日期",
+     "use": "哪天开始公示、公示到哪天。公示期内别人可以提异议。",
+     "example": "2026-11-23 至 2026-11-30",
+     "where": "突破性治疗、优先审评",
+     "columns": [
+      "tp",
+      "yx"
+     ],
+     "keys": [
+      "facts.structured.fields.公示日期",
+      "facts.structured.fields.公示截止日期"
+     ]
+    },
+    {
+     "name": "公示阶段",
+     "use": "是还在公示，还是已经正式纳入。",
+     "example": "拟纳入（公示中）",
+     "where": "突破性治疗、优先审评",
+     "columns": [
+      "tp",
+      "yx"
+     ],
+     "keys": [
+      "facts.structured.fields.公示阶段"
+     ]
+    },
+    {
+     "name": "是否为罕见病药物",
+     "use": "罕见病药有额外的政策照顾。",
+     "example": "否",
+     "where": "突破性治疗、优先审评",
+     "columns": [
+      "tp",
+      "yx"
+     ],
+     "keys": [
+      "facts.structured.fields.是否为罕见病药物"
+     ]
+    },
+    {
+     "name": "批准文号和批准日期",
+     "use": "这个药获批的文号和日期。",
+     "example": "国药准字SJ20210018，2026年11月25日",
+     "where": "数据保护",
+     "columns": [
+      "sjbh"
+     ],
+     "keys": [
+      "facts.structured.fields.批准文号",
+      "facts.structured.fields.批准日期"
+     ]
+    },
+    {
+     "name": "数据保护期和截止日期",
+     "use": "这个药的试验数据受保护多久。保护期内别人不能拿它的数据去报批。",
+     "example": "4年，到 2030年11月24日",
+     "where": "数据保护",
+     "columns": [
+      "sjbh"
+     ],
+     "keys": [
+      "facts.structured.fields.数据保护期",
+      "facts.structured.fields.数据保护截止日期"
+     ]
+    },
+    {
+     "name": "规格",
+     "use": "获批的是哪个规格。",
+     "example": "1000 mg（40 ml）/瓶",
+     "where": "数据保护",
+     "columns": [
+      "sjbh"
+     ],
+     "keys": [
+      "facts.structured.fields.规格"
+     ]
+    },
+    {
+     "name": "适用范围",
+     "use": "这份指导原则管的是化学药、生物制品还是中药。",
+     "example": "中药",
+     "where": "技术指导原则",
+     "columns": [
+      "zdyz"
+     ],
+     "keys": [
+      "facts.extra.scope"
+     ]
+    },
+    {
+     "name": "专业分类",
+     "use": "这份指导原则属于哪个专业。",
+     "example": "多学科",
+     "where": "技术指导原则",
+     "columns": [
+      "zdyz"
+     ],
+     "keys": [
+      "facts.extra.category"
+     ]
+    },
+    {
+     "name": "版本状态",
+     "use": "是现行有效的，还是征求意见稿、已废止的。",
+     "example": "现行",
+     "where": "技术指导原则",
+     "columns": [
+      "zdyz"
+     ],
+     "keys": [
+      "facts.extra.status_norm"
+     ],
+     "vocab": "version_status"
+    },
+    {
+     "name": "正文和附件",
+     "use": "文章全文和随文发布的文件。",
+     "example": "全文加附件",
+     "where": "技术指导原则、工作动态等文章",
+     "columns": [
+      "zdyz",
+      "articles"
+     ],
+     "keys": [
+      "facts.attachment_record_ids"
+     ]
+    }
+   ],
+   "note": "政策法规、其他公开信息这两个栏目正在采，采到以后补上它们各记了什么。"
+  },
+  "nmpa": {
+   "fields": [],
+   "note": "这一类还没开始采。采到第一条以后，这里会补上每一项叫什么、干什么用。"
+  },
+  "fda": {
+   "fields": [
+    {
+     "name": "申请号",
+     "use": "这个药在美国的申请编号，凭它能查到是哪个药。",
+     "example": "BL 125842",
+     "where": "完整回应函",
+     "columns": [
+      "crl"
+     ],
+     "keys": [
+      "facts.application_numbers"
+     ]
+    },
+    {
+     "name": "公司",
+     "use": "信是发给哪家公司的。",
+     "example": "Capricor, Inc.",
+     "where": "完整回应函",
+     "columns": [
+      "crl"
+     ],
+     "keys": [
+      "facts.company_name"
+     ]
+    },
+    {
+     "name": "信函日期",
+     "use": "药监局哪天发的信。",
+     "example": "2026-11-20",
+     "where": "完整回应函",
+     "columns": [
+      "crl"
+     ],
+     "keys": [
+      "facts.letter_date"
+     ]
+    },
+    {
+     "name": "信函类型",
+     "use": "是完整回应函还是别的信。",
+     "example": "完整回应函",
+     "where": "完整回应函",
+     "columns": [
+      "crl"
+     ],
+     "keys": [
+      "facts.letter_type"
+     ],
+     "vocab": "letter_type"
+    },
+    {
+     "name": "批准状态",
+     "use": "这个申请现在批没批。",
+     "example": "未批准",
+     "where": "完整回应函",
+     "columns": [
+      "crl"
+     ],
+     "keys": [
+      "facts.approval_status"
+     ],
+     "vocab": "approval_status"
+    },
+    {
+     "name": "信函全文",
+     "use": "信的原文。药监局为什么不批，只认信里写的。",
+     "example": "全文",
+     "where": "完整回应函",
+     "columns": [
+      "crl"
+     ],
+     "keys": [
+      "facts.text"
+     ]
+    },
+    {
+     "name": "产品描述",
+     "use": "召回的是什么产品、什么规格。照官方英文原文显示。",
+     "example": "ORL Organic Oral Care Cinnamint toothpaste, 4 oz.",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.product_description"
+     ]
+    },
+    {
+     "name": "召回企业",
+     "use": "谁的产品。",
+     "example": "ORL Labs LLC",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.recalling_firm"
+     ]
+    },
+    {
+     "name": "召回级别",
+     "use": "一级最严重，三级最轻。",
+     "example": "二级",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.recall_class"
+     ],
+     "vocab": "recall_class"
+    },
+    {
+     "name": "召回原因",
+     "use": "为什么召回。照官方英文原文显示。",
+     "example": "交叉污染",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.reason_for_recall"
+     ]
+    },
+    {
+     "name": "召回发起日期",
+     "use": "企业哪天开始召回的。",
+     "example": "2026-10-12",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.recall_initiation_date"
+     ]
+    },
+    {
+     "name": "召回编号",
+     "use": "官方给这次召回的编号。",
+     "example": "D-0176-2027",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.recall_number"
+     ]
+    },
+    {
+     "name": "进行状态",
+     "use": "召回还在进行，还是已经结束。",
+     "example": "进行中",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.status"
+     ],
+     "vocab": "recall_status"
+    },
+    {
+     "name": "流通范围",
+     "use": "产品卖到了哪些地方。",
+     "example": "美国全国",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.distribution_pattern"
+     ]
+    },
+    {
+     "name": "企业所在地",
+     "use": "召回企业在哪个国家、哪个州。",
+     "example": "美国 亚利桑那州",
+     "where": "药品召回",
+     "columns": [
+      "recall"
+     ],
+     "keys": [
+      "facts.extra.country",
+      "facts.extra.state"
+     ]
+    }
+   ],
+   "note": "美国新闻稿、安全通讯和欧洲药监局新闻还没开始采，采到以后补上它们各记了什么。"
+  },
+  "filings": {
+   "fields": [],
+   "note": "这一类还没开始采。采到第一条以后，这里会补上每一项叫什么、干什么用。"
+  },
+  "papers": {
+   "fields": [],
+   "note": "这一类还没开始采。采到第一条以后，这里会补上每一项叫什么、干什么用。"
+  },
+  "news": {
+   "fields": [],
+   "note": "这一类还没开始采。采到第一条以后，这里会补上每一项叫什么、干什么用。"
+  },
+  "made": {
+   "fields": [
+    {
+     "name": "统一名称",
+     "use": "一家公司、一个药、一项试验、一种病，在各处写法不同，这里定一个统一的名字。",
+     "example": "Sun Yat-sen University",
+     "where": "全部",
+     "columns": [],
+     "atlas": {
+      "objects": true
+     }
+    },
+    {
+     "name": "官方编号",
+     "use": "这个东西在官方那边的编号，比如试验的登记号、疾病的标准编号。凭它能和原件对上。",
+     "example": "试验 NCT07952581；疾病 D000077274",
+     "where": "全部",
+     "columns": [],
+     "atlas": {
+      "objects": true
+     }
+    },
+    {
+     "name": "所在国家",
+     "use": "这家机构是哪国的，连同判断的理由一起记着。用来算中国机构有多少。",
+     "example": "中国。理由：中山大学是中国高校，总部位于中国广东省广州市",
+     "where": "公司名录",
+     "columns": [],
+     "atlas": {
+      "predicates": [
+       "org.country"
+      ]
+     }
+    },
+    {
+     "name": "申办方",
+     "use": "这项试验是谁家的。把试验挂到机构名下。",
+     "example": "Sun Yat-sen University",
+     "where": "试验",
+     "columns": [],
+     "atlas": {
+      "predicates": [
+       "trial.sponsor"
+      ]
+     }
+    },
+    {
+     "name": "试验用药",
+     "use": "这项试验试的是哪个药。把试验挂到药名下。联合用药现在记的是整段方案名，正在改成拆成单个药。",
+     "example": "Toripalimab plus concurrent……",
+     "where": "试验",
+     "columns": [],
+     "atlas": {
+      "predicates": [
+       "trial.test_drugs"
+      ]
+     }
+    },
+    {
+     "name": "适应症",
+     "use": "这项试验治的是哪种病。把试验挂到疾病名下。",
+     "example": "Nasopharyngeal Carcinoma",
+     "where": "试验",
+     "columns": [],
+     "atlas": {
+      "predicates": [
+       "trial.conditions"
+      ]
+     }
+    },
+    {
+     "name": "分期和状态",
+     "use": "走到哪一期、现在是招募中还是已完成。",
+     "example": "三期，尚未招募",
+     "where": "试验",
+     "columns": [],
+     "atlas": {
+      "predicates": [
+       "trial.phase",
+       "trial.status"
+      ]
+     }
+    },
+    {
+     "name": "首次登记日期",
+     "use": "这项试验哪天第一次出现在官方登记上。",
+     "example": "2026-11-23",
+     "where": "试验",
+     "columns": [],
+     "atlas": {
+      "predicates": [
+       "trial.first_posted"
+      ]
+     }
+    },
+    {
+     "name": "试验所在国家",
+     "use": "在哪些国家做。用来看是不是出海。官方登记上还没填地点的，这一项是空的。",
+     "example": "",
+     "where": "试验",
+     "columns": [],
+     "atlas": {
+      "predicates": [
+       "trial.site_countries"
+      ]
+     }
+    },
+    {
+     "name": "每条说法的出处",
+     "use": "上面每一条“谁是谁的什么”，都记着是从哪份原件、哪句话得来的，日期是哪天，是规则判的还是人核过的。",
+     "example": "原件加原话",
+     "where": "全部",
+     "columns": [],
+     "atlas": {
+      "objects": true
+     }
+    }
+   ],
+   "note": "药的靶点、公司的省市、受理和许可这几样还没开始整理，整理出来以后补在上面。"
+  }
+ }
+}
