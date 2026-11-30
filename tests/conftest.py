@@ -11,6 +11,9 @@ import pytest
 
 # the object also removes the directory by itself if the interpreter exits without running the hooks below
 SESSION_TMP = tempfile.TemporaryDirectory(prefix="bioradar-tests-")
+# a BIORADAR_* variable left in the shell (provider, auto analysis, tokens...) must not change a test: start clean
+for _name in [n for n in os.environ if n.startswith("BIORADAR_")]:
+    del os.environ[_name]
 os.environ["BIORADAR_DATABASE_URL"] = "sqlite:///" + os.path.join(SESSION_TMP.name, "test.db")
 os.environ["BIORADAR_LLM_BASE_URL"] = "http://model.invalid"
 os.environ["BIORADAR_LLM_MODEL"] = "fake"
