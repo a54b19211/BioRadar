@@ -292,7 +292,7 @@
      ],
      "since_text": "全部",
      "unit": "条",
-     "official_url": "https://www.cde.org.cn/main/news/listpage/3cc45b396497b598341ce3af000490e5"
+     "official_url": "https://www.cde.org.cn"
     }
    ]
   },
@@ -579,18 +579,40 @@
      "fixed_status": "只看最新"
     },
     {
-     "id": "preprints",
-     "name": "生物、医学预印本",
-     "note": "",
+     "id": "biorxiv",
+     "name": "bioRxiv",
+     "note": "最近 14 天，不回填",
      "plans": [
-      "biorxiv",
-      "medrxiv",
+      "biorxiv"
+     ],
+     "since_text": "最近 14 天",
+     "unit": "篇",
+     "fixed_status": "只看最新",
+     "official_url": "https://www.biorxiv.org"
+    },
+    {
+     "id": "medrxiv",
+     "name": "medRxiv",
+     "note": "最近 14 天，不回填",
+     "plans": [
+      "medrxiv"
+     ],
+     "since_text": "最近 14 天",
+     "unit": "篇",
+     "fixed_status": "只看最新",
+     "official_url": "https://www.medrxiv.org"
+    },
+    {
+     "id": "arxiv",
+     "name": "arXiv 定量生物学",
+     "note": "最近 14 天，不回填",
+     "plans": [
       "arxiv-qbio"
      ],
      "since_text": "最近 14 天",
      "unit": "篇",
-     "official_url": "https://www.biorxiv.org",
-     "fixed_status": "只看最新"
+     "fixed_status": "只看最新",
+     "official_url": "https://arxiv.org"
     }
    ]
   },

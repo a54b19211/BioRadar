@@ -255,8 +255,18 @@ def test_the_lists_are_consistent_and_hold_no_hard_coded_counts():
     assert data.check_fields(catalog, fields) == []  # every field has name, use, example and where
     columns = [c for _, c in data.all_columns(catalog) if c.get("kind") != "atlas" and c.get("enabled", True)]
     assert (
-        len(columns) == 31 and sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 59
+        sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 59
     )  # 56 plans shown, 3 hidden
+    assert len(columns) == 33  # the count on the page is worked out from the list
+    shown = build.overview(None, None, None, NOW, catalog)["facts"][1]["value"]
+    assert shown == f"{len(columns)} 个"
+    urls = {c["id"]: c.get("official_url") for c in columns}
+    assert (
+        urls["biorxiv"] == "https://www.biorxiv.org"
+        and urls["medrxiv"] == "https://www.medrxiv.org"
+        and urls["arxiv"] == "https://arxiv.org"
+    )
+    assert urls["articles"] == "https://www.cde.org.cn"
     raw = (data.DIR / "catalog.json").read_text(encoding="utf-8") + (data.DIR / "fields.json").read_text(
         encoding="utf-8"
     )
