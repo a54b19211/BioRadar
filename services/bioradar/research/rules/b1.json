@@ -1,0 +1,9 @@
+{
+  "signal": "B1",
+  "version": "b1.2026-11-30.1",
+  "gate": {
+    "sponsor_country": ["CN", "HK", "MO"],
+    "industry_class": "INDUSTRY",
+    "key_trial": {"phase": "PHASE3", "randomized_min_enrollment": 200}
+  }
+}

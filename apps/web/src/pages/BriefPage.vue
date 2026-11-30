@@ -140,6 +140,8 @@ async function click(card: BriefCard, mark: MarkValue) {
     marking.value = null;
   }
 }
+const dueKind: Record<string, string> = { open_recruiting: "招募类状态", followup_overdue: "入组完成未结束" };
+const updateKind: Record<string, string> = { never_updated: "过期后没更新过", updated_still_open: "更新过但仍开着" };
 const ledgerRows = (key: string) => brief.value?.ledger?.[key] ?? [];
 const openGroups = ref<string[]>([]);
 </script>
@@ -335,6 +337,57 @@ const openGroups = ref<string[]>([]);
         </el-table-column>
         <el-table-column label="没过哪条" min-width="180">
           <template #default="{ row }">{{ join(row.not_passed, "；") }}</template>
+        </el-table-column>
+      </el-table>
+
+      <h2>到期沉默：本周新增（{{ brief.overdue_new?.length ?? 0 }}）</h2>
+      <p v-if="!brief.overdue_new?.length" class="muted">暂无</p>
+      <el-table v-else :data="brief.overdue_new" size="small">
+        <el-table-column label="登记号" width="130">
+          <template #default="{ row }">
+            <el-link :href="ctgov(row.nct)" target="_blank" type="primary">{{ row.nct }}</el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="标题" min-width="200" />
+        <el-table-column prop="sponsor" label="申办方" min-width="120" />
+        <el-table-column prop="phase" label="阶段" width="90" />
+        <el-table-column prop="due_date" label="到期日" width="110" />
+        <el-table-column prop="overdue_days" label="已过期（天）" width="110" />
+        <el-table-column label="状态" width="130">
+          <template #default="{ row }">{{ dueKind[row.kind] ?? row.kind }}</template>
+        </el-table-column>
+        <el-table-column label="更新情况" width="150">
+          <template #default="{ row }">{{ updateKind[row.update_kind] ?? row.update_kind }}</template>
+        </el-table-column>
+      </el-table>
+
+      <h2>到期沉默：存量</h2>
+      <p v-if="!brief.overdue_stock" class="muted">暂无</p>
+      <template v-else>
+        <p>
+          共 {{ brief.overdue_stock.count }} 个；过期后没更新过 {{ brief.overdue_stock.never_updated }} 个；更新过但仍开着
+          {{ brief.overdue_stock.updated_still_open }} 个
+        </p>
+        <p class="muted">
+          按 {{ brief.overdue_stock.as_of }} 计，普查快照第 {{ brief.overdue_stock.pull_id ?? "?" }} 份，取于
+          {{ when(brief.overdue_stock.pull_finished_at) || "未知" }}
+        </p>
+      </template>
+
+      <h2>未来四周到期的日历（{{ brief.calendar?.length ?? 0 }}）</h2>
+      <p v-if="!brief.calendar?.length" class="muted">暂无</p>
+      <el-table v-else :data="brief.calendar" size="small">
+        <el-table-column label="登记号" width="130">
+          <template #default="{ row }">
+            <el-link :href="ctgov(row.nct)" target="_blank" type="primary">{{ row.nct }}</el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="标题" min-width="200" />
+        <el-table-column prop="sponsor" label="申办方" min-width="120" />
+        <el-table-column prop="phase" label="阶段" width="90" />
+        <el-table-column prop="due_date" label="到期日" width="110" />
+        <el-table-column label="状态" width="130">
+          <template #default="{ row }">{{ dueKind[row.kind] ?? row.kind }}</template>
         </el-table-column>
       </el-table>
     </template>

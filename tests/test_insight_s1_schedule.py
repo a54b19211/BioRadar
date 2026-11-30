@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from bioradar import db
-from bioradar.research import brief, cards, schedule
+from bioradar.research import brief, cards, overdue, schedule
 
 UNITS = Path(__file__).resolve().parents[1] / "ops" / "systemd"
 # Monday 2026-11-30 08:00 Beijing time
@@ -35,6 +35,7 @@ def fakes(monkeypatch):
         return {"ready": 2}
 
     monkeypatch.setattr(cards, "write_week", write_week)
+    monkeypatch.setattr(overdue, "intake", lambda now=None: calls.setdefault("overdue", {"new": 0}))
     return calls
 
 
@@ -43,7 +44,11 @@ def test_daily_ok(fakes, capsys):
         schedule.main(["daily"])
     assert ex.value.code == 0
     last = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert last == {"kind": "daily", "ok": True, "counts": {"round": {"signals": 3}, "urgent": {"ready": 1}}}
+    assert last == {
+        "kind": "daily",
+        "ok": True,
+        "counts": {"round": {"signals": 3}, "urgent": {"ready": 1}, "overdue": {"new": 0}},
+    }
     (row,) = runs()
     assert (row.kind, row.ok, row.error) == ("daily", True, None)
     assert row.finished_at is not None
@@ -65,6 +70,17 @@ def test_daily_urgent_fails_keeps_round(monkeypatch, fakes, capsys):
     assert "urgent broke" in row.error
     assert row.finished_at is not None
     assert row.counts == {"round": {"signals": 3}}
+
+
+def test_daily_overdue_fails_keeps_the_s1_steps(monkeypatch, fakes):
+    def down(now=None):
+        raise RuntimeError("atlas down")
+
+    monkeypatch.setattr(overdue, "intake", down)
+    out = schedule.run("daily")
+    assert out["ok"] is False and "atlas down" in out["error"]
+    (row,) = runs()
+    assert row.ok is False and row.counts == {"round": {"signals": 3}, "urgent": {"ready": 1}}
 
 
 def test_error_text_is_cut(monkeypatch, fakes):

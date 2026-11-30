@@ -478,6 +478,27 @@ export interface BriefWithheldRow {
   events: string[];
   reason: string;
 }
+export interface BriefDueRow {
+  nct: string;
+  title: string;
+  sponsor: string | null;
+  phase: string;
+  due_date: string;
+  overdue_days: number | null;
+  kind: "open_recruiting" | "followup_overdue" | null;
+  update_kind: "never_updated" | "updated_still_open" | null;
+  last_update_posted: string | null;
+  sponsor_country: string | null;
+  jiangsu_site: boolean;
+}
+export interface BriefOverdueStock {
+  count: number;
+  never_updated: number;
+  updated_still_open: number;
+  pull_id: number | null;
+  pull_finished_at: string | null;
+  as_of: string;
+}
 export interface Brief {
   week: string;
   cards: BriefCard[];
@@ -493,6 +514,9 @@ export interface Brief {
     last_weekly_ok: string | null;
   };
   counts: { cards: number; listed: number; ledger: number; over_quota: number; withheld: number };
+  overdue_new: BriefDueRow[];
+  overdue_stock: BriefOverdueStock | null;
+  calendar: BriefDueRow[];
 }
 export const getBrief = (week: string) => request<Brief>("GET", `/api/brief?week=${encodeURIComponent(week)}`);
 export const markCard = (id: string, mark: MarkValue) =>

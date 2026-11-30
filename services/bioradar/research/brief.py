@@ -11,7 +11,7 @@ from sqlalchemy import select
 from bioradar import db
 from bioradar.adapters.fabric import Fabric
 from bioradar.config import settings
-from bioradar.research import cards, detectors
+from bioradar.research import cards, detectors, overdue
 
 log = logging.getLogger("bioradar")
 
@@ -185,8 +185,9 @@ def coverage(fabric=None) -> dict:
     }
 
 
-def week_brief(week: date, fabric=None) -> dict:
-    """The brief of the week starting on Monday `week`."""
+def week_brief(week: date, fabric=None, atlas=None) -> dict:
+    """The brief of the week starting on Monday `week`. overdue_stock and calendar are asked of Atlas now
+    (M9-R5): when it cannot answer they are null and empty, and the rest is as usual."""
     with db.session() as sess:
         signals = list(
             sess.scalars(
@@ -209,6 +210,9 @@ def week_brief(week: date, fabric=None) -> dict:
         "over_quota": over_quota,
         "withheld": withheld,
         "coverage": coverage(fabric),
+        "overdue_new": overdue.new_of_week(week),
+        "overdue_stock": overdue.stock_of(week, atlas),
+        "calendar": overdue.calendar_of(week, atlas),
         "counts": {
             "cards": len(ready),
             "listed": len(listed),

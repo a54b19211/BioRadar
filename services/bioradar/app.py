@@ -992,6 +992,15 @@ def week_brief(week: str):
     return brief.week_brief(monday)
 
 
+@app.get("/api/overdue", dependencies=api)
+def overdue_list(update_kind: str | None = None, stock: bool | None = None, limit: int = 2000):
+    from bioradar.research import overdue
+
+    if update_kind is not None and update_kind not in overdue.UPDATE_KINDS:
+        raise HTTPException(422, f"update_kind must be one of {', '.join(overdue.UPDATE_KINDS)}")
+    return overdue.listing(update_kind, stock, max(1, min(limit, overdue.LIST_MAX)))
+
+
 @app.get("/api/cards/{card_id}", dependencies=api)
 def card_get(card_id: str):
     from bioradar.research import cards

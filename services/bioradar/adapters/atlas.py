@@ -33,6 +33,13 @@ class Atlas:
         """Atlas reads these ClinicalTrials versions from Fabric; records trial, sponsor, drug claims."""
         return self._call("POST", "/api/objects/sync-trials", json={"version_ids": list(version_ids)})
 
+    def due(self, window, as_of, *, limit=20000):
+        """GET /api/due (M8): {as_of, pull_id, pull_finished_at, count, truncated, items}."""
+        got = self._call("GET", "/api/due", params={"window": window, "as_of": as_of, "limit": limit})
+        if got is None:
+            raise AtlasError("not_found", "atlas has no /api/due yet")
+        return got
+
     def trial(self, nct):
         """{nct, phase, status, sponsor {object_id, name, country, country_method}, drugs} or None."""
         return self._call("GET", f"/api/objects/trials/{nct}")

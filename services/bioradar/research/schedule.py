@@ -1,6 +1,6 @@
 """Scheduled runs of the insight job (M4): `python -m bioradar.research.schedule daily|weekly`.
 
-daily  = S1 round (intake), then today's urgent cards.
+daily  = S1 round (intake), then today's urgent cards, then B1 overdue silence (M9).
 weekly = last week's cards (the Monday before this week, Beijing time).
 Every run leaves one row in insight_runs; a failure sets ok false, keeps the error and exits non-zero."""
 
@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from bioradar import db
 from bioradar.config import settings
-from bioradar.research import cards, detectors
+from bioradar.research import cards, detectors, overdue
 
 log = logging.getLogger("bioradar")
 
@@ -25,6 +25,7 @@ def last_monday(now: datetime) -> date:
 def _daily(counts: dict, now: datetime) -> None:
     counts["round"] = cards.round_s1()
     counts["urgent"] = cards.write_urgent(settings(), now=now)
+    counts["overdue"] = overdue.intake(now=now)
 
 
 def _weekly(counts: dict, now: datetime) -> None:

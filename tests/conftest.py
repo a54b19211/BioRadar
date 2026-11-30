@@ -55,6 +55,17 @@ def current_planner(monkeypatch):
     monkeypatch.setattr(services, "planner_health", lambda s: CURRENT_PLANNER)
 
 
+@pytest.fixture(autouse=True)
+def atlas_due_unreachable(monkeypatch):
+    """No test reaches a real Atlas for /api/due (M9); each one that needs it stands in for it itself."""
+    from bioradar.adapters.atlas import Atlas, AtlasError
+
+    def down(self, *args, **kwargs):
+        raise AtlasError("unreachable", "tests have no atlas")
+
+    monkeypatch.setattr(Atlas, "due", down)
+
+
 def record(
     record_id,
     title,
