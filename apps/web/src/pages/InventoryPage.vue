@@ -336,9 +336,9 @@ const sampleOf = (s: InvSample) => s;
         <div class="smp">
           <template v-for="(s, i) in page.samples" :key="i">
             <button @click="sample(i)">
-              <span class="d">{{ s.dated }}</span
+              <span class="d">{{ s.arrived || "—" }}</span
               ><span class="ti">{{ s.title }}</span
-              ><span class="c">{{ s.column }}</span>
+              ><span class="c">{{ s.column }} · {{ page.ui.sample_official }} {{ s.dated }}</span>
             </button>
             <div v-if="openSample === i" class="smp-open">
               <div v-if="sampleOf(s).url">
@@ -378,7 +378,7 @@ const sampleOf = (s: InvSample) => s;
           <label class="raw"
             ><el-switch v-model="rawNames" size="small" /> {{ page.ui.table_raw_toggle }}</label
           >
-          <span class="muted">{{ page.ui.table_note }}</span>
+          <span class="muted">{{ sheet?.note ?? page.ui.table_note }}</span>
         </div>
         <p v-if="sheet?.unreadable || (!sheet && !sheetBusy)" class="muted pad">{{ UNREADABLE }}</p>
         <div v-else-if="sheet" class="sheet-wrap" v-loading="sheetBusy">
@@ -386,7 +386,8 @@ const sampleOf = (s: InvSample) => s;
             <thead>
               <tr>
                 <th class="nn">{{ page.ui.table_n }}</th>
-                <th class="dd">{{ page.ui.table_date }}</th>
+                <th class="dd">{{ page.ui.table_arrived }}</th>
+                <th class="dd">{{ page.ui.sample_official }}</th>
                 <th v-for="h in sheet.headers" :key="h.name">
                   <el-tooltip :content="h.use" placement="top" :disabled="!h.use"
                     ><span class="hd">{{ h.name }}</span></el-tooltip
@@ -399,6 +400,7 @@ const sampleOf = (s: InvSample) => s;
             <tbody>
               <tr v-for="r in sheet.rows" :key="r.n">
                 <td class="nn">{{ r.n }}</td>
+                <td class="dd">{{ r.arrived || "—" }}</td>
                 <td class="dd">{{ r.dated }}</td>
                 <td v-for="(c, i) in r.cells" :key="i">
                   <span

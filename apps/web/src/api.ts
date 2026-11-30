@@ -603,6 +603,7 @@ export interface InvCategoryPage {
 export interface InvTable {
   unreadable: boolean;
   no_rows: string;
+  note: string;
   headers: { name: string; use: string; raw: string }[];
   rows: {
     n: number;

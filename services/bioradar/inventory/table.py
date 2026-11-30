@@ -118,6 +118,7 @@ def frame(
         "name": column["name"],
         "unreadable": unread,
         "no_rows": ui["empty"],
+        "note": ui["table_note_id"] if column.get("kind") == "atlas" else ui["table_note"],
         "headers": [
             {
                 "name": f["name"],

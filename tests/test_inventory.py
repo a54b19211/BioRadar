@@ -252,8 +252,7 @@ def test_samples_are_the_newest_stored_and_fall_back_to_the_nightly_list():
 def test_the_lists_are_consistent_and_hold_no_hard_coded_counts():
     catalog, fields = data.load_catalog(), data.load_fields()
     assert data.check_catalog(catalog) == []
-    problems = [p for p in data.check_fields(catalog, fields) if "is empty" not in p or "example" not in p]
-    assert problems == []
+    assert data.check_fields(catalog, fields) == []  # every field has name, use, example and where
     columns = [c for _, c in data.all_columns(catalog) if c.get("kind") != "atlas" and c.get("enabled", True)]
     assert (
         len(columns) == 31 and sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 59
@@ -462,3 +461,49 @@ def test_the_window_is_read_only_every_route_is_a_get_and_the_full_text_route_on
     got = c.get("/api/inventory/trials/ct/rows")
     assert got.status_code == 200 and got.json()["unreadable"] is True
     assert c.get("/api/inventory/trials/nope/rows").status_code == 404
+
+
+def test_a_win_over_the_object_tables_says_it_is_in_id_order_and_a_column_without_a_site_has_no_link():
+    catalog = data.load_catalog()
+    _, column = table.find(catalog, "made", "companies")
+    got = table.atlas_table(
+        column,
+        None,
+        0,
+        {"kinds": {"org": 1}},
+        catalog,
+        data.load_fields(),
+        read=lambda *a: {"rows": [], "cursor": None},
+    )
+    assert got["note"] == catalog["ui"]["table_note_id"] and "按编号排列" in got["note"]
+    page = trial_table(fake_rows(1))
+    assert page["note"] == catalog["ui"]["table_note"] and "最新入库" in page["note"]
+    urls = {c["id"]: c.get("official_url") for _, c in data.all_columns(catalog)}
+    assert (
+        urls["ashare"] == "https://www.cninfo.com.cn" and urls["pharma_releases"] is None
+    )  # nothing invented
+    fields = data.load_fields()["categories"]["made"]["fields"]
+    assert next(f for f in fields if f["name"] == "试验所在国家")["example"] == "China"
+
+
+def test_both_times_of_a_sample_are_kept_when_the_light_layer_has_it():
+    fresh = live_for(
+        "ct-drug-trials",
+        1,
+        samples=[
+            {
+                "watch_id": "ct-drug-trials",
+                "version_id": "b" * 64,
+                "title": "补采来的老记录",
+                "dated": "2019-03-01",
+                "url": "u",
+                "body_head": "",
+                "attachments": [],
+                "received_at": "2026-12-01T03:59:00+00:00",
+            }
+        ],
+    )
+    sample = build.category_page("trials", snapshot(row("ct-drug-trials", 5)), fresh, None, NOW)["samples"][0]
+    assert (
+        sample["dated"] == "2019-03-01" and sample["arrived"] == "12-01 11:59"
+    )  # official date and the time it was collected

@@ -58,6 +58,8 @@
   "table_total": "共 {total} 条，现在是第 {from} 到 {to} 条",
   "table_note": "只读。最新入库的在前，每页五十条。",
   "table_open_full": "点一下看全文",
+  "table_note_id": "只读。按编号排列，每页五十条。",
+  "sample_official": "官方日期",
   "table_arrived": "入库时间"
  },
  "intro": "从官方公开渠道把原件一份份存下来。这一页是活的：采到一条，这里就多一条。点任何一类，能看到它每条记了什么、每项是干什么用的。",
@@ -512,7 +514,8 @@
      "note": "",
      "plans": [],
      "since_text": "待定",
-     "unit": "份"
+     "unit": "份",
+     "official_url": "https://www.cninfo.com.cn"
     }
    ]
   },
