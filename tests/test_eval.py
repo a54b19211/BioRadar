@@ -156,6 +156,20 @@ def test_misses_name_where_they_fell(tmp_path):
     assert "industry" in got["NCTG"]["gate_gaps"]
 
 
+def test_an_id_atlas_does_not_know_is_unrecognized_not_a_right_answer(tmp_path, out):
+    put_fixture(tmp_path, "NCTI", facts(), facts(status="TERMINATED"))
+    cases = [case("N", "NCTI", expect=False), case("Y", "NCTI", expect=True)]
+    result = evaluate.run_all(
+        cases, Src(), mode="all", bank_sha="s", bank_version="t", root=tmp_path, git=GIT
+    )
+    by = {r["id"]: r for r in result["cases"]}
+    assert (by["N"]["verdict"], by["N"]["bucket"]) == ("unrecognized", "unrecognized")
+    assert by["Y"]["verdict"] == "not_pushed" and by["Y"]["miss_reason"] == "identity"  # a miss, as before
+    t = result["tally"]
+    assert t["by_signal"]["S1"]["should_not_push"] == {"pushed": 0, "judgeable": 0}
+    assert t["single"]["unrecognized"] == ["N"]
+
+
 def test_a_case_that_turns_on_the_country_needs_a_person_to_write_it(tmp_path):
     put_fixture(tmp_path, "NCT1", facts(), facts(status="TERMINATED"))
     c = case("B2", "NCT1", expect=False, tags=[evaluate.COUNTRY_TAG])
@@ -267,7 +281,13 @@ def test_the_groups_are_per_signal_and_the_singled_out_kinds_stay_out(tmp_path, 
         "should_push": {"pushed": 1, "judgeable": 1},
         "should_not_push": {"pushed": 0, "judgeable": 1},
     }
-    assert t["single_counts"] == {"unjudged": 1, "pending": 1, "rule_missing": 1, "disputed": 1}
+    assert t["single_counts"] == {
+        "unjudged": 1,
+        "unrecognized": 0,
+        "pending": 1,
+        "rule_missing": 1,
+        "disputed": 1,
+    }
     assert not evaluate._has_key(result)
     line = evaluate.summary(result)
     assert line["with_verdict"] == 6 and line["pending"] == {"in_result": 1, "in_tally": 0}

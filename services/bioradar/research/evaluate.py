@@ -547,46 +547,33 @@ def _bucket(c, verdict: str) -> str:
         return "disputed"
     if c["pending"]:
         return "pending"
-    return {"rule_missing": "rule_missing", "unjudged": "unjudged"}.get(verdict, "scored")
+    kinds = {"rule_missing": "rule_missing", "unjudged": "unjudged", "unrecognized": "unrecognized"}
+    return kinds.get(verdict, "scored")
 
 
-def judge(c, src, root=None) -> dict:
-    """The verdict on one case. Nothing here reads the clock."""
-    dated = c["event_date"] is not None  # a case without an event date (still pending) has no as_of
-    as_of = as_of_of(c) if dated else None
-    missing = modules_missing(c)
-    runner = RUNNERS.get(c["signal"])
+def _outcome(c, as_of, src, root) -> dict:
+    """What the case's runner says, or why there is nothing to say yet."""
+    missing, runner = modules_missing(c), RUNNERS.get(c["signal"])
     # an empty rule_basis says no module would push this kind of event: the replay column decides
-    if not dated:
-        out = {"unjudged": "no_data"}
-    elif missing or (runner is None and c["rule_basis"]):
-        out = {"rule_missing": True, "missing_modules": missing or [f"runner:{c['signal']}"]}
-    elif c["replay"] not in ("now", "fixture"):
-        out = {"unjudged": "no_data"}  # waiting for a source (CDE, filings) or none exists
-    elif runner is None:
-        out = {"rule_missing": True, "missing_modules": [f"runner:{c['signal']}"]}
-    else:
-        out = runner(c, as_of, src, root)
-    verdict = _verdict(out)
-    rec = {
-        "id": c["id"],
-        "signal": c["signal"],
-        "expect_card": c["expect_card"],
-        "verdict": verdict,
-        "bucket": _bucket(c, verdict),
-        "as_of": as_of.isoformat() if dated else None,
-        "target_week": target_week(c).isoformat() if dated else None,
-        "frozen_after": c["frozen_after"],
-        **{
-            k: out[k]
-            for k in ("via", "fixture_source", "used_model_country", "events", "order_key", "event_day")
-            if k in out
-        },
-    }
+    if as_of is None:  # no event date yet (the case is still pending)
+        return {"unjudged": "no_data"}
+    if missing or (runner is None and c["rule_basis"]):
+        return {"rule_missing": True, "missing_modules": missing or [f"runner:{c['signal']}"]}
+    if c["replay"] not in ("now", "fixture"):
+        return {"unjudged": "no_data"}  # waiting for a source (CDE, filings) or none exists
+    if runner is None:
+        return {"rule_missing": True, "missing_modules": [f"runner:{c['signal']}"]}
+    return runner(c, as_of, src, root)
+
+
+def _explain(rec: dict, c, verdict: str, out: dict) -> None:
+    """The reason fields of the record that go with its verdict."""
     if verdict == "rule_missing":
         rec["miss_reason"], rec["missing_modules"] = "rule_missing", out["missing_modules"]
     elif verdict == "unjudged":
         rec["unjudged_reason"] = out["unjudged"]
+    elif verdict == "unrecognized":
+        rec["not_pushed_because"] = "identity"
     elif verdict == "not_pushed":
         rec["not_pushed_because"] = out["miss"]
         if c["expect_card"] is True:
@@ -595,6 +582,31 @@ def judge(c, src, root=None) -> dict:
             rec["gate_gaps"] = out.get("gate_gaps")
     elif c["expect_card"] is False:
         rec["pushed_by"] = {"events": out.get("events"), "weights": (out.get("gate") or {}).get("weights")}
+
+
+def judge(c, src, root=None) -> dict:
+    """The verdict on one case. Nothing here reads the clock."""
+    as_of = as_of_of(c) if c["event_date"] is not None else None
+    out = _outcome(c, as_of, src, root)
+    verdict = _verdict(out)
+    if verdict == "not_pushed" and out["miss"] == "identity" and c["expect_card"] is False:
+        verdict = "unrecognized"  # Atlas does not know the id: "not pushed" here is not a right answer
+    rec = {
+        "id": c["id"],
+        "signal": c["signal"],
+        "expect_card": c["expect_card"],
+        "verdict": verdict,
+        "bucket": _bucket(c, verdict),
+        "as_of": as_of.isoformat() if as_of else None,
+        "target_week": target_week(c).isoformat() if as_of else None,
+        "frozen_after": c["frozen_after"],
+        **{
+            k: out[k]
+            for k in ("via", "fixture_source", "used_model_country", "events", "order_key", "event_day")
+            if k in out
+        },
+    }
+    _explain(rec, c, verdict, out)
     return rec
 
 
@@ -652,7 +664,7 @@ def _false_pushes(scored: list[dict]) -> list[dict]:
 def tally(records: list[dict]) -> dict:
     """Two groups per signal, never merged into one score; the singled-out kinds listed by case."""
     scored = [r for r in records if r["bucket"] == "scored"]
-    kinds = ("unjudged", "pending", "rule_missing", "disputed")
+    kinds = ("unjudged", "unrecognized", "pending", "rule_missing", "disputed")
     single = {b: [r["id"] for r in records if r["bucket"] == b] for b in kinds}
     return {
         "by_signal": _by_signal(scored),
@@ -792,7 +804,7 @@ def summary(result: dict) -> dict:
         "practice": result["practice"],
         "buckets": {
             b: sum(r["bucket"] == b for r in rows)
-            for b in ("scored", "unjudged", "pending", "rule_missing", "disputed")
+            for b in ("scored", "unjudged", "unrecognized", "pending", "rule_missing", "disputed")
         },
         "pending": {"in_result": t["single_counts"]["pending"], "in_tally": 0},
         "disputed": {"in_result": t["single_counts"]["disputed"], "in_tally": 0},
