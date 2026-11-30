@@ -73,3 +73,13 @@ class Atlas:
         if after:
             params["after"] = after
         return self._call("GET", "/api/inventory/rows", params=params)
+
+    def tracks(self):
+        """{tracks: [{id, name, why, version, role, pull_id, last_period}]} (M14): every track and which
+        snapshot it was measured from."""
+        return self._call("GET", "/api/tracks")
+
+    def series(self, track_id, measure, start="2020Q1"):
+        """{track_id, track_version, pull_id, measure, points: [{period, value}]} of the latest snapshot,
+        or None (M14)."""
+        return self._call("GET", f"/api/tracks/{track_id}/series", params={"measure": measure, "from": start})

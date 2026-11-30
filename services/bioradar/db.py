@@ -949,6 +949,26 @@ class EvalRun(Base):
     result: Mapped[dict] = mapped_column(Json)
 
 
+class InsightGroupState(Base):
+    """The slow state of a track in one quarter, as research/slow.py judged it from one Atlas snapshot (M15).
+    state: steady | rising_suspected | rising | high | falling_suspected | falling. as_of: the day it was
+    judged by."""
+
+    __tablename__ = "insight_group_states"
+    track_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    period: Mapped[str] = mapped_column(String(6), primary_key=True)
+    pull_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    value: Mapped[int] = mapped_column(Integer)
+    baseline_max: Mapped[int | None] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(20))
+    changed: Mapped[bool] = mapped_column(Boolean)
+    immature_drop: Mapped[bool] = mapped_column(Boolean)
+    rules_version: Mapped[str] = mapped_column(String(40))
+    track_version: Mapped[str] = mapped_column(String(40))
+    as_of: Mapped[date] = mapped_column(Date)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 @contextmanager
 def session():
     guard.check()
