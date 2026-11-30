@@ -1,0 +1,106 @@
+{
+ "source": "fabric_current",
+ "copied_by": "Claude-Opus (BioRadar rebuild)",
+ "copied_at": "2026-11-30",
+ "last_update_post_date": "2026-11-24",
+ "facts": {
+  "status": "COMPLETED",
+  "enrollment": 14,
+  "enrollment_type": "ACTUAL",
+  "primary_outcomes": [
+   {
+    "measure": "Pathological Complete Remission (pCR) rate",
+    "timeFrame": "After neoadjuvant study treatment and surgery, up to approximately 24-26 weeks",
+    "description": "pCR rate (ypT0/Tis ypN0) is defined as the percentage of participants without residual invasive cancer on hematoxylin and eosin evaluation of the complete resected breast specimen and all sampled regional lymph nodes following completion of neoadjuvant systemic therapy by current American Joint Committee on Cancer (AJCC) staging criteria assessed by the local pathologist at the time of definitive surgery."
+   }
+  ],
+  "primary_completion_date": "2024-11-01",
+  "primary_completion_date_type": "ACTUAL",
+  "lead_sponsor": {
+   "name": "Sun Yat-Sen Memorial Hospital of Sun Yat-Sen University",
+   "class": "OTHER"
+  },
+  "has_results": false,
+  "interventions": [
+   {
+    "name": "Anti-PD-1 monoclonal antibody",
+    "type": "DRUG",
+    "otherNames": [
+     "Camrelizumab"
+    ],
+    "description": "Camrelizumab 200 mg, iv, d1, q3W (3 mg/kg if weight \\<50 kg)",
+    "armGroupLabels": [
+     "Experiment"
+    ]
+   },
+   {
+    "name": "VEGFR2 Tyrosine Kinase Inhibitor",
+    "type": "DRUG",
+    "otherNames": [
+     "Apatinib"
+    ],
+    "description": "Apatinib 250 mg, po, qd",
+    "armGroupLabels": [
+     "Experiment"
+    ]
+   }
+  ],
+  "phase": [
+   "PHASE2"
+  ],
+  "design_info": {
+   "allocation": "NA",
+   "maskingInfo": {
+    "masking": "NONE"
+   },
+   "primaryPurpose": "TREATMENT",
+   "interventionModel": "SINGLE_GROUP"
+  },
+  "locations": [
+   {
+    "zip": "510120",
+    "city": "Guangzhou",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "Sun Yat-Sen Memorial Hospital of Sun Yat-Sen University",
+    "geoPoint": {
+     "lat": 23.11667,
+     "lon": 113.25
+    }
+   },
+   {
+    "zip": "516600",
+    "city": "Shanwei",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "Shenshan Medical Center, Memorial Hospital of Sun Yat-sen University",
+    "geoPoint": {
+     "lat": 22.78199,
+     "lon": 115.3475
+    }
+   },
+   {
+    "zip": "210029",
+    "city": "Nanjing",
+    "state": "Jiangsu",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of Nanjing Medical University",
+    "geoPoint": {
+     "lat": 32.06167,
+     "lon": 118.77778
+    }
+   },
+   {
+    "zip": "200433",
+    "city": "Shanghai",
+    "state": "Shanghai Municipality",
+    "country": "China",
+    "facility": "Second Military Medical University",
+    "geoPoint": {
+     "lat": 31.22222,
+     "lon": 121.45806
+    }
+   }
+  ]
+ }
+}

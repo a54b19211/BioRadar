@@ -203,6 +203,34 @@ def test_the_bank_refuses_what_a1_and_a7_refuse(tmp_path):
     assert evaluate.load_bank(ok)[0][0]["id"] == "X"
 
 
+def test_an_empty_rule_basis_follows_the_replay_column_and_empty_strings_are_unset(tmp_path):
+    bank = write_bank(
+        tmp_path / "e.json",
+        [
+            case(
+                "D1",
+                "NDA 220425",
+                signal="S2",
+                expect=False,
+                replay="no_source",
+                rule_basis=[],
+                pending="",
+                frozen_after="",
+            )
+        ],
+    )
+    (c,), _, _ = evaluate.load_bank(bank)
+    assert c["pending"] is None and evaluate.judge(c, Src())["verdict"] == "unjudged"
+    c["replay"] = "now"
+    assert evaluate.judge(c, Src())["verdict"] == "rule_missing"
+
+
+def test_strong_ids_may_be_kinds_of_lists_and_a_related_trial_is_not_the_cases_own():
+    c = case("A3", "x", strong_ids={"nct": ["NCT1"], "nct_related": ["NCT2"], "code": ["YL201"]})
+    assert evaluate.ids_of(c) == ["NCT1", "YL201"] and evaluate._ncts(c) == ["NCT1"]
+    assert "NCT2" in evaluate.case_print(c)["strong_ids"]
+
+
 def test_check_bank_counts_and_names_what_is_missing(tmp_path):
     cases = [case("A", "NCT07955909", expect=False), case("B", "NCT07687459")]
     got = evaluate.check_bank(cases)

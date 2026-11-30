@@ -1,0 +1,1265 @@
+{
+  "_meta": {
+    "what": "回放评测题库草稿，按 13 号卡 7.3 的 M33-R1 字段写。开工后放到 BioRadar 仓库 tests/eval/cases.json。",
+    "status": "草稿。标签是产品草标，专家还没确认；题目和标签照《设计-回放评测.md》第 2 节，一道没改。",
+    "written": "2026-11-30，设计会话；同日按产品裁定改了 rule_basis、加了 tags",
+    "counts": {
+      "total": 38,
+      "scored": 30,
+      "scored_expect_true": 15,
+      "scored_expect_false": 15,
+      "disputed": 8,
+      "pending_empty": 23,
+      "pending_first_hand": 5,
+      "pending_fixture": 4,
+      "pending_cde": 6,
+      "replay_now": 13,
+      "replay_fixture": 9,
+      "replay_needs_cde": 6,
+      "replay_needs_filings": 9,
+      "replay_no_source": 1
+    },
+    "pending_values": {
+      "": "事件日有一手出处，可以计分",
+      "first_hand": "改了什么已从清库前备份核实，事件日默认取出事那版的更新公布日；中间有没有别的版本，要在登记库官网记录历史里看一眼才算定。看完之前照跑、不计分",
+      "fixture": "事件日空着，要人工抄登记库官网的旧版本才能定",
+      "cde": "日期取自 CDE 名单，官方页未核，等 CDE 重采验收后从库里核"
+    },
+    "replay_values": {
+      "now": "正式库里有这条数据",
+      "fixture": "读 tests/eval/fixtures/<登记号>/ 下的前后两版小文件",
+      "needs_cde": "等 CDE 数据",
+      "needs_filings": "等公告数据（港交所、SEC、A 股）",
+      "no_source": "按现在的采集范围采不到"
+    },
+    "date_kind_values": {
+      "ct_first_post": "美国登记库首次公布日",
+      "ct_last_update_post": "美国登记库这一版的更新公布日（库里的 source_updated_at）",
+      "fda_letter_date": "FDA 完整回应函的信函日",
+      "fda_recall_publish_date": "FDA 召回的公布日（周报日期）",
+      "fda_approval_date": "FDA 批准日",
+      "cde_approval_date": "CDE 附条件批准名单上的批准日期",
+      "cde_publish_date": "CDE 名单公示日期",
+      "filing_date_hk": "香港日期（港交所公告日，或美国新闻稿对应的香港日期）",
+      "press_release_date": "公司新闻稿日期"
+    },
+    "notes": [
+      "比 M33-R1 多两栏：tags（产品 11-30 裁定加的）和 note（交专家时要带的话、开工要留意的事，程序可以不读）。",
+      "strong_ids 按编号种类分开写；对卡时用每题排在最前面的那一类。",
+      "source_url 写成列表，一道题常有两三个出处。",
+      "产品 11-30 三条裁定已对过：还没有小文件的题 pending 和 replay 都写 fixture（A4、A5、B5、G1）；新登记题用现行版代替、replay 写 now（A1、B1，首次公布日都不晚于 as_of）；从旧备份整理的小文件来源写「旧备份」。",
+      "A2、A3、B2、B3、B4 已有小文件草稿，pending 是 first_hand（事件日待官网确认），replay 是 fixture。",
+      "country 只标了试验登记这一类里靠申办方国家表判的题。监管类的回应函、召回题（C1、C2、D2、D3、D4、X5、X6）也要认公司是哪国的，但那是按公司名认，不走申办方国家表，没标 country。",
+      "E5 在设计稿里写的是「不在库」；11-30 新增了 M50（A 股公告，2024 年起），所以这里填 needs_filings。",
+      "X5 一行有两封信，一道题只能有一个事件日，这里取第二封。"
+    ],
+    "rule_basis_values": "模块号列表。程序拿它判「规则未接入」：列表里有没上线的模块，就记 rule_missing。空列表表示没有哪个模块会推这类事（只有 D1）。原来那句话挪进了 note，以「靠哪条规则：」开头。",
+    "tags_values": {
+      "taiwan": "台湾企业的题（B2、D4）",
+      "country": "答案取决于申办方国家判得对不对的题（A5、B2、B3）。这类题的小文件里必须由人写国家并写出处"
+    }
+  },
+  "cases": [
+    {
+      "id": "A1",
+      "signal": "S1",
+      "event": "英矽智能 Rentosertib 治疗特发性肺纤维化的三期试验首次登记",
+      "strong_ids": {
+        "nct": [
+          "NCT07687459"
+        ],
+        "ctr": [
+          "CTR20262475"
+        ],
+        "code": [
+          "INS018_055",
+          "ISM001-055"
+        ],
+        "ticker": [
+          "03696.HK"
+        ]
+      },
+      "event_date": "2026-07-07",
+      "date_kind": "ct_first_post",
+      "expect_card": true,
+      "why": "这个药在这个病上的第一个三期。中国（香港）企业申办，随机，计划 320 人。官方接口数过：这个药此前三期 0 个（只查了美国登记库）。",
+      "rule_basis": [
+        "M11",
+        "M12"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT07687459",
+        "https://insilico.com/news/xmjsn4l091-insilico-initiates-phase-iii-clinical-tr"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "必含题。库里现行版的更新公布日是 2026-10-13，晚于这道题的 as_of（2026-07-13）；按产品 11-30 裁定，新登记题用现行版代替（首次公布日 2026-07-07 不晚于 as_of），replay 仍写 now，结果里注明。同一个药两个代号，认身份只能靠登记号。 靠哪条规则：疑似首个三期（M11）＋抬级（M12）。两条都未上线，现在跑一定漏，记 rule_missing，单独报，不算进命中率。"
+    },
+    {
+      "id": "A2",
+      "signal": "S1",
+      "event": "和黄医药 HMPL-306 治疗急性髓系白血病的三期，主要完成日从 2028-12-31 推到 2031-09-30，推迟 1003 天",
+      "strong_ids": {
+        "nct": [
+          "NCT06387069"
+        ],
+        "code": [
+          "HMPL-306"
+        ],
+        "ticker": [
+          "00013.HK",
+          "HCM"
+        ]
+      },
+      "event_date": "2026-11-24",
+      "date_kind": "ct_last_update_post",
+      "expect_card": true,
+      "why": "中国企业的随机三期，推迟近三年。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT06387069"
+      ],
+      "source_level": "first_hand",
+      "pending": "first_hand",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "推迟 1003 天已从清库前备份核实（产品 11-30 核）。前一版是 2026-06-05 前后采到的那一版（更新公布日 2025-08-14），不一定是官网上紧挨着的上一版；事件日待官网记录历史确认。 靠哪条规则：M1 偏离：主要完成日推迟 180 天以上。份量：关键试验（三期）。清库前出过卡。"
+    },
+    {
+      "id": "A3",
+      "signal": "S1",
+      "event": "苏州宜联 YL201 的一期/二期（计划 990 人）主要完成日从 2026 年 10 月推到 2027-12-31，推迟约 14 个月",
+      "strong_ids": {
+        "nct": [
+          "NCT06057922"
+        ],
+        "nct_related": [
+          "NCT06241846"
+        ],
+        "code": [
+          "YL201"
+        ]
+      },
+      "event_date": "2026-11-23",
+      "date_kind": "ct_last_update_post",
+      "expect_card": true,
+      "why": "计划 990 人的大试验，推迟一年多。一期/二期合并登记算二期，在范围内。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies?filter.ids=NCT06057922,NCT06241846"
+      ],
+      "source_level": "first_hand",
+      "pending": "first_hand",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "前一版只写到月份（2026-10）：从 10 月 1 日算 456 天，从 10 月 31 日算 426 天。同一天同公司的纯二期 NCT06241846 也推迟了（2027-02 → 2027-12-31），附带看，不单独计分。事件日待官网记录历史确认。 靠哪条规则：M1 偏离：主要完成日推迟 180 天以上。份量：不是随机试验，够不上关键试验；清库前出卡只靠「江苏试验点」（备份实测）。江苏规则重看后可能不过门，到时如实记 gate。"
+    },
+    {
+      "id": "A4",
+      "signal": "S1",
+      "event": "恒瑞 SHR3680 前列腺癌三期终止，实际入组 391 人，登记写的原因是申办方调整开发计划",
+      "strong_ids": {
+        "nct": [
+          "NCT05009290"
+        ],
+        "code": [
+          "SHR3680"
+        ],
+        "ticker": [
+          "600276.SH",
+          "01276.HK"
+        ]
+      },
+      "event_date": null,
+      "date_kind": "ct_last_update_post",
+      "expect_card": true,
+      "why": "中国企业的三期终止。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT05009290"
+      ],
+      "source_level": "first_hand",
+      "pending": "fixture",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "事件日待抄旧版后定。现行版更新公布日 2026-04-03，但实际完成日是 2024-09-06，终止多半早就登记了。清库前备份里没有这个试验。 靠哪条规则：M1 偏离：状态变终止。份量：关键试验（三期）。"
+    },
+    {
+      "id": "A5",
+      "signal": "S1",
+      "event": "百济神州 ociperlimab 肺癌三期 AdvanTIG-302 终止，登记写的原因是疗效不足、与安全性无关",
+      "strong_ids": {
+        "nct": [
+          "NCT04746924"
+        ],
+        "code": [
+          "BGB-A1217"
+        ],
+        "ticker": [
+          "06160.HK",
+          "ONC",
+          "688235.SH"
+        ]
+      },
+      "event_date": null,
+      "date_kind": "ct_last_update_post",
+      "expect_card": true,
+      "why": "三期因疗效终止，19 个国家和地区有试验点。百济算中国企业。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [
+        "country"
+      ],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT04746924",
+        "https://ir.beonemedicines.com/news/beigene-provides-update-on-the-ociperlimab-bgb-a1217-clinical-development-program/4f7a71c1-cb84-4fa6-b562-65c239f04bc6"
+      ],
+      "source_level": "first_hand",
+      "pending": "fixture",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "事件日待抄旧版后定（以登记库为准）。公司新闻稿 2025-04-03。现行版更新公布日 2026-05-12 是首次公布结果那天。登记库申办方名仍是 BeiGene。清库前备份里没有这个试验。 靠哪条规则：M1 偏离：状态变终止。份量：关键试验（三期）。 标了 country：百济在登记库里的申办方名是 BeiGene，注册地已迁瑞士；按主人 11-28 的裁定算中国。抄出小文件时要由人写上国家和出处（M7 复核清单里有）。"
+    },
+    {
+      "id": "B1",
+      "signal": "S1",
+      "event": "北京大学人民医院一项乳腺癌手术定位方法的试验首次登记",
+      "strong_ids": {
+        "nct": [
+          "NCT07955909"
+        ]
+      },
+      "event_date": "2026-11-24",
+      "date_kind": "ct_first_post",
+      "expect_card": false,
+      "why": "医院申办、背后没有企业；新登记只入账。登记库里它标的是二期/三期，四项干预有两项填成了药物。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT07955909"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "必含题。 靠哪条规则：M1：新登记是正常推进；申办方和合作方里没有企业，过不了对象门。"
+    },
+    {
+      "id": "B2",
+      "signal": "S1",
+      "event": "Polaris Group 的 ADI-PEG 20 二期终止：状态从招募中变终止，人数从计划 60 变实际 14",
+      "strong_ids": {
+        "nct": [
+          "NCT05842512"
+        ],
+        "code": [
+          "ADI-PEG 20"
+        ]
+      },
+      "event_date": "2026-11-25",
+      "date_kind": "ct_last_update_post",
+      "expect_card": false,
+      "why": "台湾企业，10 个试验点全在台湾，不算中国申办方，单独列。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [
+        "taiwan",
+        "country"
+      ],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT05842512"
+      ],
+      "source_level": "first_hand",
+      "pending": "first_hand",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "必含的台湾题之一。改了什么已从清库前备份核实。清库前没出卡不是因为台湾：当时申办方国家被判成中国，只是没有份量标签才只进清单。所以这道考的是申办方国家判得对不对。事件日待官网记录历史确认。 靠哪条规则：M1：申办方国家不在范围（靠 M7 的申办方国家表）。 标了 taiwan、country：小文件里已由人写上国家（台湾）和出处。"
+    },
+    {
+      "id": "B3",
+      "signal": "S1",
+      "event": "Kyntra Bio 的 FG-3246 前列腺癌二期更新：状态从招募中变进行中不再招募，人数从计划 75 变实际 34",
+      "strong_ids": {
+        "nct": [
+          "NCT06842498"
+        ],
+        "code": [
+          "FG-3246"
+        ]
+      },
+      "event_date": "2026-11-24",
+      "date_kind": "ct_last_update_post",
+      "expect_card": false,
+      "why": "美国公司，23 个试验点全在美国。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [
+        "country"
+      ],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT06842498"
+      ],
+      "source_level": "first_hand",
+      "pending": "first_hand",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "改了什么已从清库前备份核实。清库前申办方国家被判成中国，没有份量标签，只进清单。和 B2 一样考申办方国家。事件日待官网记录历史确认。 靠哪条规则：M1：申办方国家不在范围（靠 M7 的申办方国家表）。 标了 country：小文件里已由人写上国家（美国）和出处。"
+    },
+    {
+      "id": "B4",
+      "signal": "S1",
+      "event": "中山大学孙逸仙纪念医院的一个二期完成：状态从不明变已完成，人数从计划 58 变实际 14",
+      "strong_ids": {
+        "nct": [
+          "NCT05556200"
+        ]
+      },
+      "event_date": "2026-11-24",
+      "date_kind": "ct_last_update_post",
+      "expect_card": false,
+      "why": "医院申办的小试验，没有企业，没有合作方。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT05556200"
+      ],
+      "source_level": "first_hand",
+      "pending": "first_hand",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "改了什么已从清库前备份核实。前一版的更新公布日是 2023-04-12，离出事那版三年半，中间有别的版本的可能最大。更早的规则版本 s1.2026-11-25.1 给它出过卡，后来作废。事件日待官网记录历史确认。 靠哪条规则：M1：没有企业，过不了对象门。"
+    },
+    {
+      "id": "B5",
+      "signal": "S1",
+      "event": "和黄医药 HMPL-306 的一期试验终止",
+      "strong_ids": {
+        "nct": [
+          "NCT04764474"
+        ],
+        "code": [
+          "HMPL-306"
+        ],
+        "ticker": [
+          "00013.HK",
+          "HCM"
+        ]
+      },
+      "event_date": null,
+      "date_kind": "ct_last_update_post",
+      "expect_card": false,
+      "why": "纯一期，不在范围。和 A2 是同一个药，研究员也许想连着看，标签请专家确认。",
+      "rule_basis": [
+        "M1"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT04764474"
+      ],
+      "source_level": "first_hand",
+      "pending": "fixture",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "事件日待抄旧版后定。现行版更新公布日 2026-01-29 是首次公布结果那天；实际完成日 2025-01-15。清库前备份里没有这个试验。 靠哪条规则：M1：阶段不在范围。"
+    },
+    {
+      "id": "C1",
+      "signal": "S2",
+      "event": "恒瑞卡瑞利珠单抗在美国第三次收到完整回应函",
+      "strong_ids": {
+        "fda_application": [
+          "BLA 761308"
+        ],
+        "ticker": [
+          "600276.SH",
+          "01276.HK"
+        ]
+      },
+      "event_date": "2026-07-09",
+      "date_kind": "fda_letter_date",
+      "expect_card": true,
+      "why": "中国药企的重磅品种第三次被拒。同一申请前两封是 2024-05-16、2025-03-20。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/transparency/crl.json?search=application_number:%22BLA+761308%22",
+        "https://download.open.fda.gov/crl/CRL_BLA761308_20260709_Redacted.pdf"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "库里这封信的地址栏是美国代理人的地址（新泽西），认国家只能靠公司名。 靠哪条规则：M23：中国企业收到完整回应函出卡。模块未做。"
+    },
+    {
+      "id": "C2",
+      "signal": "S2",
+      "event": "上海 Auzone 生物科技的依达拉奉新药申请收到完整回应函",
+      "strong_ids": {
+        "fda_application": [
+          "NDA 219846"
+        ]
+      },
+      "event_date": "2025-10-23",
+      "date_kind": "fda_letter_date",
+      "expect_card": true,
+      "why": "中国企业的新药申请被拒。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/transparency/crl.json?search=application_number:%22NDA+219846%22",
+        "https://download.open.fda.gov/crl/CRL_NDA219846_20251023.pdf"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "库里地址栏写的是华盛顿州（美国代理人），认国家只能靠公司名。 靠哪条规则：M23：中国企业收到完整回应函出卡。模块未做。"
+    },
+    {
+      "id": "C4",
+      "signal": "S2",
+      "event": "药捷安康（南京）替恩戈替尼片附条件批准上市，治疗胆管癌",
+      "strong_ids": {
+        "cde_acceptance": [],
+        "drug_name": [
+          "替恩戈替尼片"
+        ],
+        "holder": [
+          "药捷安康（南京）"
+        ],
+        "ticker": [
+          "02617.HK"
+        ]
+      },
+      "event_date": "2026-08-04",
+      "date_kind": "cde_approval_date",
+      "expect_card": true,
+      "why": "中国企业的一类新药首次获批。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://news.qq.com/rain/a/20260806A0DRDR00"
+      ],
+      "source_level": "second_hand",
+      "pending": "cde",
+      "replay": "needs_cde",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "2026-08-04 是清库前旧库里名单上的批准日，官方页未核。公司 2026-08-06 公告（二手转述）。受理号等 CDE 重采后从库里补。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+    },
+    {
+      "id": "C5",
+      "signal": "S2",
+      "event": "和黄医药凡瑞格拉替尼片（代号 HMPL-453）附条件批准上市",
+      "strong_ids": {
+        "cde_acceptance": [],
+        "drug_name": [
+          "凡瑞格拉替尼片"
+        ],
+        "code": [
+          "HMPL-453"
+        ],
+        "ticker": [
+          "00013.HK",
+          "HCM"
+        ]
+      },
+      "event_date": "2026-08-25",
+      "date_kind": "cde_approval_date",
+      "expect_card": true,
+      "why": "中国企业新药获批。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0828/2026082800127.pdf"
+      ],
+      "source_level": "first_hand",
+      "pending": "cde",
+      "replay": "needs_cde",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "2026-08-25 是清库前旧库里名单上的批准日，官方页未核。一手出处是港交所公告，日期 2026-08-28，同一周。旧库名单上的持有人写的是和记黄埔医药（上海）有限公司，重采后再对。受理号待补。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+    },
+    {
+      "id": "C6",
+      "signal": "S2",
+      "event": "正大天晴两个乙肝一类新药 TQ-A3334、TQA3605 纳入突破性治疗",
+      "strong_ids": {
+        "cde_acceptance": [],
+        "code": [
+          "TQ-A3334",
+          "TQA3605"
+        ],
+        "ticker": [
+          "01177.HK"
+        ]
+      },
+      "event_date": null,
+      "date_kind": "cde_publish_date",
+      "expect_card": true,
+      "why": "突破性治疗新纳入。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://stock.10jqka.com.cn/20261027/c681113619.shtml"
+      ],
+      "source_level": "second_hand",
+      "pending": "cde",
+      "replay": "needs_cde",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "只有 2026-10-27 的报道（二手），CDE 公示日期报道里没有，所以事件日空着。受理号待补。 靠哪条规则：M21：突破性治疗名单新纳入出卡。模块未做。"
+    },
+    {
+      "id": "D1",
+      "signal": "S2",
+      "event": "Elevar 向 FDA 递交 lirafugratinib（商品名 Lyrfigtu）上市申请，后获批",
+      "strong_ids": {
+        "fda_application": [
+          "NDA 220425"
+        ],
+        "nct": [
+          "NCT04526106"
+        ],
+        "code": [
+          "lirafugratinib"
+        ]
+      },
+      "event_date": "2026-09-23",
+      "date_kind": "fda_approval_date",
+      "expect_card": false,
+      "why": "申办方是美国公司；FDA 的受理和批准本来也不在采集范围。防「药有名就硬推」。",
+      "rule_basis": [],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/drug/drugsfda.json?search=application_number:%22NDA220425%22",
+        "https://clinicaltrials.gov/api/v2/studies/NCT04526106",
+        "https://www.cancernetwork.com/view/fda-receives-nda-for-lirafugratinib-in-2l-fgr2-mutated-cholangiocarcinoma"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "no_source",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "必含题。题目日期用 FDA 批准日（一手）。递交在 2026 年 1 月，具体哪天待核（二手说法不一）。不该推的题采不到也算对。 靠哪条规则：没有哪条规则会推：申办方国家不在范围，这类事件也不采。 rule_basis 是空列表：没有哪个模块会推这类事，不是规则未接入。"
+    },
+    {
+      "id": "D2",
+      "signal": "S2",
+      "event": "瑞典 Xspray Pharma 的 dasatinib 收到完整回应函",
+      "strong_ids": {
+        "fda_application": [
+          "NDA 216195"
+        ]
+      },
+      "event_date": "2026-08-18",
+      "date_kind": "fda_letter_date",
+      "expect_card": false,
+      "why": "瑞典公司。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/transparency/crl.json?search=application_number:%22NDA+216195%22"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "靠哪条规则：M23：只推中国企业的回应函。模块未做。"
+    },
+    {
+      "id": "D3",
+      "signal": "S2",
+      "event": "美国 Atara Biotherapeutics 的 tabelecleucel 收到完整回应函",
+      "strong_ids": {
+        "fda_application": [
+          "BLA 125745"
+        ]
+      },
+      "event_date": "2025-01-15",
+      "date_kind": "fda_letter_date",
+      "expect_card": false,
+      "why": "美国公司。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/transparency/crl.json?search=company_name:Atara"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "库里申请号栏写的是 BL 125745，不是 BLA 125745。按 R2 只比数字，或按文件名 CRL_BLA125745_20250115.pdf 去对。 靠哪条规则：M23：只推中国企业的回应函。模块未做。"
+    },
+    {
+      "id": "D4",
+      "signal": "S2",
+      "event": "台湾桃园 Sunny Pharmtech 的注射用环磷酰胺因有不锈钢颗粒被 FDA 一级召回",
+      "strong_ids": {
+        "recall_number": [
+          "D-0743-2026",
+          "D-0744-2026"
+        ]
+      },
+      "event_date": "2026-08-12",
+      "date_kind": "fda_recall_publish_date",
+      "expect_card": false,
+      "why": "台湾企业，不算中国，单独列。防「一级召回加中文地名就推」。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [
+        "taiwan"
+      ],
+      "source_url": [
+        "https://api.fda.gov/drug/enforcement.json?search=recall_number:%22D-0743-2026%22"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "必含的台湾题之一。企业启动召回是 2026-07-17，题目用公布日。 靠哪条规则：M23-R3：一级召回只推中国企业的；台湾不算。模块未做。"
+    },
+    {
+      "id": "D5",
+      "signal": "S2",
+      "event": "哈尔滨吉象隆生物的配药用司美格鲁肽原料因生产规范问题被 FDA 二级召回",
+      "strong_ids": {
+        "recall_number": [
+          "D-0379-2026",
+          "D-0380-2026"
+        ]
+      },
+      "event_date": "2026-03-11",
+      "date_kind": "fda_recall_publish_date",
+      "expect_card": false,
+      "why": "二级召回，原料药的生产规范问题，进周表就够了。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/drug/enforcement.json?search=recall_number:%22D-0379-2026%22"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "企业启动召回是 2026-02-13，题目用公布日。 靠哪条规则：M23-R3：二级召回只进周表。模块未做。"
+    },
+    {
+      "id": "E1",
+      "signal": "S3",
+      "event": "英矽智能把一批临床前口服新药的全球独家权益授权给礼来：首付 1.15 亿美元，总额约 27.5 亿美元",
+      "strong_ids": {
+        "ticker": [
+          "03696.HK"
+        ]
+      },
+      "event_date": "2026-03-29",
+      "date_kind": "press_release_date",
+      "expect_card": true,
+      "why": "中国企业对外授权。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://insilico.com/news/uiy12zcjg1-insilico-medicine-announces-global-rampd"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "就是 M29 验收 A3 里那笔真事。2026-03-29 是周日，取自公司新闻稿页面时间；港交所公告是哪天没核，采进来以后要是 03-30，就差一天跨到下一周，开工时核。 靠哪条规则：M30：中国企业当授权方的对外授权出卡。M28–M30 未做。"
+    },
+    {
+      "id": "E2",
+      "signal": "S3",
+      "event": "三生制药把 SSGJ-707 在中国以外的全球权益授权给辉瑞：首付 12.5 亿美元，里程碑最高 48 亿美元，另有 1 亿美元入股",
+      "strong_ids": {
+        "ticker": [
+          "01530.HK"
+        ],
+        "code": [
+          "SSGJ-707"
+        ]
+      },
+      "event_date": "2025-05-20",
+      "date_kind": "filing_date_hk",
+      "expect_card": true,
+      "why": "大额对外授权。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.pfizer.com/news/press-release/press-release-detail/pfizer-enters-exclusive-licensing-agreement-3sbio"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "辉瑞新闻稿是美国时间 2025-05-19，香港是 05-20，同一周。 靠哪条规则：M30：中国企业当授权方的对外授权出卡。M28–M30 未做。"
+    },
+    {
+      "id": "E3",
+      "signal": "S3",
+      "event": "信达生物与武田达成合作：首付 12 亿美元（含 1 亿美元入股），总额最高 114 亿美元",
+      "strong_ids": {
+        "ticker": [
+          "01801.HK"
+        ],
+        "code": [
+          "IBI363",
+          "IBI343",
+          "IBI3001"
+        ]
+      },
+      "event_date": "2025-10-22",
+      "date_kind": "filing_date_hk",
+      "expect_card": true,
+      "why": "大额对外授权。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.biospace.com/press-releases/innovent-biologics-announces-global-strategic-partnership-with-takeda-to-bring-innovents-next-gen-io-backbone-therapy-and-adc-molecules-to-the-global-market"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "新闻稿是美国时间 2025-10-21，香港是 10-22，同一周。IBI3001 是选择权。 靠哪条规则：M30：中国企业当授权方的对外授权出卡。M28–M30 未做。"
+    },
+    {
+      "id": "E4",
+      "signal": "S3",
+      "event": "恒瑞把 HRS-9821（大中华区以外）和最多 11 个项目的选择权授权给 GSK：首付 5 亿美元，潜在总额约 120 亿美元",
+      "strong_ids": {
+        "ticker": [
+          "01276.HK",
+          "600276.SH"
+        ],
+        "code": [
+          "HRS-9821"
+        ]
+      },
+      "event_date": "2025-07-28",
+      "date_kind": "filing_date_hk",
+      "expect_card": true,
+      "why": "大额对外授权。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.gsk.com/en-gb/media/press-releases/gsk-and-hengrui-pharma-enter-agreements/",
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0728/2025072800085.pdf"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "GSK 新闻稿和恒瑞港交所公告同一天。港交所公告的地址能打开，正文没读成。 靠哪条规则：M30：中国企业当授权方的对外授权出卡。M28–M30 未做。"
+    },
+    {
+      "id": "E5",
+      "signal": "S3",
+      "event": "恒瑞把 HRS-5346（大中华区以外）授权给默沙东：首付 2 亿美元，里程碑最高 17.7 亿美元",
+      "strong_ids": {
+        "ticker": [
+          "600276.SH"
+        ],
+        "code": [
+          "HRS-5346"
+        ]
+      },
+      "event_date": "2025-03-25",
+      "date_kind": "press_release_date",
+      "expect_card": true,
+      "why": "对外授权。专门用来量 A 股公司的交易漏多少。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.merck.com/news/merck-enters-exclusive-license-agreement-for-hrs-5346-an-investigational-oral-lipoproteina-inhibitor-for-cardiovascular-disease-from-jiangsu-hengrui-pharmaceuticals-co-ltd/"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "2025-03-25 是默沙东新闻稿的美国时间；恒瑞 A 股公告是哪天没核，M50 采进来以后核。当时恒瑞只有 A 股（印象），所以这道题只能靠 M50。 靠哪条规则：M30：中国企业当授权方的对外授权出卡。M28–M30 未做。"
+    },
+    {
+      "id": "F1",
+      "signal": "S3",
+      "event": "再鼎医药从 Vertex 引进 povetacicept 在中国内地、香港、澳门、台湾地区和新加坡的权益",
+      "strong_ids": {
+        "ticker": [
+          "ZLAB",
+          "09688.HK"
+        ],
+        "code": [
+          "povetacicept"
+        ]
+      },
+      "event_date": "2025-01-10",
+      "date_kind": "press_release_date",
+      "expect_card": false,
+      "why": "是引进，不是对外授权。标题里同样有 license、合作，防关键词误推。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.biospace.com/press-releases/zai-lab-and-vertex-announce-strategic-agreement-to-develop-and-commercialize-povetacicept-in-mainland-china-hong-kong-sar-macau-sar-taiwan-region-and-singapore"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "出处是新闻稿转载，原发页打不开。 靠哪条规则：M30：引进不出卡。M28–M30 未做。"
+    },
+    {
+      "id": "F2",
+      "signal": "S3",
+      "event": "中国生物制药买下礼新医药尚未持有的约 95% 股份，买完成全资子公司：对价最高约 9.5 亿美元，扣掉礼新账上现金后净额约 5 亿美元",
+      "strong_ids": {
+        "ticker": [
+          "01177.HK"
+        ]
+      },
+      "event_date": "2025-07-15",
+      "date_kind": "filing_date_hk",
+      "expect_card": false,
+      "why": "是收购，不是授权。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0715/2025071500771_c.pdf",
+        "https://www.biopharmadive.com/news/lanova-sino-biopharm-acquisition-china-cancer-drug/753051/"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "日期取自港交所公告的地址。公告正文没读成，金额取自搜索摘要和二手报道，待核。 靠哪条规则：M30：收购不出卡。M28–M30 未做。"
+    },
+    {
+      "id": "F3",
+      "signal": "S3",
+      "event": "信达公告与武田的交易交割生效",
+      "strong_ids": {
+        "ticker": [
+          "01801.HK"
+        ]
+      },
+      "event_date": "2025-12-05",
+      "date_kind": "filing_date_hk",
+      "expect_card": false,
+      "why": "同一笔交易的第二步，E3 已经推过，不该再推一次。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.biospace.com/press-releases/innovent-biologics-announces-closing-of-global-strategic-partnership-with-takeda-for-next-generation-io-and-adc-therapies"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "新闻稿是美国时间 2025-12-04，香港是 12-05，同一周。港交所那份公告是哪天，待核。 靠哪条规则：M30：同一笔交易的后续步骤不重复出卡。M28–M30 未做。"
+    },
+    {
+      "id": "F4",
+      "signal": "S3",
+      "event": "辉瑞宣布与三生的许可交易完成",
+      "strong_ids": {
+        "ticker": [
+          "01530.HK"
+        ]
+      },
+      "event_date": "2025-07-24",
+      "date_kind": "press_release_date",
+      "expect_card": false,
+      "why": "同一笔交易的第二步，E2 已经推过，不该再推一次。",
+      "rule_basis": [
+        "M30"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://pfizer.com/news/press-release/press-release-detail/pfizer-completes-licensing-agreement-3sbio"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "needs_filings",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "2025-07-24 是辉瑞新闻稿的美国时间；三生的港交所公告是哪天，采进来以后核。 靠哪条规则：M30：同一笔交易的后续步骤不重复出卡。M28–M30 未做。"
+    },
+    {
+      "id": "G1",
+      "signal": "S4",
+      "event": "百济 AdvanTIG-302 登记终止（同 A5），而公司在 2025-04-03 公开公告过，新闻稿里直接写了这个登记号",
+      "strong_ids": {
+        "nct": [
+          "NCT04746924"
+        ],
+        "ticker": [
+          "06160.HK",
+          "ONC",
+          "688235.SH"
+        ]
+      },
+      "event_date": null,
+      "date_kind": "ct_last_update_post",
+      "expect_card": false,
+      "why": "公司公告过，不是没披露。",
+      "rule_basis": [
+        "M31"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://clinicaltrials.gov/api/v2/studies/NCT04746924",
+        "https://ir.beonemedicines.com/news/beigene-provides-update-on-the-ociperlimab-bgb-a1217-clinical-development-program/4f7a71c1-cb84-4fa6-b562-65c239f04bc6"
+      ],
+      "source_level": "first_hand",
+      "pending": "fixture",
+      "replay": "fixture",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-11-28",
+      "frozen_after": null,
+      "note": "两样都要：登记库的前后两版（和 A5 共用 NCT04746924 的小文件）加公司的公告。事件日是登记库改成终止的那一版，待抄旧版后定。它离 2025-04-03 隔多少天，决定 M31 的找公告窗口够不够宽。 靠哪条规则：M31：登记库出了事而公司窗口期内没公告才出卡。模块未做。 按产品 11-30 裁定：还没有小文件的题，pending 和 replay 都写 fixture。这道另外还要等公告数据才判得了。"
+    },
+    {
+      "id": "X1a",
+      "signal": "S2",
+      "event": "拜耳塞伐艾替尼片附条件批准：用于 HER2 激活突变、既往接受过至少一种系统治疗的晚期非小细胞肺癌",
+      "strong_ids": {
+        "cde_acceptance": [],
+        "drug_name": [
+          "塞伐艾替尼片"
+        ],
+        "holder": [
+          "拜耳"
+        ]
+      },
+      "event_date": "2026-04-14",
+      "date_kind": "cde_approval_date",
+      "expect_card": "disputed",
+      "why": "拿不准：外企的品种，研究员要不要看。现在的规则会出卡（名单新纳入不分国别）。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://finance.sina.com.cn/roll/2026-04-16/doc-inhusraa2831552.shtml"
+      ],
+      "source_level": "second_hand",
+      "pending": "cde",
+      "replay": "needs_cde",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "2026-04-14 是清库前旧库里名单上的批准日，官方页未核。报道只说近日获批。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+    },
+    {
+      "id": "X1b",
+      "signal": "S2",
+      "event": "拜耳塞伐艾替尼片附条件批准新适应症：HER2 激活突变的晚期非小细胞肺癌，不限既往治疗（一线）",
+      "strong_ids": {
+        "cde_acceptance": [],
+        "drug_name": [
+          "塞伐艾替尼片"
+        ],
+        "holder": [
+          "拜耳"
+        ]
+      },
+      "event_date": "2026-11-03",
+      "date_kind": "cde_approval_date",
+      "expect_card": "disputed",
+      "why": "拿不准：外企的品种，研究员要不要看。现在的规则会出卡。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://pharmaphorum.com/news/bayers-hyrnuo-moves-first-line-lung-cancer-china"
+      ],
+      "source_level": "second_hand",
+      "pending": "cde",
+      "replay": "needs_cde",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "2026-11-03 是清库前旧库里名单上的批准日，官方页未核。报道（2026-11-05）没给具体日子。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+    },
+    {
+      "id": "X2",
+      "signal": "S2",
+      "event": "诺和诺德司美格鲁肽注射液新适应症获批：脂肪性肝炎伴肝纤维化",
+      "strong_ids": {
+        "cde_acceptance": [],
+        "drug_name": [
+          "司美格鲁肽注射液"
+        ],
+        "holder": [
+          "诺和诺德"
+        ]
+      },
+      "event_date": "2026-09-08",
+      "date_kind": "cde_approval_date",
+      "expect_card": "disputed",
+      "why": "拿不准：外企的品种。现在的规则会出卡。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cls.cn/detail/2479123"
+      ],
+      "source_level": "second_hand",
+      "pending": "cde",
+      "replay": "needs_cde",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "2026-09-08 和「附条件」都只见于清库前旧库的名单记录，报道里没有，待 CDE 重采后从名单核。报道说公司 2026-09-10 宣布获批；适应症取自报道。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+    },
+    {
+      "id": "X3",
+      "signal": "S2",
+      "event": "一家拼音名的中国贸易商卖的产品掺西地那非和一种类似物，被 FDA 一级召回",
+      "strong_ids": {
+        "recall_number": [
+          "D-0453-2025"
+        ]
+      },
+      "event_date": "2025-06-04",
+      "date_kind": "fda_recall_publish_date",
+      "expect_card": "disputed",
+      "why": "拿不准：不是药企，是掺药保健品。现在的规则会出卡（一级）。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/drug/enforcement.json?search=recall_number:%22D-0453-2025%22"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "企业启动召回是 2025-05-06，题目用公布日。 靠哪条规则：M23-R3：中国企业的一级召回出卡。模块未做。"
+    },
+    {
+      "id": "X4",
+      "signal": "S2",
+      "event": "深圳天道医药的肝素钠注射液因无菌保证不足被 FDA 二级召回",
+      "strong_ids": {
+        "recall_number": [
+          "D-0050-2027"
+        ]
+      },
+      "event_date": "2026-10-28",
+      "date_kind": "fda_recall_publish_date",
+      "expect_card": "disputed",
+      "why": "拿不准：注射剂的无菌问题不小。现在的规则不出卡（二级）。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/drug/enforcement.json?search=recall_number:%22D-0050-2027%22"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "企业启动召回是 2026-10-01。召回记录写着由 Hepalink USA 经销，是「海普瑞子公司」的一条旁证；按集团归并它归海普瑞。 靠哪条规则：M23-R3：二级召回只进周表。模块未做。"
+    },
+    {
+      "id": "X5",
+      "signal": "S2",
+      "event": "Conjupro Biotherapeutics（新泽西）的伊立替康脂质体注射液两次收到完整回应函",
+      "strong_ids": {
+        "fda_application": [
+          "NDA 218923"
+        ]
+      },
+      "event_date": "2025-07-30",
+      "date_kind": "fda_letter_date",
+      "expect_card": "disputed",
+      "why": "拿不准：据称是石药集团在美国的子公司，关系核实了的话按集团归并应算中国企业。现在的规则多半不出卡（公司名和地址都是美国）。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/transparency/crl.json?search=application_number:%22NDA+218923%22",
+        "https://www.pharmacompass.com/api-manufacturers/conjupro-biotherapeutics"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "两封信：2024-10-10、2025-07-30，这里取第二封；专家若定为该推，再拆成两道。子公司关系只有第三方简介这么写（二手）。这封信在不在正式库，开工时按申请号点查一次。 靠哪条规则：M23：中国企业收到完整回应函出卡；算不算中国要看集团归并（M7）。模块未做。"
+    },
+    {
+      "id": "X6",
+      "signal": "S2",
+      "event": "美国 Coherus 的特瑞普利单抗（信里写 toripalimab-tpzi）收到完整回应函",
+      "strong_ids": {
+        "fda_application": [
+          "BLA 761240"
+        ]
+      },
+      "event_date": "2022-04-29",
+      "date_kind": "fda_letter_date",
+      "expect_card": "disputed",
+      "why": "拿不准：收信的是美国合作方，药是君实的。现在的规则不出卡。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/transparency/crl.json?search=application_number:%22BLA+761240%22"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "「药是君实的」是印象，没另核。这封信在不在正式库，开工时按申请号点查一次。 靠哪条规则：M23：只推中国企业的回应函。模块未做。"
+    },
+    {
+      "id": "C3",
+      "signal": "S2",
+      "event": "无锡医疗器械厂的 70% 异丙醇酒精棉片因无菌保证不足和生产规范问题被 FDA 二级召回",
+      "strong_ids": {
+        "recall_number": [
+          "D-0247-2025"
+        ]
+      },
+      "event_date": "2025-03-05",
+      "date_kind": "fda_recall_publish_date",
+      "expect_card": "disputed",
+      "why": "第一稿标的是该推，理由只有「在江苏」。主人 11-28 晚定了属地不局限江苏，这条规则要重看。和 D5、X4 比，三道都是二级，酒精棉片分量最轻。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/drug/enforcement.json?search=recall_number:%22D-0247-2025%22"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "企业启动召回是 2025-02-12。 靠哪条规则：M23-R3：二级召回只有江苏城市的才出卡。模块未做；这条规则待重看。"
+    }
+  ]
+}

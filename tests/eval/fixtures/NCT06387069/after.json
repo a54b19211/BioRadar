@@ -1,0 +1,1196 @@
+{
+ "source": "fabric_current",
+ "copied_by": "Claude-Opus (BioRadar rebuild)",
+ "copied_at": "2026-11-30",
+ "last_update_post_date": "2026-11-24",
+ "facts": {
+  "status": "RECRUITING",
+  "enrollment": 316,
+  "enrollment_type": "ESTIMATED",
+  "primary_outcomes": [
+   {
+    "measure": "OS",
+    "timeFrame": "Up to approximately 33 months",
+    "description": "Overall survival (OS)"
+   }
+  ],
+  "primary_completion_date": "2031-09-30",
+  "primary_completion_date_type": "ESTIMATED",
+  "lead_sponsor": {
+   "name": "Hutchmed",
+   "class": "INDUSTRY"
+  },
+  "has_results": false,
+  "interventions": [
+   {
+    "name": "HMPL-306 Regimen",
+    "type": "DRUG",
+    "description": "Patients will receive HMPL-306 monotherapy: HMPL-306 PO at 250 mg QD (C1) + 150 mg QD (starting from C2), 28 days as a cycle.",
+    "armGroupLabels": [
+     "HMPL-306 arm"
+    ]
+   },
+   {
+    "name": "Salvage Chemotherapy Regimen",
+    "type": "DRUG",
+    "description": "Patients in this regimen will receive treatment with one of the following regimens, and the regimen will be selected by the investigator based on the patient's condition:\n\n* LoDAC: -Cytarabine Injection 20 mg every 12 hours, subcutaneous or IV for 10 consecutive days (Days 1-10).\n* Azacitidine: Azacitidine Injection 75 mg/m2, QD, subcutaneous or IV for 7 consecutive days (Days 1-7).",
+    "armGroupLabels": [
+     "Salvage treatment arm"
+    ]
+   }
+  ],
+  "phase": [
+   "PHASE3"
+  ],
+  "design_info": {
+   "allocation": "RANDOMIZED",
+   "maskingInfo": {
+    "masking": "NONE"
+   },
+   "primaryPurpose": "TREATMENT",
+   "interventionModel": "PARALLEL"
+  },
+  "locations": [
+   {
+    "zip": "230001",
+    "city": "Hefei",
+    "state": "Anhui",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xuhan Zhang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Anhui Provincial Hospital（The First Affiliated Hospital of U STC）",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "zip": "230022",
+    "city": "Hefei",
+    "state": "Anhui",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Jian Ge",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Anhui Medical University",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "zip": "230601",
+    "city": "Hefei",
+    "state": "Anhui",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Zhimin Zhai",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Second Hospital of Anhui Medical University",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "zip": "100044",
+    "city": "Beijing",
+    "state": "Beijing Municipality",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "LiJuan Hu, Doctor",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Peking University People's Hospital",
+    "geoPoint": {
+     "lat": 39.9075,
+     "lon": 116.39723
+    }
+   },
+   {
+    "zip": "400016",
+    "city": "Chongqing",
+    "state": "Chongqing Municipality",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Li Wang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Chongqing Medical University",
+    "geoPoint": {
+     "lat": 29.56026,
+     "lon": 106.55771
+    }
+   },
+   {
+    "zip": "350001",
+    "city": "Fuzhou",
+    "state": "Fujian",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Shaoyuan Wang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Fujian Medical University Union Hospital",
+    "geoPoint": {
+     "lat": 26.06139,
+     "lon": 119.30611
+    }
+   },
+   {
+    "zip": "350005",
+    "city": "Fuzhou",
+    "state": "Fujian",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Junmin Chen",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Fujian Medical University",
+    "geoPoint": {
+     "lat": 26.06139,
+     "lon": 119.30611
+    }
+   },
+   {
+    "zip": "362000",
+    "city": "Quanzhou",
+    "state": "Fujian",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xiongpeng Zhu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Quanzhou First Hospital Affiliated to Fujian Medical University",
+    "geoPoint": {
+     "lat": 24.91389,
+     "lon": 118.58583
+    }
+   },
+   {
+    "zip": "361003",
+    "city": "Xiamen",
+    "state": "Fujian",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Bing Xu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Xiamen University",
+    "geoPoint": {
+     "lat": 24.47979,
+     "lon": 118.08187
+    }
+   },
+   {
+    "city": "Lanzhou",
+    "state": "Gansu",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Bei Liu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Hospital of Lanzhou University",
+    "geoPoint": {
+     "lat": 36.05701,
+     "lon": 103.83987
+    }
+   },
+   {
+    "zip": "510060",
+    "city": "Guangzhou",
+    "state": "Guangdong",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yang Liang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Sun Yat-sen University Cancer Center",
+    "geoPoint": {
+     "lat": 23.11667,
+     "lon": 113.25
+    }
+   },
+   {
+    "zip": "510180",
+    "city": "Guangzhou",
+    "state": "Guangdong",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Caixia Wang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Guangzhou First People's Hospital",
+    "geoPoint": {
+     "lat": 23.11667,
+     "lon": 113.25
+    }
+   },
+   {
+    "zip": "510515",
+    "city": "Guangzhou",
+    "state": "Guangdong",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yu Zhang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Nanfang Hospital，Southern Medical University",
+    "geoPoint": {
+     "lat": 23.11667,
+     "lon": 113.25
+    }
+   },
+   {
+    "zip": "518035",
+    "city": "Shenzhen",
+    "state": "Guangdong",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xin Du",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Shenzhen Second People's Hospital",
+    "geoPoint": {
+     "lat": 22.54554,
+     "lon": 114.0683
+    }
+   },
+   {
+    "zip": "524001",
+    "city": "Zhanjiang",
+    "state": "Guangdong",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Honghua He",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Affiliated Hospital of Guangdong Medical University",
+    "geoPoint": {
+     "lat": 21.23391,
+     "lon": 110.38749
+    }
+   },
+   {
+    "zip": "530021",
+    "city": "Nanning",
+    "state": "Guangxi",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Weihua Zhao",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Guangxi Medical University",
+    "geoPoint": {
+     "lat": 22.81667,
+     "lon": 108.31667
+    }
+   },
+   {
+    "zip": "550002",
+    "city": "Guiyang",
+    "state": "Guizhou",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Shishan Xiao",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Guizhou Provincial People's Hospital",
+    "geoPoint": {
+     "lat": 26.58333,
+     "lon": 106.71667
+    }
+   },
+   {
+    "zip": "550004",
+    "city": "Guiyang",
+    "state": "Guizhou",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Jishi Wang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Affiliated Hospital of Guizhou Medical University",
+    "geoPoint": {
+     "lat": 26.58333,
+     "lon": 106.71667
+    }
+   },
+   {
+    "zip": "563003",
+    "city": "Zunyi",
+    "state": "Guizhou",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Mingqiang Ren",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Affiliated Hospital of Zunyi Medical University",
+    "geoPoint": {
+     "lat": 27.68667,
+     "lon": 106.90722
+    }
+   },
+   {
+    "zip": "071000",
+    "city": "Baoding",
+    "state": "Hebei",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Haiying Yao",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Baoding NO.1 Central Hospital",
+    "geoPoint": {
+     "lat": 38.87288,
+     "lon": 115.46246
+    }
+   },
+   {
+    "zip": "067000",
+    "city": "Chengde",
+    "state": "Hebei",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Zhihua Zhang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Affiliated Hospital of Chengde Medical University",
+    "geoPoint": {
+     "lat": 40.9519,
+     "lon": 117.95883
+    }
+   },
+   {
+    "zip": "050000",
+    "city": "Shijiazhuang",
+    "state": "Hebei",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xiaojun Liu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Second Hospital of Hebei Medical University",
+    "geoPoint": {
+     "lat": 38.04139,
+     "lon": 114.47861
+    }
+   },
+   {
+    "city": "Tangshan",
+    "state": "Hebei",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Zhenyu Yan",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Affiliated Hospital of North China University of Science and Technology",
+    "geoPoint": {
+     "lat": 39.64381,
+     "lon": 118.18319
+    }
+   },
+   {
+    "zip": "150010",
+    "city": "Harbin",
+    "state": "Heilongjiang",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Tiejun Gong",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Harbin First Hospital",
+    "geoPoint": {
+     "lat": 45.75,
+     "lon": 126.65
+    }
+   },
+   {
+    "zip": "471003",
+    "city": "Luoyang",
+    "state": "Henan",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Haiping Yang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affilated Hospital of Henan University of Science & Technology",
+    "geoPoint": {
+     "lat": 34.67345,
+     "lon": 112.43684
+    }
+   },
+   {
+    "zip": "450008",
+    "city": "Zhengzhou",
+    "state": "Henan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xudong Wei",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Affiliated Cancer Hospital of Zhengzhou University & Henan Cancer Hospital",
+    "geoPoint": {
+     "lat": 34.75778,
+     "lon": 113.64861
+    }
+   },
+   {
+    "zip": "450052",
+    "city": "Zhengzhou",
+    "state": "Henan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Jie Ma",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Zhengzhou University",
+    "geoPoint": {
+     "lat": 34.75778,
+     "lon": 113.64861
+    }
+   },
+   {
+    "zip": "430022",
+    "city": "Wuhan",
+    "state": "Hubei",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yu Hu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Wuhan Union Hospital of China",
+    "geoPoint": {
+     "lat": 30.58333,
+     "lon": 114.26667
+    }
+   },
+   {
+    "zip": "430071",
+    "city": "Wuhan",
+    "state": "Hubei",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Fuling Zhou",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Zhongnan Hospital of Wuhan University",
+    "geoPoint": {
+     "lat": 30.58333,
+     "lon": 114.26667
+    }
+   },
+   {
+    "zip": "410005",
+    "city": "Changsha",
+    "state": "Hunan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Can Liu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "People's Hospital of Hunan Province",
+    "geoPoint": {
+     "lat": 28.19874,
+     "lon": 112.97087
+    }
+   },
+   {
+    "zip": "410008",
+    "city": "Changsha",
+    "state": "Hunan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yajing Xu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Xiangya Hospital Central South University",
+    "geoPoint": {
+     "lat": 28.19874,
+     "lon": 112.97087
+    }
+   },
+   {
+    "zip": "410013",
+    "city": "Changsha",
+    "state": "Hunan",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xin Li",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Third Xiangya Hospital of Central South University",
+    "geoPoint": {
+     "lat": 28.19874,
+     "lon": 112.97087
+    }
+   },
+   {
+    "city": "Huai'an",
+    "state": "Jiangsu",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Chunling Wang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Huai'an First People's Hospital",
+    "geoPoint": {
+     "lat": 33.58861,
+     "lon": 119.01917
+    }
+   },
+   {
+    "zip": "210008",
+    "city": "Nanjing",
+    "state": "Jiangsu",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Bing Chen",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Nanjing Drum Tower Hospital",
+    "geoPoint": {
+     "lat": 32.06167,
+     "lon": 118.77778
+    }
+   },
+   {
+    "zip": "210029",
+    "city": "Nanjing",
+    "state": "Jiangsu",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yu Zhu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Jiangsu Province Hospital",
+    "geoPoint": {
+     "lat": 32.06167,
+     "lon": 118.77778
+    }
+   },
+   {
+    "city": "Nanjing",
+    "state": "Jiangsu",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Zheng Ge",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Affiliated Zhongda Hospital of Southeast University",
+    "geoPoint": {
+     "lat": 32.06167,
+     "lon": 118.77778
+    }
+   },
+   {
+    "zip": "215006",
+    "city": "Suzhou",
+    "state": "Jiangsu",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Suning Chen",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Soochow University",
+    "geoPoint": {
+     "lat": 31.30408,
+     "lon": 120.59538
+    }
+   },
+   {
+    "zip": "214023",
+    "city": "Wuxi",
+    "state": "Jiangsu",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Hongli Sun",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Wuxi People's Hospital",
+    "geoPoint": {
+     "lat": 31.56887,
+     "lon": 120.28857
+    }
+   },
+   {
+    "zip": "221004",
+    "city": "Xuzhou",
+    "state": "Jiangsu",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Zhenyu Li",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Affiliated Hospital of Xuzhou Medical University",
+    "geoPoint": {
+     "lat": 34.20442,
+     "lon": 117.28386
+    }
+   },
+   {
+    "zip": "330006",
+    "city": "Nanchang",
+    "state": "Jiangxi",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Ling Qi",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Nanchang University",
+    "geoPoint": {
+     "lat": 28.68396,
+     "lon": 115.85306
+    }
+   },
+   {
+    "city": "Nanchang",
+    "state": "Jiangxi",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Li Yu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Second Affiliated Hospital of Nanchang University",
+    "geoPoint": {
+     "lat": 28.68396,
+     "lon": 115.85306
+    }
+   },
+   {
+    "zip": "130021",
+    "city": "Changchun",
+    "state": "Jilin",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Sujun Gao",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Hospital of Jilin University",
+    "geoPoint": {
+     "lat": 43.88,
+     "lon": 125.32278
+    }
+   },
+   {
+    "zip": "110001",
+    "city": "Shenyang",
+    "state": "Liaoning",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xiaojing Yan",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Hospital of China Medical University",
+    "geoPoint": {
+     "lat": 41.79222,
+     "lon": 123.43278
+    }
+   },
+   {
+    "zip": "110004",
+    "city": "Shenyang",
+    "state": "Liaoning",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Wei Yang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Shengjing Hospital of China Medical University",
+    "geoPoint": {
+     "lat": 41.79222,
+     "lon": 123.43278
+    }
+   },
+   {
+    "zip": "710004",
+    "city": "Xi'an",
+    "state": "Shaanxi",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Jianli Wang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Second Affiliated Hospital of Xi'an Jiaotong University (Xibei Hosiptal)",
+    "geoPoint": {
+     "lat": 34.25833,
+     "lon": 108.92861
+    }
+   },
+   {
+    "city": "Xi'an",
+    "state": "Shaanxi",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yi Wang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Shaanxi Provincial People's Hospital",
+    "geoPoint": {
+     "lat": 34.25833,
+     "lon": 108.92861
+    }
+   },
+   {
+    "zip": "250012",
+    "city": "Jinan",
+    "state": "Shandong",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Jun Peng",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Qilu Hospital of Shandong University",
+    "geoPoint": {
+     "lat": 36.66833,
+     "lon": 116.99722
+    }
+   },
+   {
+    "city": "Jining",
+    "state": "Shandong",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Hao Zhang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Affiliated Hospital of Jining Medical University",
+    "geoPoint": {
+     "lat": 35.405,
+     "lon": 116.58139
+    }
+   },
+   {
+    "zip": "200025",
+    "city": "Shanghai",
+    "state": "Shanghai Municipality",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Weili Zhao",
+      "role": "CONTACT"
+     },
+     {
+      "name": "Wen Wu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Ruijin Hospital, Shanghai Jiaotong University School of Medicine",
+    "geoPoint": {
+     "lat": 31.22222,
+     "lon": 121.45806
+    }
+   },
+   {
+    "zip": "200065",
+    "city": "Shanghai",
+    "state": "Shanghai Municipality",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Jianfei Fu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Tongji Hospital of Tongji University",
+    "geoPoint": {
+     "lat": 31.22222,
+     "lon": 121.45806
+    }
+   },
+   {
+    "city": "Shanghai",
+    "state": "Shanghai Municipality",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Ligen Liu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Shanghai Tongren Hospital",
+    "geoPoint": {
+     "lat": 31.22222,
+     "lon": 121.45806
+    }
+   },
+   {
+    "zip": "610041",
+    "city": "Chengdu",
+    "state": "Sichuan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yuping Gong",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "West China Hospital of Sichuan University",
+    "geoPoint": {
+     "lat": 30.66667,
+     "lon": 104.06667
+    }
+   },
+   {
+    "zip": "610072",
+    "city": "Chengdu",
+    "state": "Sichuan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xiaobing Huang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Sichuan Provincial People's Hospital",
+    "geoPoint": {
+     "lat": 30.66667,
+     "lon": 104.06667
+    }
+   },
+   {
+    "zip": "644000",
+    "city": "Yibin",
+    "state": "Sichuan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Shihua Huang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Yibin Second People's Hospital",
+    "geoPoint": {
+     "lat": 28.7593,
+     "lon": 104.63994
+    }
+   },
+   {
+    "zip": "830001",
+    "city": "Ürümqi",
+    "state": "Xinjiang",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yan Li",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Xinjiang Uygur Municipal People's Hospital",
+    "geoPoint": {
+     "lat": 43.80096,
+     "lon": 87.60046
+    }
+   },
+   {
+    "zip": "650032",
+    "city": "Kunming",
+    "state": "Yunnan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Mingxia Shi",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Kunming Medical University",
+    "geoPoint": {
+     "lat": 25.03889,
+     "lon": 102.71833
+    }
+   },
+   {
+    "zip": "650032",
+    "city": "Kunming",
+    "state": "Yunnan",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Peng Hu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First People's Hospital of Yunnan Province",
+    "geoPoint": {
+     "lat": 25.03889,
+     "lon": 102.71833
+    }
+   },
+   {
+    "zip": "310003",
+    "city": "Hangzhou",
+    "state": "Zhejiang",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Zhen Cai",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital, Zhejiang University",
+    "geoPoint": {
+     "lat": 30.29365,
+     "lon": 120.16142
+    }
+   },
+   {
+    "zip": "325000",
+    "city": "Wenzhou",
+    "state": "Zhejiang",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Songfu Jiang",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of WMU",
+    "geoPoint": {
+     "lat": 27.99942,
+     "lon": 120.66682
+    }
+   },
+   {
+    "city": "Beijing",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Yu Jing",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Medical Center of Chinese PLA General Hospital",
+    "geoPoint": {
+     "lat": 39.9075,
+     "lon": 116.39723
+    }
+   },
+   {
+    "city": "Liuzhou",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Qiangqiang Zhao",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Liuzhou People's Hospital",
+    "geoPoint": {
+     "lat": 24.32405,
+     "lon": 109.40698
+    }
+   },
+   {
+    "zip": "300020",
+    "city": "Tianjin",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Hui Wei",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Institute of Hematology & Blood Diseases Hospital, Chinese Academy of Medical Sciences & Peking Union Medical College",
+    "geoPoint": {
+     "lat": 39.14222,
+     "lon": 117.17667
+    }
+   },
+   {
+    "zip": "300121",
+    "city": "Tianjin",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Xingli Zhao",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Tianjin People's Hospital",
+    "geoPoint": {
+     "lat": 39.14222,
+     "lon": 117.17667
+    }
+   },
+   {
+    "city": "Zhuhai",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Jingbo Xu",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Fifth Affiliated Hospital of Sun Yat-sen University",
+    "geoPoint": {
+     "lat": 22.27694,
+     "lon": 113.56778
+    }
+   }
+  ]
+ }
+}

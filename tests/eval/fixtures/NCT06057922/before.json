@@ -1,0 +1,14 @@
+{
+ "copied_by": "产品（从清库前备份读出）",
+ "copied_at": "2026-11-30",
+ "collected_at": "2026-06-05 前后（旧系统采的）",
+ "version_no": null,
+ "last_update_post_date": "2026-03-12",
+ "source": "old_backup",
+ "facts": {
+  "status": "ACTIVE_NOT_RECRUITING",
+  "enrollment": 990,
+  "enrollment_type": "ESTIMATED",
+  "primary_completion_date": "2026-10"
+ }
+}

@@ -1,0 +1,315 @@
+{
+ "source": "fabric_current",
+ "copied_by": "Claude-Opus (BioRadar rebuild)",
+ "copied_at": "2026-11-30",
+ "last_update_post_date": "2026-11-24",
+ "facts": {
+  "status": "ACTIVE_NOT_RECRUITING",
+  "enrollment": 34,
+  "enrollment_type": "ACTUAL",
+  "primary_outcomes": [
+   {
+    "measure": "Radiographic Progression-free Survival (rPFS) By Investigator Assessment Per Response Evaluation Criteria in Solid Tumors (RECIST) v1.1 and Prostate Cancer Clinical Trials Working Group 3 (PCWG3) Criteria",
+    "timeFrame": "Until radiographic progression is noted (up to approximately 25 months)"
+   },
+   {
+    "measure": "Number of Participants With Treatment-emergent Adverse Events (TEAEs)",
+    "timeFrame": "From first dose until 28 days after last dose (up to approximately 25 months)"
+   },
+   {
+    "measure": "Maximum Plasma Concentration (Cmax) of FG-3246, Total Anti-cluster of Differentiation 46 Antibody (CD46), and Free Monomethyl Auristatin E (MMAE)",
+    "timeFrame": "Within each 21 day treatment cycle from Cycle 1 through 28 days post last dose (up to approximately 25 months)"
+   }
+  ],
+  "primary_completion_date": "2028-03-31",
+  "primary_completion_date_type": "ESTIMATED",
+  "lead_sponsor": {
+   "name": "Kyntra Bio",
+   "class": "INDUSTRY"
+  },
+  "has_results": false,
+  "interventions": [
+   {
+    "name": "FG-3246",
+    "type": "DRUG",
+    "otherNames": [
+     "FOR46"
+    ],
+    "description": "FG-3246 will be administered per schedule specified in the arm description.",
+    "armGroupLabels": [
+     "FG-3246 1.8 mg/kg",
+     "FG-3246 2.4 mg/kg",
+     "FG-3246 2.7 mg/kg"
+    ]
+   }
+  ],
+  "phase": [
+   "PHASE2"
+  ],
+  "design_info": {
+   "allocation": "RANDOMIZED",
+   "maskingInfo": {
+    "masking": "NONE"
+   },
+   "primaryPurpose": "TREATMENT",
+   "interventionModel": "PARALLEL"
+  },
+  "locations": [
+   {
+    "zip": "85338",
+    "city": "Goodyear",
+    "state": "Arizona",
+    "country": "United States",
+    "facility": "Western Regional Medical Center - City of Hope Phoenix Goodyear",
+    "geoPoint": {
+     "lat": 33.43532,
+     "lon": -112.35821
+    }
+   },
+   {
+    "zip": "85258",
+    "city": "Scottsdale",
+    "state": "Arizona",
+    "country": "United States",
+    "facility": "HonorHealth Research Institute",
+    "geoPoint": {
+     "lat": 33.50921,
+     "lon": -111.89903
+    }
+   },
+   {
+    "zip": "85719",
+    "city": "Tucson",
+    "state": "Arizona",
+    "country": "United States",
+    "facility": "The University of Arizona Cancer Center - North Campus",
+    "geoPoint": {
+     "lat": 32.22174,
+     "lon": -110.92648
+    }
+   },
+   {
+    "zip": "90073",
+    "city": "Los Angeles",
+    "state": "California",
+    "country": "United States",
+    "facility": "VA Greater Los Angeles Healthcare System",
+    "geoPoint": {
+     "lat": 34.05223,
+     "lon": -118.24368
+    }
+   },
+   {
+    "zip": "90095",
+    "city": "Los Angeles",
+    "state": "California",
+    "country": "United States",
+    "facility": "UCLA Clark Urology Center",
+    "geoPoint": {
+     "lat": 34.05223,
+     "lon": -118.24368
+    }
+   },
+   {
+    "zip": "94158",
+    "city": "San Francisco",
+    "state": "California",
+    "country": "United States",
+    "facility": "University of California San Francisco",
+    "geoPoint": {
+     "lat": 37.77493,
+     "lon": -122.41942
+    }
+   },
+   {
+    "zip": "06519",
+    "city": "New Haven",
+    "state": "Connecticut",
+    "country": "United States",
+    "facility": "New Haven Hospital - Yale Cancer Center",
+    "geoPoint": {
+     "lat": 41.30815,
+     "lon": -72.92816
+    }
+   },
+   {
+    "zip": "33180",
+    "city": "Aventura",
+    "state": "Florida",
+    "country": "United States",
+    "facility": "Bioresearch Partner - Aventura",
+    "geoPoint": {
+     "lat": 25.95648,
+     "lon": -80.13921
+    }
+   },
+   {
+    "zip": "33013",
+    "city": "Hialeah",
+    "state": "Florida",
+    "country": "United States",
+    "facility": "Bioresearch Partner - Hialeah",
+    "geoPoint": {
+     "lat": 25.8576,
+     "lon": -80.27811
+    }
+   },
+   {
+    "zip": "33165",
+    "city": "Miami",
+    "state": "Florida",
+    "country": "United States",
+    "facility": "Biogenix Molecular, LLC",
+    "geoPoint": {
+     "lat": 25.77427,
+     "lon": -80.19366
+    }
+   },
+   {
+    "zip": "30322",
+    "city": "Atlanta",
+    "state": "Georgia",
+    "country": "United States",
+    "facility": "Winship Cancer Institute, Emory University",
+    "geoPoint": {
+     "lat": 33.749,
+     "lon": -84.38798
+    }
+   },
+   {
+    "zip": "70112",
+    "city": "New Orleans",
+    "state": "Louisiana",
+    "country": "United States",
+    "facility": "East Jefferson General Hospital Metairie",
+    "geoPoint": {
+     "lat": 29.95465,
+     "lon": -90.07507
+    }
+   },
+   {
+    "zip": "87109",
+    "city": "Albuquerque",
+    "state": "New Mexico",
+    "country": "United States",
+    "facility": "New Mexico Oncology Hematology Consultants, Ltd.",
+    "geoPoint": {
+     "lat": 35.08449,
+     "lon": -106.65114
+    }
+   },
+   {
+    "zip": "27710",
+    "city": "Durham",
+    "state": "North Carolina",
+    "country": "United States",
+    "facility": "Duke University Medical Center - Duke Cancer Center",
+    "geoPoint": {
+     "lat": 35.99403,
+     "lon": -78.89862
+    }
+   },
+   {
+    "zip": "44106",
+    "city": "Cleveland",
+    "state": "Ohio",
+    "country": "United States",
+    "facility": "University Hospitals Cleveland Medical Center",
+    "geoPoint": {
+     "lat": 41.4995,
+     "lon": -81.69541
+    }
+   },
+   {
+    "zip": "29572",
+    "city": "Myrtle Beach",
+    "state": "South Carolina",
+    "country": "United States",
+    "facility": "Carolina Urologic Research Center",
+    "geoPoint": {
+     "lat": 33.68906,
+     "lon": -78.88669
+    }
+   },
+   {
+    "zip": "37232",
+    "city": "Nashville",
+    "state": "Tennessee",
+    "country": "United States",
+    "facility": "Henry-Joyce Cancer Clinic",
+    "geoPoint": {
+     "lat": 36.16589,
+     "lon": -86.78444
+    }
+   },
+   {
+    "zip": "75390",
+    "city": "Dallas",
+    "state": "Texas",
+    "country": "United States",
+    "facility": "University of Texas Southwestern Medical Center",
+    "geoPoint": {
+     "lat": 32.78306,
+     "lon": -96.80667
+    }
+   },
+   {
+    "zip": "77030",
+    "city": "Houston",
+    "state": "Texas",
+    "country": "United States",
+    "facility": "Oncology Consultants",
+    "geoPoint": {
+     "lat": 29.76328,
+     "lon": -95.36327
+    }
+   },
+   {
+    "zip": "22908",
+    "city": "Charlottesville",
+    "state": "Virginia",
+    "country": "United States",
+    "facility": "University of Virginia Comprehensive Cancer Center",
+    "geoPoint": {
+     "lat": 38.02931,
+     "lon": -78.47668
+    }
+   },
+   {
+    "zip": "98109",
+    "city": "Seattle",
+    "state": "Washington",
+    "country": "United States",
+    "facility": "Fred Hutchinson Cancer Center",
+    "geoPoint": {
+     "lat": 47.60621,
+     "lon": -122.33207
+    }
+   },
+   {
+    "zip": "98195",
+    "city": "Seattle",
+    "state": "Washington",
+    "country": "United States",
+    "facility": "University of Washington Medical Center",
+    "geoPoint": {
+     "lat": 47.60621,
+     "lon": -122.33207
+    }
+   },
+   {
+    "zip": "98405",
+    "city": "Tacoma",
+    "state": "Washington",
+    "country": "United States",
+    "facility": "Northwest Medical Specialties, PLLC - Tacoma",
+    "geoPoint": {
+     "lat": 47.25288,
+     "lon": -122.44429
+    }
+   }
+  ]
+ },
+ "sponsor_country": "US",
+ "country_source": "second_hand: 二手（搜索摘要，原页没打开）：原名 FibroGen，2026-01-07 改名 Kyntra Bio，纳斯达克上市（KYNB），地址在旧金山。一手旁证：官方接口 11-28 的现行版里 23 个试验点全在美国。美国证监会文件封面上的地址没核，待补一手。 [https://stockanalysis.com/stocks/kynb/company; https://www.barchart.com/story/news/36924306/fibrogen-rebrands-as-kyntra-bio-to-reflect-a-new-era-of-focus-and-momentum] written by 设计会话 2026-11-30"
+}

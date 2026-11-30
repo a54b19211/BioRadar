@@ -1,0 +1,166 @@
+{
+ "source": "fabric_current",
+ "copied_by": "Claude-Opus (BioRadar rebuild)",
+ "copied_at": "2026-11-30",
+ "last_update_post_date": "2026-11-25",
+ "facts": {
+  "status": "TERMINATED",
+  "enrollment": 14,
+  "enrollment_type": "ACTUAL",
+  "primary_outcomes": [
+   {
+    "measure": "Determine Efficacy of ADI-PEG 20 vs Placebo in the treatment of fatty liver as assessed by change in hepatic fat fraction",
+    "timeFrame": "24 Weeks",
+    "description": "Evaluate absolute change from baseline in hepatic fat fraction assessed by Magnetic Resonance Imaging - Proton Density Fat Fraction (MRI-PDFF) at Week 24"
+   }
+  ],
+  "primary_completion_date": "2026-07-15",
+  "primary_completion_date_type": "ACTUAL",
+  "lead_sponsor": {
+   "name": "Polaris Group",
+   "class": "INDUSTRY"
+  },
+  "has_results": false,
+  "interventions": [
+   {
+    "name": "ADI-PEG20",
+    "type": "DRUG",
+    "otherNames": [
+     "Pegargiminase"
+    ],
+    "description": "Treatment for NASH",
+    "armGroupLabels": [
+     "Drug: ADI-PEG 20"
+    ]
+   },
+   {
+    "name": "Placebo",
+    "type": "OTHER",
+    "description": "Treatment for NASH",
+    "armGroupLabels": [
+     "Drug: Placebo"
+    ]
+   }
+  ],
+  "phase": [
+   "PHASE2"
+  ],
+  "design_info": {
+   "allocation": "RANDOMIZED",
+   "maskingInfo": {
+    "masking": "TRIPLE",
+    "whoMasked": [
+     "PARTICIPANT",
+     "CARE_PROVIDER",
+     "INVESTIGATOR"
+    ],
+    "maskingDescription": "This is a randomized, double-blind trial."
+   },
+   "primaryPurpose": "TREATMENT",
+   "interventionModel": "PARALLEL",
+   "interventionModelDescription": "To evaluate efficacy and safety of ADI-PEG 20 or Placebo in patients with NASH"
+  },
+  "locations": [
+   {
+    "zip": "600566",
+    "city": "Chiayi City",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "Ditmanson Medical Foundation Chiayi Christian Hospital；Chiayi Christian Hospital (CYCH)",
+    "geoPoint": {
+     "lat": 23.47917,
+     "lon": 120.44889
+    }
+   },
+   {
+    "zip": "807",
+    "city": "Kaohsiung",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "Kaohsiung Medical University Chung-Ho Memorial Hospital(KMUH)"
+   },
+   {
+    "zip": "824",
+    "city": "Kaohsiung",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "E-Da Hospital (EDH)"
+   },
+   {
+    "zip": "833",
+    "city": "Kaohsiung",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "Chang Gung Medical Foundation-Kaohsiung (CGMF-KS)"
+   },
+   {
+    "zip": "204",
+    "city": "Keelung",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "Chang Gung Medical Foundation-Keelung (CGMF-KL)",
+    "geoPoint": {
+     "lat": 25.13089,
+     "lon": 121.74094
+    }
+   },
+   {
+    "zip": "704",
+    "city": "Tainan",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "National Cheng Kung University Hospital (NCKUH)",
+    "geoPoint": {
+     "lat": 22.99259,
+     "lon": 120.20507
+    }
+   },
+   {
+    "zip": "100229",
+    "city": "Taipei",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "National Taiwan University Hospital (NTUH)",
+    "geoPoint": {
+     "lat": 25.05306,
+     "lon": 121.52639
+    }
+   },
+   {
+    "zip": "112201",
+    "city": "Taipei",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "Taipei Veterans General Hospital (TPVGH)",
+    "geoPoint": {
+     "lat": 25.05306,
+     "lon": 121.52639
+    }
+   },
+   {
+    "zip": "243",
+    "city": "Taipei",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "Fu Jen Catholic University Hospital (FJCUH)",
+    "geoPoint": {
+     "lat": 25.05306,
+     "lon": 121.52639
+    }
+   },
+   {
+    "zip": "333",
+    "city": "Taoyuan",
+    "state": "Taiwan",
+    "country": "Taiwan",
+    "facility": "Chang Gung Medical Foundation-Linkou (CGMF-LK)",
+    "geoPoint": {
+     "lat": 24.99368,
+     "lon": 121.29696
+    }
+   }
+  ]
+ },
+ "sponsor_country": "TW",
+ "country_source": "second_hand: 二手（搜索摘要，原页没打开）：公司在开曼注册，总部在台北内湖，台湾证券交易所上市（6550）。一手旁证：官方接口 11-28 的现行版里 10 个试验点全在台湾。没有公司自己的文件当出处，待补一手。 [https://www.emis.cn/php/company-profile/TW/Polaris_Group__北极星药业集团股份有限公司__en_4103927.html; https://stockanalysis.com/quote/tpe/6550/company/] written by 设计会话 2026-11-30"
+}

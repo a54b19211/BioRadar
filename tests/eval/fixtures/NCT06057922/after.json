@@ -1,0 +1,572 @@
+{
+ "source": "fabric_current",
+ "copied_by": "Claude-Opus (BioRadar rebuild)",
+ "copied_at": "2026-11-30",
+ "last_update_post_date": "2026-11-23",
+ "facts": {
+  "status": "ACTIVE_NOT_RECRUITING",
+  "enrollment": 990,
+  "enrollment_type": "ESTIMATED",
+  "primary_outcomes": [
+   {
+    "measure": "Evaluate the AEs as characterized by type, frequency, severity, timing, seriousness and relationship to study treatment",
+    "timeFrame": "By the global end of trial date, approximately within 36 months"
+   },
+   {
+    "measure": "Evaluate the objective response rate (ORR) for patients with solid tumors which assessed using RECIST version 1.1",
+    "timeFrame": "Time Frame: Approximately within 36 months",
+    "description": "ORR: defined as the proportion of patients who achieved a best overall response of complete response (CR) or partial response (PR)."
+   },
+   {
+    "measure": "Evaluate the prostate-specific antigen (PSA) response rate for patients with prostate cancer",
+    "timeFrame": "Time Frame: Approximately within 36 months",
+    "description": "PSA response rate: defined as the proportion of patients who achieved a ≥50% decrease in PSA from baseline"
+   }
+  ],
+  "primary_completion_date": "2027-12-31",
+  "primary_completion_date_type": "ESTIMATED",
+  "lead_sponsor": {
+   "name": "MediLink Therapeutics (Suzhou) Co., Ltd.",
+   "class": "INDUSTRY"
+  },
+  "has_results": false,
+  "interventions": [
+   {
+    "name": "YL201 for Injection",
+    "type": "DRUG",
+    "description": "Patients will be treated with YL201 intravenous (IV) infusion once every 3 weeks (Q3W) as a cycle; and at dose levels of 1.0 mg/kg and 1.2 mg/kg administered on Days 1 and 8 of each Q3W treatment cycle.",
+    "armGroupLabels": [
+     "Phase 1 dose expansion stage",
+     "Phase 2 stage with expanded sample size"
+    ]
+   }
+  ],
+  "phase": [
+   "PHASE1",
+   "PHASE2"
+  ],
+  "design_info": {
+   "allocation": "NON_RANDOMIZED",
+   "maskingInfo": {
+    "masking": "NONE"
+   },
+   "primaryPurpose": "TREATMENT",
+   "interventionModel": "SINGLE_GROUP"
+  },
+  "locations": [
+   {
+    "city": "Hefei",
+    "state": "Anhui",
+    "country": "China",
+    "facility": "Anhui Provincial Cancer Hospital",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "city": "Hefei",
+    "state": "Anhui",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of Anhui Medical University",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "city": "Hefei",
+    "state": "Anhui",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of USTC",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "city": "Hefei",
+    "state": "Anhui",
+    "country": "China",
+    "facility": "The Second Hospital of Anhui Medical University",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "city": "Beijing",
+    "state": "Beijing Municipality",
+    "country": "China",
+    "facility": "Peking University People's Hospital",
+    "geoPoint": {
+     "lat": 39.9075,
+     "lon": 116.39723
+    }
+   },
+   {
+    "city": "Chongqing",
+    "state": "Chongqing Municipality",
+    "country": "China",
+    "facility": "Chongqing University Cancer Hospital",
+    "geoPoint": {
+     "lat": 29.56026,
+     "lon": 106.55771
+    }
+   },
+   {
+    "city": "Fuzhou",
+    "state": "Fujian",
+    "country": "China",
+    "facility": "Fujian Cancer Hospital",
+    "geoPoint": {
+     "lat": 26.06139,
+     "lon": 119.30611
+    }
+   },
+   {
+    "city": "Xiamen",
+    "state": "Fujian",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of Xiamen University",
+    "geoPoint": {
+     "lat": 24.47979,
+     "lon": 118.08187
+    }
+   },
+   {
+    "city": "Dongguan",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "Dongguan People's Hospital",
+    "geoPoint": {
+     "lat": 23.01797,
+     "lon": 113.74866
+    }
+   },
+   {
+    "city": "Foshan",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "The Frist People's Hospital of Foshan",
+    "geoPoint": {
+     "lat": 23.02677,
+     "lon": 113.13148
+    }
+   },
+   {
+    "zip": "510000",
+    "city": "Guangzhou",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "Sun Yat-sen University Cancer Center",
+    "geoPoint": {
+     "lat": 23.11667,
+     "lon": 113.25
+    }
+   },
+   {
+    "city": "Guangzhou",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "Affiliated Cancer Hospital and Institute of Guangzhou Medical University",
+    "geoPoint": {
+     "lat": 23.11667,
+     "lon": 113.25
+    }
+   },
+   {
+    "city": "Guangzhou",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "Sun Yat-Sen Memorial Hospital, Sun Yat-Sen University",
+    "geoPoint": {
+     "lat": 23.11667,
+     "lon": 113.25
+    }
+   },
+   {
+    "city": "Jiangmen",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "Jiangmen Central Hospital",
+    "geoPoint": {
+     "lat": 22.58333,
+     "lon": 113.08333
+    }
+   },
+   {
+    "city": "Shaoguan",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "Yuebei People's Hospital",
+    "geoPoint": {
+     "lat": 24.8,
+     "lon": 113.58333
+    }
+   },
+   {
+    "city": "Zhuhai",
+    "state": "Guangdong",
+    "country": "China",
+    "facility": "The Fifth Affiliated Hospital Sun Yat-Sen University",
+    "geoPoint": {
+     "lat": 22.27694,
+     "lon": 113.56778
+    }
+   },
+   {
+    "city": "Guilin",
+    "state": "Guangxi",
+    "country": "China",
+    "facility": "The Second Affiliated Hospital of Guilin Medical University",
+    "geoPoint": {
+     "lat": 25.28022,
+     "lon": 110.29639
+    }
+   },
+   {
+    "city": "Liuzhou",
+    "state": "Guangxi",
+    "country": "China",
+    "facility": "Liuzhou People's Hospital",
+    "geoPoint": {
+     "lat": 24.32405,
+     "lon": 109.40698
+    }
+   },
+   {
+    "city": "Liuzhou",
+    "state": "Guangxi",
+    "country": "China",
+    "facility": "Liuzhou Worker's Hospital",
+    "geoPoint": {
+     "lat": 24.32405,
+     "lon": 109.40698
+    }
+   },
+   {
+    "city": "Nanning",
+    "state": "Guangxi",
+    "country": "China",
+    "facility": "Affiliated Cancer Hospital of Guangxi Medical University",
+    "geoPoint": {
+     "lat": 22.81667,
+     "lon": 108.31667
+    }
+   },
+   {
+    "city": "Nanning",
+    "state": "Guangxi",
+    "country": "China",
+    "facility": "The People's Hospital of Guangxi Zhuang Autonomous Region",
+    "geoPoint": {
+     "lat": 22.81667,
+     "lon": 108.31667
+    }
+   },
+   {
+    "city": "Haikou",
+    "state": "Hainan",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of Hainan Medical University",
+    "geoPoint": {
+     "lat": 20.03421,
+     "lon": 110.34651
+    }
+   },
+   {
+    "city": "Chengde",
+    "state": "Hebei",
+    "country": "China",
+    "facility": "Affiliated Hospital of Chengde Medical University",
+    "geoPoint": {
+     "lat": 40.9519,
+     "lon": 117.95883
+    }
+   },
+   {
+    "city": "Haerbin",
+    "state": "Heilongjiang",
+    "country": "China",
+    "facility": "Harbin Medical University Cancer Hospital"
+   },
+   {
+    "city": "Luoyang",
+    "state": "Henan",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of Henan University of Science and Technology",
+    "geoPoint": {
+     "lat": 34.67345,
+     "lon": 112.43684
+    }
+   },
+   {
+    "city": "Xinxiang",
+    "state": "Henan",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of Xinxiang Medical University",
+    "geoPoint": {
+     "lat": 35.19033,
+     "lon": 113.80151
+    }
+   },
+   {
+    "city": "Zhengzhou",
+    "state": "Henan",
+    "country": "China",
+    "facility": "Henan Cancer Hospital",
+    "geoPoint": {
+     "lat": 34.75778,
+     "lon": 113.64861
+    }
+   },
+   {
+    "city": "Zhengzhou",
+    "state": "Henan",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of Zhengzhou University",
+    "geoPoint": {
+     "lat": 34.75778,
+     "lon": 113.64861
+    }
+   },
+   {
+    "city": "Wuhan",
+    "state": "Hubei",
+    "country": "China",
+    "facility": "Union Hospital Tongji Medical College Huazhong University of Science and Technology",
+    "geoPoint": {
+     "lat": 30.58333,
+     "lon": 114.26667
+    }
+   },
+   {
+    "city": "Changsha",
+    "state": "Hunan",
+    "country": "China",
+    "facility": "Hunan Cancer Hospital",
+    "geoPoint": {
+     "lat": 28.19874,
+     "lon": 112.97087
+    }
+   },
+   {
+    "city": "Changsha",
+    "state": "Hunan",
+    "country": "China",
+    "facility": "The Second Xiangya Hospital of Central South University",
+    "geoPoint": {
+     "lat": 28.19874,
+     "lon": 112.97087
+    }
+   },
+   {
+    "city": "Changzhou",
+    "state": "Jiangsu",
+    "country": "China",
+    "facility": "The First People's Hospital of Changzhou",
+    "geoPoint": {
+     "lat": 31.77359,
+     "lon": 119.95401
+    }
+   },
+   {
+    "city": "Nantong",
+    "state": "Jiangsu",
+    "country": "China",
+    "facility": "Nantong Tumor Hospital",
+    "geoPoint": {
+     "lat": 32.03028,
+     "lon": 120.87472
+    }
+   },
+   {
+    "city": "Wuxi",
+    "state": "Jiangsu",
+    "country": "China",
+    "facility": "Affiliated Hospital of Jiangnan University",
+    "geoPoint": {
+     "lat": 31.56887,
+     "lon": 120.28857
+    }
+   },
+   {
+    "city": "Wuxi",
+    "state": "Jiangsu",
+    "country": "China",
+    "facility": "Jiangyin People's Hospital",
+    "geoPoint": {
+     "lat": 31.56887,
+     "lon": 120.28857
+    }
+   },
+   {
+    "city": "Xuzhou",
+    "state": "Jiangsu",
+    "country": "China",
+    "facility": "Xuzhou Central Hospital",
+    "geoPoint": {
+     "lat": 34.20442,
+     "lon": 117.28386
+    }
+   },
+   {
+    "city": "Ganzhou",
+    "state": "Jiangxi",
+    "country": "China",
+    "facility": "First Affiliated Hospital of Gannan Medical University",
+    "geoPoint": {
+     "lat": 25.84664,
+     "lon": 114.9326
+    }
+   },
+   {
+    "city": "Nanchang",
+    "state": "Jiangxi",
+    "country": "China",
+    "facility": "Jiangxi Cancer Hospital (Jiangxi Second People's Hospital)",
+    "geoPoint": {
+     "lat": 28.68396,
+     "lon": 115.85306
+    }
+   },
+   {
+    "city": "Nanchang",
+    "state": "Jiangxi",
+    "country": "China",
+    "facility": "The First Affiliated Hospital of Nanchang University",
+    "geoPoint": {
+     "lat": 28.68396,
+     "lon": 115.85306
+    }
+   },
+   {
+    "city": "Changchun",
+    "state": "Jilin",
+    "country": "China",
+    "facility": "The First Hospital of Jilin University",
+    "geoPoint": {
+     "lat": 43.88,
+     "lon": 125.32278
+    }
+   },
+   {
+    "city": "Shenyang",
+    "state": "Liaoning",
+    "country": "China",
+    "facility": "Liaoning Cancer Hospital and Institute",
+    "geoPoint": {
+     "lat": 41.79222,
+     "lon": 123.43278
+    }
+   },
+   {
+    "city": "Jinan",
+    "state": "Shandong",
+    "country": "China",
+    "facility": "Shandong Cancer Hospital and Institute",
+    "geoPoint": {
+     "lat": 36.66833,
+     "lon": 116.99722
+    }
+   },
+   {
+    "city": "Jinan",
+    "state": "Shandong",
+    "country": "China",
+    "facility": "Shandong Provincial Hospital",
+    "geoPoint": {
+     "lat": 36.66833,
+     "lon": 116.99722
+    }
+   },
+   {
+    "city": "Linyi",
+    "state": "Shandong",
+    "country": "China",
+    "facility": "Linyi Cancer Hospital",
+    "geoPoint": {
+     "lat": 35.06306,
+     "lon": 118.34278
+    }
+   },
+   {
+    "city": "Datong",
+    "state": "Shanxi",
+    "country": "China",
+    "facility": "Shanxi Cancer Hospital",
+    "geoPoint": {
+     "lat": 40.09361,
+     "lon": 113.29139
+    }
+   },
+   {
+    "city": "Xian",
+    "state": "Shanxi",
+    "country": "China",
+    "facility": "The Second Affiliated Hospital of the Chinese People's Liberation Army Air Force Medical University"
+   },
+   {
+    "city": "Chengdu",
+    "state": "Sichuan",
+    "country": "China",
+    "facility": "Sichuan Cancer Hospital",
+    "geoPoint": {
+     "lat": 30.66667,
+     "lon": 104.06667
+    }
+   },
+   {
+    "city": "Huaxi",
+    "state": "Sichuan",
+    "country": "China",
+    "facility": "West China Hospital of Sichuan University",
+    "geoPoint": {
+     "lat": 31.8126,
+     "lon": 107.06024
+    }
+   },
+   {
+    "city": "Tianjin",
+    "state": "Tianjin Municipality",
+    "country": "China",
+    "facility": "Tianjin Medical University Cancer Institute and Hospital",
+    "geoPoint": {
+     "lat": 39.14222,
+     "lon": 117.17667
+    }
+   },
+   {
+    "city": "Hangzhou",
+    "state": "Zhejiang",
+    "country": "China",
+    "facility": "The First Affiliated Hospital, Zhejiang University School of Medicine",
+    "geoPoint": {
+     "lat": 30.29365,
+     "lon": 120.16142
+    }
+   },
+   {
+    "city": "Hangzhou",
+    "state": "Zhejiang",
+    "country": "China",
+    "facility": "Zhejiang Cancer Hospital",
+    "geoPoint": {
+     "lat": 30.29365,
+     "lon": 120.16142
+    }
+   },
+   {
+    "city": "Taizhou",
+    "state": "Zhejiang",
+    "country": "China",
+    "facility": "Taizhou Hospital of Zhejiang Province",
+    "geoPoint": {
+     "lat": 28.66266,
+     "lon": 121.43312
+    }
+   }
+  ]
+ }
+}

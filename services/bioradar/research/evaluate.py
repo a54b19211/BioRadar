@@ -38,9 +38,9 @@ SIGNALS = ("S1", "S2", "S3", "S4")
 PENDING = (None, "fixture", "cde", "first_hand")
 REPLAY = ("now", "fixture", "needs_cde", "needs_filings", "no_source")
 MISS_REASONS = ("no_data", "identity", "out_of_scope", "gate", "no_event", "over_quota", "rule_missing")
-MUST_HAVE = ("NCT07687459", "NDA220425", "NCT07955909")
-COUNTRY_TAG = "country_dependent"
-FIXTURE_SOURCES = ("official_history", "old_backup")
+MUST_HAVE = ("NCT07687459", "NDA 220425", "NCT07955909")
+COUNTRY_TAG = "country"
+FIXTURE_SOURCES = ("official_history", "old_backup", "fabric_current")
 # what the S1 detector reads from a version's facts: the changes it turns into events
 DIFF_FIELDS = (
     "status enrollment enrollment_type primary_outcomes primary_completion_date lead_sponsor has_results"
@@ -59,6 +59,15 @@ def ident_key(text) -> str:
     key = re.sub(r"[\s_]+", "", str(text)).upper()
     match = re.fullmatch(r"(?:NDA|BLA|BL|ANDA)(\d+)", key)
     return match.group(1) if match else key
+
+
+def ids_of(c: dict, related: bool = False) -> list[str]:
+    """The strong ids of a case, flat. The bank writes them as a list, or as {kind: [ids]} (nct, code, ticker,
+    ...); a kind ending in _related is a trial looked at alongside, not the case's own."""
+    ids = c["strong_ids"]
+    if isinstance(ids, dict):
+        return [str(i) for k, v in ids.items() if related or not k.endswith("_related") for i in v]
+    return [str(i) for i in ids]
 
 
 def _day(value, name):
@@ -83,8 +92,8 @@ def _check_case(c: dict) -> None:
         raise BankError(f"{cid}: pending or replay out of range")
     if c["source_level"] not in ("first_hand", "second_hand"):
         raise BankError(f"{cid}: source_level")
-    if not c["strong_ids"] or not isinstance(c["strong_ids"], list):
-        raise BankError(f"{cid}: strong_ids must be a list that is not empty")
+    if not isinstance(c["strong_ids"], (list, dict)) or not ids_of(c):
+        raise BankError(f"{cid}: strong_ids must be a list, or kinds of lists, that is not empty")
     for key in ("rule_basis", "tags"):
         if not isinstance(c.get(key, []), list):
             raise BankError(f"{cid}: {key} must be a list")
@@ -107,6 +116,9 @@ def load_bank(path=None) -> tuple[list[dict], str, str | None]:
     if not isinstance(cases, list):
         raise BankError("the bank has no 'cases' list")
     for c in cases:
+        for key in ("pending", "frozen_after", "event_date"):
+            if c.get(key) == "":  # an empty string and null both mean "not set"
+                c[key] = None
         _check_case(c)
     ids = [c["id"] for c in cases]
     if len(set(ids)) != len(ids):
@@ -114,15 +126,12 @@ def load_bank(path=None) -> tuple[list[dict], str, str | None]:
     return cases, hashlib.sha256(raw).hexdigest(), doc.get("bank_version")
 
 
-def is_scored(c) -> bool:
-    return not c["pending"] and c["expect_card"] != "disputed"
-
-
 def check_bank(cases: list[dict]) -> dict:
     """The numbers of acceptance A1."""
-    scored = [c for c in cases if is_scored(c)]
-    ids = {ident_key(i) for c in cases for i in c["strong_ids"]}
-    must = {k: k in ids for k in MUST_HAVE}
+    # a scored question is any that is not disputed; one still pending counts here and not in the two groups
+    scored = [c for c in cases if c["expect_card"] != "disputed"]
+    ids = {ident_key(i) for c in cases for i in ids_of(c, True)}
+    must = {k: ident_key(k) in ids for k in MUST_HAVE}
     must["taiwan_case"] = any("taiwan" in (c.get("tags") or []) for c in cases)
     out = {
         "cases": len(cases),
@@ -147,7 +156,7 @@ def case_print(c: dict) -> dict:
     return {
         "tags": sorted(c.get("tags") or []),
         "event_date": c["event_date"],
-        "strong_ids": sorted(ident_key(i) for i in c["strong_ids"]),
+        "strong_ids": sorted(ident_key(i) for i in ids_of(c, True)),
     }
 
 
@@ -180,6 +189,8 @@ def _at(day: date) -> datetime:
 STAMPS = {
     "official_history": ("copied_by", "copied_at", "version_no", "last_update_post_date"),
     "old_backup": ("copied_by", "copied_at", "collected_at", "last_update_post_date"),
+    # the same version as the one in the old backup (same update-posted date), read from Fabric's current copy
+    "fabric_current": ("copied_by", "copied_at", "last_update_post_date"),
 }
 
 
@@ -231,7 +242,7 @@ def check_fixtures(cases: list[dict], root=None) -> dict:
 
 
 def _ncts(c) -> list[str]:
-    return [str(i).upper() for i in c["strong_ids"] if str(i).upper().startswith("NCT")]
+    return [i.upper() for i in ids_of(c) if i.upper().startswith("NCT")]
 
 
 def _canon(value) -> str:
@@ -541,13 +552,19 @@ def _bucket(c, verdict: str) -> str:
 
 def judge(c, src, root=None) -> dict:
     """The verdict on one case. Nothing here reads the clock."""
-    as_of = as_of_of(c)
+    dated = c["event_date"] is not None  # a case without an event date (still pending) has no as_of
+    as_of = as_of_of(c) if dated else None
     missing = modules_missing(c)
     runner = RUNNERS.get(c["signal"])
-    if runner is None or missing:
+    # an empty rule_basis says no module would push this kind of event: the replay column decides
+    if not dated:
+        out = {"unjudged": "no_data"}
+    elif missing or (runner is None and c["rule_basis"]):
         out = {"rule_missing": True, "missing_modules": missing or [f"runner:{c['signal']}"]}
-    elif c["replay"] != "now" and c["replay"] != "fixture":
+    elif c["replay"] not in ("now", "fixture"):
         out = {"unjudged": "no_data"}  # waiting for a source (CDE, filings) or none exists
+    elif runner is None:
+        out = {"rule_missing": True, "missing_modules": [f"runner:{c['signal']}"]}
     else:
         out = runner(c, as_of, src, root)
     verdict = _verdict(out)
@@ -557,8 +574,8 @@ def judge(c, src, root=None) -> dict:
         "expect_card": c["expect_card"],
         "verdict": verdict,
         "bucket": _bucket(c, verdict),
-        "as_of": as_of.isoformat(),
-        "target_week": target_week(c).isoformat(),
+        "as_of": as_of.isoformat() if dated else None,
+        "target_week": target_week(c).isoformat() if dated else None,
         "frozen_after": c["frozen_after"],
         **{
             k: out[k]

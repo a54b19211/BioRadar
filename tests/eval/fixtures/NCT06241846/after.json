@@ -1,0 +1,490 @@
+{
+ "source": "fabric_current",
+ "copied_by": "Claude-Opus (BioRadar rebuild)",
+ "copied_at": "2026-11-30",
+ "last_update_post_date": "2026-11-23",
+ "facts": {
+  "status": "RECRUITING",
+  "enrollment": 100,
+  "enrollment_type": "ESTIMATED",
+  "primary_outcomes": [
+   {
+    "measure": "Objective response rate (ORR) by RECIST1.1 and PCWG3 criteria per investigators' review",
+    "timeFrame": "Approximately within 36 months",
+    "description": "defined as percentage of participants with confirmed best overall response of confirmed complete response (CR) or partial response (PR) to treatment"
+   },
+   {
+    "measure": "Radiographic progression free survival (rPFS), and rPFS rate at 3/6 months by RECIST1.1 and PCWG3 criteria per investigators' review",
+    "timeFrame": "Approximately within 36 months",
+    "description": "defined as the time from the date of first administration to first documented progressive disease (PD) per RECIST1.1 and PCWG3 or death from any cause, whichever occurs first."
+   },
+   {
+    "measure": "Recommended dose of YL201 for the pivotal clinical trial.",
+    "timeFrame": "Approximately within 36 months"
+   }
+  ],
+  "primary_completion_date": "2027-12-31",
+  "primary_completion_date_type": "ESTIMATED",
+  "lead_sponsor": {
+   "name": "MediLink Therapeutics (Suzhou) Co., Ltd.",
+   "class": "INDUSTRY"
+  },
+  "has_results": false,
+  "interventions": [
+   {
+    "name": "YL201 for Injection",
+    "type": "DRUG",
+    "description": "Patients will be treated with YL201 intravenous (IV) infusion once every 3 weeks on Day 1 or twice every 3 weeks on Day 1 and Day 8 during a 3-week (21-day) cycle.",
+    "armGroupLabels": [
+     "Part 1",
+     "Part2"
+    ]
+   }
+  ],
+  "phase": [
+   "PHASE2"
+  ],
+  "design_info": {
+   "allocation": "NON_RANDOMIZED",
+   "maskingInfo": {
+    "masking": "NONE"
+   },
+   "primaryPurpose": "TREATMENT",
+   "interventionModel": "SINGLE_GROUP"
+  },
+  "locations": [
+   {
+    "city": "Hefei",
+    "state": "Anhui",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Anhui Provincial Hospital",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "city": "Hefei",
+    "state": "Anhui",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "The Second Affiliated Hospital of Anhui Medical University",
+    "geoPoint": {
+     "lat": 31.86389,
+     "lon": 117.28083
+    }
+   },
+   {
+    "city": "Beijing",
+    "state": "Beijing Municipality",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Peking University First Hospital",
+    "geoPoint": {
+     "lat": 39.9075,
+     "lon": 116.39723
+    }
+   },
+   {
+    "city": "Beijing",
+    "state": "Beijing Municipality",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Peking University Third Hospital",
+    "geoPoint": {
+     "lat": 39.9075,
+     "lon": 116.39723
+    }
+   },
+   {
+    "city": "Hunan",
+    "state": "Changsha",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Hunan Cancer Hospital",
+    "geoPoint": {
+     "lat": 32.92741,
+     "lon": 120.18021
+    }
+   },
+   {
+    "city": "Chongqing",
+    "state": "Chongqing Municipality",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Chongqing University Cancer Hospital",
+    "geoPoint": {
+     "lat": 29.56026,
+     "lon": 106.55771
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Guangzhou",
+    "state": "Guangdong",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "Sun Yat-Sen University Cancer Center",
+    "geoPoint": {
+     "lat": 23.11667,
+     "lon": 113.25
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Harbin",
+    "state": "Heilongjiang",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "Harbin Medical University Cancer Hospital",
+    "geoPoint": {
+     "lat": 45.75,
+     "lon": 126.65
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Zhengzhou",
+    "state": "Henan",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Zhengzhou University",
+    "geoPoint": {
+     "lat": 34.75778,
+     "lon": 113.64861
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Wuhan",
+    "state": "Hubei",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "Union Hospital of Huazhong University of Science and Technology Tongji Medical College",
+    "geoPoint": {
+     "lat": 30.58333,
+     "lon": 114.26667
+    }
+   },
+   {
+    "city": "Nanjing",
+    "state": "Jiangsu",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Nanjing Drum Tower hospital",
+    "geoPoint": {
+     "lat": 32.06167,
+     "lon": 118.77778
+    }
+   },
+   {
+    "city": "Nantong",
+    "state": "Jiangsu",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Nantong Tumor Hospital",
+    "geoPoint": {
+     "lat": 32.03028,
+     "lon": 120.87472
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Shenyang",
+    "state": "Liaoning",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "Liaoning Cancer Hospital",
+    "geoPoint": {
+     "lat": 41.79222,
+     "lon": 123.43278
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Shenyang",
+    "state": "Liaoning",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of China Medical University",
+    "geoPoint": {
+     "lat": 41.79222,
+     "lon": 123.43278
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Jinan",
+    "state": "Shandong",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "Shandong Tumor Hospital",
+    "geoPoint": {
+     "lat": 36.66833,
+     "lon": 116.99722
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Shanghai",
+    "state": "Shanghai Municipality",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "Zhongshan Hospital of Fudan University",
+    "geoPoint": {
+     "lat": 31.22222,
+     "lon": 121.45806
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Chengdu",
+    "state": "Sichuan",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "Sichuan Provincial People's Hospital",
+    "geoPoint": {
+     "lat": 30.66667,
+     "lon": 104.06667
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Chengdu",
+    "state": "Sichuan",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "West China Hospital of Sichuan University",
+    "geoPoint": {
+     "lat": 30.66667,
+     "lon": 104.06667
+    }
+   },
+   {
+    "city": "Tianjin",
+    "state": "Tianjin Municipality",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The Second Hospital of Tianjin Medical University",
+    "geoPoint": {
+     "lat": 39.14222,
+     "lon": 117.17667
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Hangzhou",
+    "state": "Zhejiang",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Zhejiang University School of Medicine",
+    "geoPoint": {
+     "lat": 30.29365,
+     "lon": 120.16142
+    }
+   },
+   {
+    "zip": "250117",
+    "city": "Hangzhou",
+    "state": "Zhejiang",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Coordinator Clinical operation director",
+      "role": "CONTACT",
+      "email": "RA@medilinkthera.com"
+     }
+    ],
+    "facility": "Zhejiang Provincial People's Hospital",
+    "geoPoint": {
+     "lat": 30.29365,
+     "lon": 120.16142
+    }
+   },
+   {
+    "city": "Ningbo",
+    "state": "Zhejiang",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Ningbo Yinzhou No.2 Hospital",
+    "geoPoint": {
+     "lat": 29.87819,
+     "lon": 121.54945
+    }
+   },
+   {
+    "city": "Wenzhou",
+    "state": "Zhejiang",
+    "status": "NOT_YET_RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "The First Affiliated Hospital of Wenzhou Medical University",
+    "geoPoint": {
+     "lat": 27.99942,
+     "lon": 120.66682
+    }
+   },
+   {
+    "city": "Shanghai",
+    "status": "RECRUITING",
+    "country": "China",
+    "contacts": [
+     {
+      "name": "Site Coordinator",
+      "role": "CONTACT"
+     }
+    ],
+    "facility": "Fudan University Shanghai Cancer Center",
+    "geoPoint": {
+     "lat": 31.22222,
+     "lon": 121.45806
+    }
+   }
+  ]
+ }
+}
