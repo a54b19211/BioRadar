@@ -39,6 +39,18 @@ def fresh_db():
     yield
 
 
+PROXY_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
+
+
+@pytest.fixture(autouse=True)
+def no_proxy_env(monkeypatch):
+    """A login shell may set proxy variables (a socks5h one needs a package the venv does not have), which
+    httpx.Client reads when it is built: the result of a test must not depend on the shell that ran it."""
+    for name in PROXY_VARS:
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+
+
 CURRENT_PLANNER = {
     "status": "ok",
     "version": "0.2.0",
