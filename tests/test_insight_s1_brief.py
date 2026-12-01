@@ -151,18 +151,18 @@ def test_listed_rows_say_what_did_not_pass(client):
         "nct": "NCT1",
         "title": "t NCT1",
         "sponsor": "S NCT1",
-        "phase": "PHASE2/PHASE3",
+        "phase": "二/三期",
         "event_date": "2026-11-24",
         "events": ["主要完成日期推迟"],
         "not_passed": rows["NCT1"]["not_passed"],
         "url": "http://x/NCT1",
     }
     other = get(client, "2026-11-16").json()["listed"][0]
-    assert other["events"] == ["状态变为 TERMINATED", "计划人数下调", "状态变为 SUSPENDED"]
+    assert other["events"] == ["状态变为 已终止", "预计人数下调", "状态变为 已暂停"]
 
 
 def test_the_event_name_is_shared_with_the_card_why():
-    assert cards.event_text("status:WITHDRAWN") == "状态变为 WITHDRAWN"
+    assert cards.event_text("status:WITHDRAWN") == "状态变为 已撤回"
     assert cards.event_text("sponsor_change") == "申办方变更"
 
 
@@ -202,7 +202,7 @@ def test_ledger_has_six_groups_each_signal_in_the_first_that_fits(client):
         "nct": "NCT03",
         "title": "t NCT03",
         "sponsor": "S NCT03",
-        "phase": "PHASE2/PHASE3",
+        "phase": "二/三期",
         "event_date": "2026-11-01",
         "weights": ["key_trial"],
     }

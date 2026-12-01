@@ -10,6 +10,7 @@ and the current version's text. The model writes; it never decides what is pushe
 import argparse
 import json
 import logging
+import re
 from datetime import UTC, date, datetime, timedelta
 
 from pydantic import BaseModel, Field
@@ -21,13 +22,14 @@ from bioradar.adapters.atlas import Atlas
 from bioradar.adapters.fabric import Fabric
 from bioradar.config import settings
 from bioradar.research import detectors
+from bioradar.vocab import phase_zh, zh
 
 log = logging.getLogger("bioradar")
 
 TRIGGER_TEXT = {
     "new_registration": "新登记",
-    "enrollment_cut": "计划人数下调",
-    "under_enrolled": "实际入组低于计划",
+    "enrollment_cut": "预计人数下调",
+    "under_enrolled": "实际入组低于预计",
     "primary_outcome_swap": "主要终点有增删",
     "primary_outcome_wording": "主要终点只改了写法",
     "completion_delay": "主要完成日期推迟",
@@ -40,8 +42,8 @@ TRIGGER_TEXT = {
 
 
 def event_text(kind: str) -> str:
-    """An event's Chinese name; a status the table does not know reads as 状态变为 <status>."""
-    return TRIGGER_TEXT.get(kind, "状态变为 " + kind.split(":")[-1])
+    """An event's Chinese name; a status the table does not know reads as 状态变为 <status in Chinese>."""
+    return TRIGGER_TEXT.get(kind) or "状态变为 " + zh("status", kind.split(":")[-1])
 
 
 MAX_FAILED = 3
@@ -70,9 +72,12 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 2. 推断句写成"可能……"，只能建立在卡里的事实句上，标出用了哪几条事实句。
 3. 登记状态或字段改变本身不等于药物失败、疗效或安全结论；要给出其他可能的解释（反面）。
 4. 不打分，不预测概率。中文，简洁。
-5. "实际入组低于计划"和"计划人数下调"是两回事，按事件类型如实写。
+5. "实际入组低于预计"和"预计人数下调"是两回事，按事件类型如实写。
 6. template_facts 是程序按差分写好的事实句，照原样保留，不要改写；你另写的事实句最多 3 条。
-7. "疑似首个三期"只是按药名和疾病编码在美国登记库查出来的结果，不能写成"全球首个""首创"。"""
+7. 入组人数的“预计/实际”照 m1 写：登记写的是实际就不要写“是否达到计划”或“计划 N 人”。
+8. 缺口最多写 3 条，每条必须是这个试验具体缺的材料或信息（对照 m1 里两版的旧值和新值来想）；
+   "是否完成随访""是否完成主要终点评估"这类对任何试验都能说的话不要写。
+9. "疑似首个三期"只是按药名和疾病编码在美国登记库查出来的结果，不能写成"全球首个""首创"。"""
 
 
 NONE_TEXT = "无"
@@ -97,6 +102,7 @@ GAP_PREFIXES = (
 )
 GAP_DAYS = 90
 MAX_MODEL_FACTS = 3
+MAX_MODEL_GAPS = 3
 MAX_CITIES = 5
 
 
@@ -168,6 +174,9 @@ def _other_fields(signal: dict, shown: set) -> str:
     return "，".join(out) or NONE_TEXT
 
 
+SOURCE_NOTE = "官方网站只显示最新一版，上一版以我们当时存下的原件为准"
+
+
 def m1_text(signal: dict, current: dict | None, previous: dict | None) -> str:
     """Material m1 written by the program, line by line (M2-R1): ids and dates, the row(s) of each deviation
     event (the same function writes the template sentence, so every value of it is here), the other changed
@@ -180,7 +189,15 @@ def m1_text(signal: dict, current: dict | None, previous: dict | None) -> str:
         f"我们看到本版：{_beijing_day(seen)}",
         f"版本号：上一版 {signal.get('from_version_id') or NONE_TEXT}，本版 {signal['version_id']}",
     ]
-    parts = _parts(signal)
+    if signal.get("url"):
+        lines.append(f"原文网址：{signal['url']}")
+    lines.append(
+        f"采集日：上一版 {_beijing_day((previous or {}).get('first_seen_at')) if previous else NONE_TEXT}，"
+        f"本版 {_beijing_day(seen)}；{SOURCE_NOTE}"
+    )
+    parts = _parts(signal, _facts_of(current))
+    if parts:
+        lines.append("两版差别（旧 → 新）：")
     for p in parts:
         lines += p["rows"]
     lines.append(f"同一次更新里还改了：{_other_fields(signal, {f for p in parts for f in p['fields']})}")
@@ -189,9 +206,18 @@ def m1_text(signal: dict, current: dict | None, previous: dict | None) -> str:
 
 def materials(signal: dict, current: dict | None = None, previous: dict | None = None) -> list[dict]:
     """m1: the program's own account of the change; m2: the current version's text. Both name the version."""
-    out = [{"id": "m1", "version_id": signal["version_id"], "text": m1_text(signal, current, previous)}]
+    url = signal.get("url")
+    out = [
+        {
+            "id": "m1",
+            "version_id": signal["version_id"],
+            "url": url,
+            "text": m1_text(signal, current, previous),
+        }
+    ]
     if signal.get("text"):
-        out.append({"id": "m2", "version_id": signal["version_id"], "text": signal["text"][:MATERIAL_CHARS]})
+        text = signal["text"][:MATERIAL_CHARS]
+        out.append({"id": "m2", "version_id": signal["version_id"], "url": url, "text": text})
     return out
 
 
@@ -220,19 +246,106 @@ def _stop_reason(diff: list[dict]) -> str | None:
     return None
 
 
-def _delay_parts(e, head, diff):
-    detail = e.get("detail") or {}
-    days, o, n = detail.get("days"), _plain(e.get("old")), _plain(e.get("new"))
-    month = detail.get("precision") == "month"
-    push = f"推迟约 {days} 天" if month else f"推迟 {days} 天"
-    note = f"{push}，只有年月的日期按当月 1 日算" if month else push
-    text = f"{head}把主要完成日期从 {o} 改为 {n}，{push}。"
-    return [f"主要完成日期：{o} → {n}（{note}）"], text, [o, n, str(days)], []
+YEAR_ZH = {1: "一", 2: "两"}
+DATE_FIELD = "primary_completion_date"
 
 
-def _stop_parts(e, head, diff):
-    o, n, reason = _plain(e.get("old")), _plain(e.get("new")), _stop_reason(diff)
-    rows, text, values, extra = [f"试验状态：{o} → {n}"], f"{head}把试验状态从 {o} 改为 {n}。", [o, n], []
+def _type_pair(diff: list[dict], facts: dict, field: str) -> tuple:
+    """(old type, new type) of a typed field ("enrollment", "primary_completion_date"): the type's own
+    change in the diff, else the type the version has (the same on both sides)."""
+    name = f"{field}_type"
+    for c in diff:
+        if c.get("field") == name:
+            return detectors._value(c.get("old_value")), detectors._value(c.get("new_value"))
+    here = (facts or {}).get(name)
+    return here, here
+
+
+def _type_word(kind) -> str:
+    """预计 / 实际 for a registry type, empty for none or one the table does not know."""
+    return zh("value_type", kind) if kind in ("ESTIMATED", "ACTUAL") else ""
+
+
+def _with_type(value, kind) -> str:
+    word = _type_word(kind)
+    return f"{value}（{word}）" if word else str(value)
+
+
+def _ymd(text) -> tuple | None:
+    found = re.fullmatch(r"(\d{4})-(\d{2})(?:-(\d{2}))?", str(text))
+    return None if found is None else (int(found[1]), int(found[2]), int(found[3]) if found[3] else None)
+
+
+def _span(months: int) -> str:
+    years, rest = divmod(months, 12)
+    if not years:
+        return f"约 {rest} 个月"
+    year_text = f"约{YEAR_ZH.get(years, years)}年"
+    return f"{year_text} {rest} 个月" if rest else year_text
+
+
+def shift_text(old, new) -> str | None:
+    """How far the date moved, by the precision of the two dates: both to the day, a number of days; one of
+    them only to the month, about so many months (a whole year is 约一年) with the note that the registry is
+    exact to the month only. None when the dates are not both readable, or equal."""
+    a, b = _ymd(old), _ymd(new)
+    if a is None or b is None or a == b:
+        return None
+    if a[2] is not None and b[2] is not None:
+        days = (date(*b) - date(*a)).days
+        return f"{'推迟' if days > 0 else '提前'} {abs(days)} 天"
+    months = (b[0] - a[0]) * 12 + b[1] - a[1]
+    if months == 0:
+        return "只是同一个月内的调整（登记只精确到月）"
+    return f"{'推迟' if months > 0 else '提前'}{_span(abs(months))}（登记只精确到月）"
+
+
+def _date_core(old, new, old_type, new_type) -> tuple[str, str, list[str]]:
+    """(sentence after the head, m1 row, the values in the sentence) of a completion-date change."""
+    o, n = _plain(old), _plain(new)
+    shift = shift_text(o, n)
+    old_text = _with_type(o, old_type)
+    after = f"主要完成日期由 {old_text}{'' if old_text.endswith('）') else ' '}改为 {_with_type(n, new_type)}"
+    row = f"主要完成日期：{_with_type(o, old_type)} → {_with_type(n, new_type)}"
+    values = [o, n]
+    if shift:
+        after, row = f"{after}，{shift}", f"{row}；{shift}"
+        values.append(shift)
+    return after, row, values
+
+
+def _enrollment_after(o, n, old_type, new_type) -> str:
+    kinds = (old_type, new_type)
+    if kinds == ("ESTIMATED", "ACTUAL"):
+        return f"入组人数由预计 {o} 人改为实际 {n} 人"
+    if kinds == ("ACTUAL", "ACTUAL"):
+        return f"实际入组人数由 {o} 人改为 {n} 人"
+    if kinds == ("ESTIMATED", "ESTIMATED"):
+        return f"预计入组人数由 {o} 人改为 {n} 人"
+    if kinds == ("ACTUAL", "ESTIMATED"):
+        return f"入组人数由实际 {o} 人改回预计 {n} 人"
+    return f"入组人数由 {o} 人改为 {n} 人"
+
+
+def _enrollment_core(o, n, old_type, new_type, tail: str = "") -> tuple[str, str, list[str]]:
+    row = f"入组人数：{_with_type(o, old_type)} → {_with_type(n, new_type)}{tail}"
+    return _enrollment_after(o, n, old_type, new_type) + tail, row, [str(o), str(n)]
+
+
+def _status_core(old, new) -> tuple[str, str, list[str]]:
+    o, n = zh("status", _plain(old)), zh("status", _plain(new))
+    return f"试验状态由“{o}”改为“{n}”", f"试验状态：{o} → {n}", [o, n]
+
+
+def _delay_parts(e, head, diff, facts):
+    old_type, new_type = _type_pair(diff, facts, DATE_FIELD)
+    after, row, values = _date_core(e.get("old"), e.get("new"), old_type, new_type)
+    return [row], f"{head}{after}。", values, [f"{DATE_FIELD}_type"]
+
+
+def _stop_parts(e, head, diff, facts):
+    after, row, values = _status_core(e.get("old"), e.get("new"))
+    rows, text, extra, reason = [row], f"{head}{after}。", [], _stop_reason(diff)
     if reason:
         rows.append(f"登记的停止原因（why_stopped）：{reason}")
         text += f'登记的停止原因是："{reason}"。'
@@ -241,19 +354,16 @@ def _stop_parts(e, head, diff):
     return rows, text, values, extra
 
 
-def _enrollment_parts(e, head, diff):
+def _enrollment_parts(e, head, diff, facts):
     old, new = e.get("old"), e.get("new")
     pct = str(_percent(old, new))
-    if e.get("kind") == "enrollment_cut":
-        row = f"入组人数：{old}（预计）→ {new}（预计），下调 {pct}%"
-        text = f"{head}把计划入组人数从 {old} 改为 {new}，下调 {pct}%，人数类型仍是预计。"
-    else:
-        row = f"入组人数：{old}（预计）→ {new}（实际），比预计少 {pct}%"
-        text = f"{head}把入组人数由预计 {old} 人改为实际 {new} 人，比预计少 {pct}%。"
-    return [row], text, [str(old), str(new), pct], []
+    old_type, new_type = _type_pair(diff, facts, "enrollment")
+    tail = f"，下调 {pct}%" if e.get("kind") == "enrollment_cut" else f"，比预计少 {pct}%"
+    after, row, values = _enrollment_core(old, new, old_type, new_type, tail)
+    return [row], f"{head}{after}。", [*values, pct], ["enrollment_type"]
 
 
-def _swap_parts(e, head, diff):
+def _swap_parts(e, head, diff, facts):
     detail = e.get("detail") or {}
     added, removed = leftover_outcomes(detail.get("added") or [], detail.get("removed") or [])
     a, r = "；".join(added) or NONE_TEXT, "；".join(removed) or NONE_TEXT
@@ -261,12 +371,12 @@ def _swap_parts(e, head, diff):
     return [f"主要终点：新增 {a}；删去 {r}"], text, [*added, *removed], []
 
 
-def _sponsor_parts(e, head, diff):
+def _sponsor_parts(e, head, diff, facts):
     o, n = _plain(e.get("old")), _plain(e.get("new"))
     return [f"主申办方：{o} → {n}"], f"{head}主申办方由 {o} 改为 {n}。", [o, n], []
 
 
-def _mnc_new_parts(e, head, diff):
+def _mnc_new_parts(e, head, diff, facts):
     names = "、".join(e.get("new") or [])
     return [f"合作方：新增 {names}"], f"{head}合作方栏新增 {names}。", [names], []
 
@@ -309,38 +419,78 @@ PARTS = {
 }
 
 
-def _parts_of(e: dict, day: str, diff: list[dict]) -> dict | None:
+def _parts_of(e: dict, day: str, diff: list[dict], facts: dict) -> dict | None:
     """For one deviation event: its m1 row(s), its template sentence (M2-R2) and the values filled into the
     sentence, all from one place so that the sentence and the row say the same. None: no template for it."""
     build = PARTS.get(e.get("kind"))
     if build is None:
         return None
-    rows, text, values, extra = build(e, f"登记方在 {day} 公布的更新中，", diff)
+    rows, text, values, extra = build(e, f"登记方在 {day} 公布的更新中，", diff, facts)
     return {"rows": rows, "text": text, "values": [day, *values], "fields": [e.get("field"), *extra]}
 
 
-def _parts(signal: dict) -> list[dict]:
-    """The parts of the deviation and upgrade events, in event order (first_phase3 gives one per pair)."""
-    day, out = signal.get("event_date") or NONE_TEXT, []
+def _change(diff: list[dict], field: str) -> dict | None:
+    return next((c for c in diff if c.get("field") == field and c.get("material")), None)
+
+
+def _part(head: str, after: str, row: str, values: list[str], fields: list[str]) -> dict:
+    return {"rows": [row], "text": f"{head}{after}。", "values": values, "fields": fields}
+
+
+def _watched_parts(signal: dict, facts: dict, covered: set, day: str) -> list[dict]:
+    """The three fields the radar watches (completion date, status, enrollment) that changed between the two
+    versions and are not already written for an event: each as old -> new, from the registry diff alone."""
+    diff, head, out = signal.get("diff") or [], f"登记方在 {day} 公布的更新中，", []
+    date_change = _change(diff, DATE_FIELD)
+    if date_change and DATE_FIELD not in covered:
+        old, new = (detectors._value(date_change.get(k)) for k in ("old_value", "new_value"))
+        after, row, values = _date_core(old, new, *_type_pair(diff, facts, DATE_FIELD))
+        out.append(_part(head, after, row, [day, *values], [DATE_FIELD, f"{DATE_FIELD}_type"]))
+    status = _change(diff, "status")
+    if status and "status" not in covered:
+        old, new = (detectors._value(status.get(k)) for k in ("old_value", "new_value"))
+        after, row, values = _status_core(old, new)
+        out.append(_part(head, after, row, [day, *values], ["status"]))
+    count, kind = _change(diff, "enrollment"), _change(diff, "enrollment_type")
+    if (count or kind) and "enrollment" not in covered:
+        here = facts.get("enrollment")
+        old = detectors._value(count.get("old_value")) if count else here
+        new = detectors._value(count.get("new_value")) if count else here
+        if detectors._is_int(old) and detectors._is_int(new):
+            after, row, values = _enrollment_core(old, new, *_type_pair(diff, facts, "enrollment"))
+            out.append(_part(head, after, row, [day, *values], ["enrollment", "enrollment_type"]))
+    return out
+
+
+def _parts(signal: dict, facts: dict | None = None) -> list[dict]:
+    """The parts of the deviation and upgrade events, in event order (first_phase3 gives one per pair), then
+    the watched fields that changed without being an event. `facts` are the current version's."""
+    day, out, facts = signal.get("event_date") or NONE_TEXT, [], facts or {}
     for e in signal.get("events") or []:
         if e.get("kind") == "first_phase3":
             out += _first_phase3_parts(signal)
         elif e.get("class") in ("deviation", "upgrade"):
-            part = _parts_of(e, day, signal.get("diff") or [])
+            part = _parts_of(e, day, signal.get("diff") or [], facts)
             out += [part] if part else []
-    return out
+    covered = {f for p in out for f in p["fields"]}
+    return out + _watched_parts(signal, facts, covered, day)
 
 
-def template_facts_with_values(signal: dict) -> list[tuple[dict, list[str]]]:
-    """(fact sentence, the values filled into it) per deviation event the table covers, f1 on, citing m1."""
+def _facts_of(current: dict | None) -> dict:
+    return (current or {}).get("facts") or {}
+
+
+def template_facts_with_values(signal: dict, current: dict | None = None) -> list[tuple[dict, list[str]]]:
+    """(fact sentence, the values filled into it) per event the table covers and per watched field that
+    changed, f1 on, citing m1."""
     return [
         ({"id": f"f{i}", "kind": "fact", "text": p["text"], "cites": ["m1"], "uses": []}, p["values"])
-        for i, p in enumerate(_parts(signal), 1)
+        for i, p in enumerate(_parts(signal, _facts_of(current)), 1)
     ]
 
 
-def template_facts(signal: dict) -> list[dict]:
-    return [fact for fact, _ in template_facts_with_values(signal)]
+def template_facts(signal: dict, current: dict | None = None) -> list[dict]:
+    return [fact for fact, _ in template_facts_with_values(signal, current)]
 
 
 def missing_values(pairs: list[tuple[dict, list[str]]], m1: str) -> list[str]:
@@ -371,8 +521,23 @@ def _key_trial_line(signal: dict, facts: dict) -> str:
     phase = facts.get("phase")
     if "PHASE3" in (phase if isinstance(phase, list) else [phase]):
         return "关键试验：三期"
-    planned = detectors._planned(facts, {"changes": signal.get("diff") or []})
-    return f"关键试验：随机对照，计划 {NONE_TEXT if planned is None else planned} 人"
+    size, kind = _planned_typed(signal, facts)
+    if size is None:
+        return "关键试验：随机对照，入组人数未登记"
+    return f"关键试验：随机对照，{_type_word(kind)}入组 {size} 人"
+
+
+def _planned_typed(signal: dict, facts: dict) -> tuple:
+    """The enrollment the key-trial rule goes by (the larger of the two versions, detectors._planned) with the
+    type (estimated / actual) of the version it comes from; the current version first on a tie."""
+    diff = signal.get("diff") or []
+    found = [(facts.get("enrollment"), facts.get("enrollment_type"))]
+    old_type = _type_pair(diff, facts, "enrollment")[0]
+    found += [
+        (detectors._value(c.get("old_value")), old_type) for c in diff if c.get("field") == "enrollment"
+    ]
+    found = [x for x in found if detectors._is_int(x[0])]
+    return max(found, key=lambda x: x[0]) if found else (None, None)
 
 
 def _mnc_line(facts: dict) -> str:
@@ -413,17 +578,63 @@ def _abroad_line(facts: dict, trial: dict) -> str:
     return f"走出去：试验点含 {'、'.join(shown)}"
 
 
+def _event_gate_text(e: dict, rule: dict) -> str:
+    """One event as the last part of the gate sentence, with the rule's figure."""
+    dev = rule["events"]["deviation"]
+    kind = e.get("kind")
+    if kind == "completion_delay":
+        return f"主要完成日期推迟 {dev['primary_completion_delay_days']} 天以上"
+    ratio = round(dev["enrollment_drop_ratio"] * 100)
+    if kind == "enrollment_cut":
+        return f"预计入组人数下调 {ratio}% 以上"
+    if kind == "under_enrolled":
+        return f"实际入组人数比预计少 {ratio}% 以上"
+    if kind in detectors.STOPPED:
+        return f"试验状态变为“{zh('status', kind.split(':')[-1])}”"
+    return event_text(kind)
+
+
+def gate_sentence(signal: dict, facts: dict) -> str:
+    """The gates the signal went through, in one plain sentence: in scope; has weight; the event (the rule's
+    figures come from s1.json)."""
+    rule = detectors.rules("s1")
+    trial = signal.get("trial") or {}
+    scope = signal.get("scope") or {}
+    reach = [phase_zh(trial.get("phase"))]
+    reach += ["中国申办方"] * bool(scope.get("china_sponsor"))
+    reach += ["江苏有试验点"] * bool(scope.get("jiangsu_site"))
+    key = rule["object_gate"]["weights"]["key_trial"]
+    weight_text = {
+        "key_trial": "关键试验（三期）"
+        if "PHASE3" in (trial.get("phase") or [])
+        else f"关键试验（随机对照、入组不少于 {key['randomized_min_enrollment']} 人）",
+        "mnc_partner": "合作方有跨国药企",
+        "jiangsu_site": "江苏有试验点",
+        "going_abroad": "走出去（境外有试验点）",
+    }
+    weights = [weight_text[w] for w in (signal.get("gate") or {}).get("weights") or [] if w in weight_text]
+    events = [
+        _event_gate_text(e, rule)
+        for e in signal.get("events") or []
+        if e.get("class") in ("deviation", "upgrade")
+    ]
+    out = [f"进范围：{'、'.join(reach)}", f"有份量：{'、'.join(weights) or NONE_TEXT}"]
+    return "；".join([*out, f"事件：{'、'.join(events)}"] if events else out)
+
+
 def why(signal: dict, current: dict | None) -> list[str]:
-    """为什么值得看, all by the program (M2-R3): the object, the sponsor, one line of evidence per weight the
-    gate found, one line per event, and the fixed last line."""
+    """为什么值得看, all by the program (M2-R3): the gates it went through in one sentence, the object, the
+    sponsor, one line of evidence per weight the gate found, and the fixed last line."""
     facts = (current or {}).get("facts") or {}
     trial = signal.get("trial") or {}
     sponsor = trial.get("sponsor") or {}
     lead = facts.get("lead_sponsor")
     klass = (lead.get("class") if isinstance(lead, dict) else None) or "未登记"
     out = [
-        f"对象：{_drug_types(facts)}试验，{'/'.join(trial.get('phase') or [])}",
-        f"申办方：{sponsor.get('name')}（登记库类别 {klass}）；{_sponsor_origin(sponsor)}",
+        gate_sentence(signal, facts),
+        f"对象：{_drug_types(facts)}试验，{phase_zh(trial.get('phase'))}",
+        f"申办方：{sponsor.get('name')}（登记库类别 {zh('sponsor_class', klass)}）；"
+        f"{_sponsor_origin(sponsor)}",
     ]
     lines = {
         "key_trial": lambda: _key_trial_line(signal, facts),
@@ -432,7 +643,6 @@ def why(signal: dict, current: dict | None) -> list[str]:
         "going_abroad": lambda: _abroad_line(facts, trial),
     }
     out += [lines[w]() for w in (signal.get("gate") or {}).get("weights") or [] if w in lines]
-    out += [event_text(e["kind"]) for e in signal.get("events") or []]
     return [*out, WHY_LAST]
 
 
@@ -500,7 +710,7 @@ def write_card(s, signal: dict, current: dict | None = None, previous: dict | No
     """One card for one signal: {status, body, check, materials, model}. `current` and `previous` are the
     two versions' Fabric documents (previous None for a first version)."""
     mats = materials(signal, current, previous)
-    pairs = template_facts_with_values(signal)
+    pairs = template_facts_with_values(signal, current)
     facts = [fact for fact, _ in pairs]
     why_lines = why(signal, current)
     lost = missing_values(pairs, mats[0]["text"])
@@ -530,7 +740,7 @@ def write_card(s, signal: dict, current: dict | None = None, previous: dict | No
             "materials": mats,
         }
     body["why"] = why_lines
-    body["gaps"] = [*body["gaps"], *fixed_gaps(signal, previous)]
+    body["gaps"] = [*body["gaps"][:MAX_MODEL_GAPS], *fixed_gaps(signal, previous)]
     kept = {x["id"] for x in body["happened"]}
     rejected = not {f["id"] for f in facts} <= kept  # a program-written sentence BioCheck refused
     if rejected:

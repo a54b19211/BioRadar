@@ -12,6 +12,7 @@ from bioradar import db
 from bioradar.adapters.fabric import Fabric
 from bioradar.config import settings
 from bioradar.research import cards, detectors, overdue
+from bioradar.vocab import phase_zh
 
 log = logging.getLogger("bioradar")
 
@@ -52,7 +53,7 @@ def _base(sig: db.InsightSignal) -> dict:
         "nct": sig.object_key,
         "title": payload.get("title") or "",
         "sponsor": (trial.get("sponsor") or {}).get("name"),
-        "phase": "/".join(trial.get("phase") or []),
+        "phase": phase_zh(trial.get("phase")),
         "event_date": sig.event_date.isoformat() if sig.event_date else None,
     }
 

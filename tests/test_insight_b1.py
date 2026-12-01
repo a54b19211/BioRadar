@@ -171,6 +171,7 @@ def test_dry_run_prints_three_numbers_writes_nothing_and_a_stored_run_needs_toda
         "overdue": 2,
         "open_recruiting": 1,
         "followup_overdue": 1,
+        "would_clear": 0,
     }
     assert signals() == [] and cursor() is None and atlas.calls[-1][1] == "2026-11-26"
     with pytest.raises(SystemExit) as stop:

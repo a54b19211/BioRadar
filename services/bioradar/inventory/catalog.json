@@ -97,8 +97,8 @@
    "PHASE2": "二期",
    "PHASE3": "三期",
    "PHASE4": "四期",
-   "PHASE1/PHASE2": "一二期",
-   "PHASE2/PHASE3": "二三期",
+   "PHASE1/PHASE2": "一/二期",
+   "PHASE2/PHASE3": "二/三期",
    "EARLY_PHASE1": "早期一期",
    "NA": "不分期"
   },
@@ -107,11 +107,26 @@
    "COMPLETED": "已完成",
    "TERMINATED": "已终止",
    "WITHDRAWN": "已撤回",
-   "SUSPENDED": "暂停",
+   "SUSPENDED": "已暂停",
    "NOT_YET_RECRUITING": "尚未招募",
    "ACTIVE_NOT_RECRUITING": "进行中，不再招募",
    "ENROLLING_BY_INVITATION": "邀请入组",
-   "UNKNOWN": "状态未知"
+   "UNKNOWN": "状态不明"
+  },
+  "value_type": {
+   "ESTIMATED": "预计",
+   "ACTUAL": "实际"
+  },
+  "sponsor_class": {
+   "INDUSTRY": "企业",
+   "NIH": "美国国立卫生研究院",
+   "FED": "美国联邦机构",
+   "OTHER_GOV": "其他政府机构",
+   "INDIV": "个人",
+   "NETWORK": "协作网络",
+   "OTHER": "其他（高校、医院等）",
+   "AMBIG": "不明",
+   "UNKNOWN": "不明"
   },
   "recall_class": {
    "Class I": "一级",

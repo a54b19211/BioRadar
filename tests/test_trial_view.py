@@ -57,7 +57,10 @@ def test_second_version_lists_old_and_new_of_the_fields_shown():
         ],
     }
     got = trial_view.trial_view(NCT, FakeFabric([record()], diff))
-    assert got["compare"] == {"changes": [{"field": "enrollment", "old": "300", "new": "316"}]}
+    assert got["compare"]["changes"] == [
+        {"field": "enrollment", "old": "300", "new": "316", "old_type": "ESTIMATED", "new_type": "ESTIMATED"}
+    ]
+    assert got["compare"]["from_version_id"] == "v1" and got["compare"]["previous_first_seen_at"] is None
 
 
 def test_unknown_trial_is_none_and_a_failing_diff_does_not_hide_the_trial():

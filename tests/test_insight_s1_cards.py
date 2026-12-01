@@ -74,8 +74,11 @@ def test_m1_has_every_line():
         "登记号：NCT1；标题：标题",
         "本版登记更新公布日：2026-11-24；上一版登记更新公布日：2025-08-14；我们看到本版：2026-11-25",
         "版本号：上一版 v1，本版 v2",
-        "主要完成日期：2028-12-31 → 2031-09-30（推迟 1003 天）",
-        "同一次更新里还改了：入组人数",
+        "采集日：上一版 无，本版 2026-11-25；官方网站只显示最新一版，上一版以我们当时存下的原件为准",
+        "两版差别（旧 → 新）：",
+        "主要完成日期：2028-12-31 → 2031-09-30；推迟 1003 天",
+        "入组人数：1 → 2",
+        "同一次更新里还改了：无",
     ]
 
 
@@ -84,6 +87,7 @@ def test_m1_without_previous_version_and_nothing_else_changed():
     lines = cards.m1_text(s, {}, None).split("\n")
     assert lines[1].endswith("上一版登记更新公布日：无；我们看到本版：2026-11-25")
     assert lines[2] == "版本号：上一版 无，本版 v2"
+    assert lines[3].startswith("采集日：上一版 无，本版 2026-11-25；")
     assert lines[-1] == "同一次更新里还改了：无"
 
 
@@ -110,15 +114,16 @@ def test_m1_event_rows_by_kind_and_never_none_to_none():
         ch("enrollment_type", "A", "B"),
     ]
     text = cards.m1_text(sig(events, diff), {}, None)
-    assert text.split("\n")[3:] == [
-        "主要完成日期：2027-02 → 2027-12（推迟约 303 天，只有年月的日期按当月 1 日算）",
-        "试验状态：无 → TERMINATED",
+    assert text.split("\n")[4:] == [
+        "两版差别（旧 → 新）：",
+        "主要完成日期：2027-02 → 2027-12；推迟约 10 个月（登记只精确到月）",
+        "试验状态：无 → 已终止",
         "登记的停止原因（why_stopped）：资金不足",
-        "入组人数：40（预计）→ 23（预计），下调 43%",
-        "入组人数：456（预计）→ 300（实际），比预计少 34%",
+        "入组人数：40 → 23，下调 43%",
+        "入组人数：456 → 300，比预计少 34%",
         "主要终点：新增 a；b；删去 无",
         "主申办方：A → B",
-        "同一次更新里还改了：是否公布结果，入组人数类型",
+        "同一次更新里还改了：是否公布结果",
     ]
     assert "None" not in text
 
@@ -143,7 +148,7 @@ def test_template_completion_delay():
             "id": "f1",
             "kind": "fact",
             "text": "登记方在 2026-11-24 公布的更新中，"
-            "把主要完成日期从 2028-12-31 改为 2031-09-30，推迟 1003 天。",
+            "主要完成日期由 2028-12-31 改为 2031-09-30，推迟 1003 天。",
             "cites": ["m1"],
             "uses": [],
         }
@@ -152,21 +157,21 @@ def test_template_completion_delay():
 
 def test_template_status_with_and_without_a_stop_reason():
     stop = ev("status:TERMINATED", "status", "RECRUITING", "TERMINATED")
-    head = "登记方在 2026-11-24 公布的更新中，把试验状态从 RECRUITING 改为 TERMINATED。"
+    head = "登记方在 2026-11-24 公布的更新中，试验状态由“招募中”改为“已终止”。"
     assert facts_of(stop) == [head]
     assert facts_of(stop, diff=[ch("why_stopped", None, None)]) == [head]
     assert facts_of(stop, diff=[ch("why_stopped", None, "资金不足")]) == [
         head + '登记的停止原因是："资金不足"。'
     ]
-    assert facts_of(ev("status:SUSPENDED", "status", "A", "SUSPENDED"))[0].endswith("改为 SUSPENDED。")
+    assert facts_of(ev("status:SUSPENDED", "status", "A", "SUSPENDED"))[0].endswith("改为“已暂停”。")
 
 
 def test_template_enrollment_cut_and_under_enrolled_round_half_up():
     cut = ev("enrollment_cut", "enrollment", 40, 23)  # 42.5 -> 43
     under = ev("under_enrolled", "enrollment", 456, 300)  # 34.2 -> 34
     assert facts_of(cut, under) == [
-        "登记方在 2026-11-24 公布的更新中，把计划入组人数从 40 改为 23，下调 43%，人数类型仍是预计。",
-        "登记方在 2026-11-24 公布的更新中，把入组人数由预计 456 人改为实际 300 人，比预计少 34%。",
+        "登记方在 2026-11-24 公布的更新中，入组人数由 40 人改为 23 人，下调 43%。",
+        "登记方在 2026-11-24 公布的更新中，入组人数由 456 人改为 300 人，比预计少 34%。",
     ]
 
 
@@ -284,7 +289,7 @@ def test_a_refused_template_fact_withholds_the_card(model):
 
 
 def test_the_prompt_tells_actual_below_plan_from_a_cut():
-    assert "实际入组低于计划" in cards.SYSTEM and "计划人数下调" in cards.SYSTEM
+    assert "实际入组低于预计" in cards.SYSTEM and "预计人数下调" in cards.SYSTEM
 
 
 # --- R3 why ---
@@ -304,9 +309,10 @@ def facts_doc(**kw):
 def test_why_object_sponsor_events_and_the_fixed_last_line():
     s = sig([ev("completion_delay", "x", 1, 2), ev("status:TERMINATED", "status", "A", "TERMINATED")])
     out = cards.why(s, facts_doc())
-    assert out[0] == "对象：药物、基因治疗试验，PHASE3"
-    assert out[1] == "申办方：江苏某药（登记库类别 INDUSTRY）；中国机构（模型判定）"
-    assert out[2:] == ["主要完成日期推迟", "状态变为 TERMINATED", cards.WHY_LAST]
+    assert out[0] == "进范围：三期；有份量：无；事件：主要完成日期推迟 180 天以上、试验状态变为“已终止”"
+    assert out[1] == "对象：药物、基因治疗试验，三期"
+    assert out[2] == "申办方：江苏某药（登记库类别 企业）；中国机构（模型判定）"
+    assert out[3:] == [cards.WHY_LAST]
     assert (
         cards.WHY_LAST == "份量标签目前只判四条：关键试验、合作方有跨国药企、江苏试验点、走出去；"
         "监管认定、交易、属地尚未接入。"
@@ -318,12 +324,12 @@ def test_why_object_sponsor_events_and_the_fixed_last_line():
             "phase": ["PHASE2", "PHASE3"],
         },
     )
-    assert cards.why(reviewed, facts_doc(interventions=[{"type": "BIOLOGICAL"}]))[:2] == [
-        "对象：生物制品试验，PHASE2/PHASE3",
-        "申办方：A（登记库类别 INDUSTRY）；中国机构（已复核）",
+    assert cards.why(reviewed, facts_doc(interventions=[{"type": "BIOLOGICAL"}]))[1:3] == [
+        "对象：生物制品试验，二/三期",
+        "申办方：A（登记库类别 企业）；中国机构（已复核）",
     ]
     other = sig([], trial={"sponsor": {"name": "A", "country_method": "atlas", "china": True}, "phase": []})
-    assert cards.why(other, facts_doc())[1].endswith("中国机构（atlas）")
+    assert cards.why(other, facts_doc())[2].endswith("中国机构（atlas）")
 
 
 def test_why_weight_lines_carry_their_evidence():
@@ -341,7 +347,7 @@ def test_why_weight_lines_carry_their_evidence():
     ]
     s = sig([], gate={"pass": True, "weights": weights})
     out = cards.why(s, facts_doc(collaborators=collaborators, locations=locations))
-    assert out[2:5] == [
+    assert out[3:6] == [
         "关键试验：三期",
         "合作方有跨国药企：Pfizer Inc、Hoffmann-La Roche",
         "江苏试验点：10 个（Nanjing、Suzhou、C0、C1、C2）",
@@ -351,9 +357,9 @@ def test_why_weight_lines_carry_their_evidence():
 def test_why_key_trial_by_randomized_size_uses_the_larger_planned_number_and_unlisted_labels_are_skipped():
     s = sig([], [ch("enrollment", 500, 200)], gate={"pass": True, "weights": ["key_trial", "future_label"]})
     out = cards.why(s, facts_doc(phase=["PHASE2"], enrollment=200))
-    assert out[2] == "关键试验：随机对照，计划 500 人" and len(out) == 4  # object, sponsor, label, last line
-    assert cards.why(sig([], gate={"weights": ["jiangsu_site"]}), facts_doc())[2] == "江苏试验点：0 个"
-    assert cards.why(sig([]), None)[0] == "对象：试验，PHASE3"
+    assert out[3] == "关键试验：随机对照，入组 500 人" and len(out) == 5  # gates, object, sponsor, label, last
+    assert cards.why(sig([], gate={"weights": ["jiangsu_site"]}), facts_doc())[3] == "江苏试验点：0 个"
+    assert cards.why(sig([]), None)[1] == "对象：试验，三期"
 
 
 # --- R4 fixed gaps ---
@@ -561,7 +567,7 @@ def test_refresh_rebuilds_only_why_and_the_fixed_gaps_and_is_idempotent(no_model
     with db.session() as sess:
         body = sess.get(db.InsightCard, ready).body
         assert sess.get(db.InsightCard, gone).body == old_body()
-    assert body["why"][2] == "江苏试验点：1 个（X）" and body["why"][-1] == cards.WHY_LAST
+    assert body["why"][3] == "江苏试验点：1 个（X）" and body["why"][-1] == cards.WHY_LAST
     assert body["gaps"] == ["模型缺口", *cards.fixed_gaps(delay_signal(), PREVIOUS)]
     assert {k: v for k, v in body.items() if k not in ("why", "gaps")} == {
         k: v for k, v in old_body().items() if k not in ("why", "gaps")
@@ -683,10 +689,11 @@ def test_mnc_partner_new_sentence_and_row_and_the_field_is_not_listed_again():
     s = sig([e], [ch("collaborators", [], ["x"]), ch("enrollment", 1, 2)])
     m1 = cards.m1_text(s, {}, PREVIOUS)
     assert [f["text"] for f in cards.template_facts(s)] == [
-        "登记方在 2026-11-24 公布的更新中，合作方栏新增 Pfizer Inc.、Novartis AG。"
+        "登记方在 2026-11-24 公布的更新中，合作方栏新增 Pfizer Inc.、Novartis AG。",
+        "登记方在 2026-11-24 公布的更新中，入组人数由 1 人改为 2 人。",
     ]
     assert "合作方：新增 Pfizer Inc.、Novartis AG" in m1.split("\n")
-    assert m1.split("\n")[-1] == "同一次更新里还改了：入组人数"
+    assert m1.split("\n")[-1] == "同一次更新里还改了：无"
     assert cards.missing_values(cards.template_facts_with_values(s), m1) == []
 
 

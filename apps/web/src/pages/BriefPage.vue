@@ -160,6 +160,7 @@ const openGroups = ref<string[]>([]);
             <span class="muted">事件日期 {{ card.event_date || "未知" }}</span>
             <el-tag v-for="t in card.tags" :key="t" size="small" type="warning">{{ tagText[t] ?? t }}</el-tag>
           </div>
+          <div class="muted">初步观点，结论由研究员下</div>
         </template>
 
         <section>
@@ -174,6 +175,11 @@ const openGroups = ref<string[]>([]);
                 </template>
                 <template v-if="material(card, c)">
                   <div class="muted">材料 {{ c }}，版本 {{ material(card, c)!.version_id }}</div>
+                  <div>
+                    <el-link :href="material(card, c)!.url || ctgov(card.nct)" target="_blank" type="primary">
+                      原文：官方登记页
+                    </el-link>
+                  </div>
                   <pre class="source">{{ material(card, c)!.text }}</pre>
                 </template>
                 <span v-else class="muted">没有找到材料 {{ c }}</span>
@@ -187,7 +193,7 @@ const openGroups = ref<string[]>([]);
             <li v-for="(w, i) in card.body.why" :key="i">{{ w }}</li>
           </ul>
         </section>
-        <section>
+        <section v-if="lines(card.body.logic).length">
           <h4>逻辑</h4>
           <p v-for="l in lines(card.body.logic)" :key="l.id" class="line">
             <el-tag v-if="l.kind === 'inference'" size="small" type="info">推断</el-tag>
@@ -199,6 +205,11 @@ const openGroups = ref<string[]>([]);
                 </template>
                 <template v-if="material(card, c)">
                   <div class="muted">材料 {{ c }}，版本 {{ material(card, c)!.version_id }}</div>
+                  <div>
+                    <el-link :href="material(card, c)!.url || ctgov(card.nct)" target="_blank" type="primary">
+                      原文：官方登记页
+                    </el-link>
+                  </div>
                   <pre class="source">{{ material(card, c)!.text }}</pre>
                 </template>
                 <span v-else class="muted">没有找到材料 {{ c }}</span>
@@ -240,7 +251,9 @@ const openGroups = ref<string[]>([]);
         <div class="foot muted">
           登记号
           <el-link :href="ctgov(card.nct)" target="_blank" type="primary">{{ card.nct }}</el-link>
-          · 规则版本 {{ card.rules_version }}<template v-if="card.model"> · 模型 {{ card.model }}</template>
+          · 规则版本（决定出不出卡的那套规则）{{ card.rules_version }}<template v-if="card.model">
+            · 模型（帮忙写初步观点的模型）{{ card.model }}</template
+          >
         </div>
       </el-card>
 

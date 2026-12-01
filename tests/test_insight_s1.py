@@ -415,7 +415,7 @@ def check_template_values(signal, *needles):
     """The real m1 and sentences: each value is in the sentence and in m1, and all but the date are in an
     event row (the lines between the three header lines and the last one)."""
     m1 = cards.m1_text(signal, {}, None)
-    rows = "\n".join(m1.split("\n")[3:-1])
+    rows = "\n".join(m1.split("\n")[3:-1])  # the collection-day line and the rows
     pairs = cards.template_facts_with_values(signal)
     assert len(pairs) == 1
     fact, values = pairs[0]
@@ -433,22 +433,22 @@ def test_template_completion_delay_values_are_in_the_m1_row():
     signal = card_signal(
         change("primary_completion_date", "2028-12-31", "2031-09-30", detail=date_detail(1003, "later"))
     )
-    check_template_values(signal, "2028-12-31", "2031-09-30", "1003")
+    check_template_values(signal, "2028-12-31", "2031-09-30", "推迟 1003 天")
 
 
 def test_template_completion_delay_month_precision_values_are_in_the_m1_row():
     detail = {"days": 303, "direction": "later", "precision": "month"}
     signal = card_signal(change("primary_completion_date", "2027-02", "2027-12", detail=detail))
-    check_template_values(signal, "2027-02", "2027-12", "303")
-    assert "推迟约 303 天" in cards.template_facts(signal)[0]["text"]
-    assert "推迟约 303 天，只有年月的日期按当月 1 日算" in cards.m1_text(signal, {}, None)
+    check_template_values(signal, "2027-02", "2027-12", "推迟约 10 个月（登记只精确到月）")
+    assert "推迟约 10 个月（登记只精确到月）" in cards.template_facts(signal)[0]["text"]
+    assert "推迟约 10 个月（登记只精确到月）" in cards.m1_text(signal, {}, None)
 
 
 def test_template_status_stop_with_why_stopped_values_are_in_the_m1_rows():
     signal = card_signal(
         change("status", "RECRUITING", "TERMINATED"), change("why_stopped", None, "资金不足")
     )
-    check_template_values(signal, "RECRUITING", "TERMINATED", "资金不足")
+    check_template_values(signal, "招募中", "已终止", "资金不足")
     assert "登记的停止原因（why_stopped）：资金不足" in cards.m1_text(signal, {}, None)
 
 

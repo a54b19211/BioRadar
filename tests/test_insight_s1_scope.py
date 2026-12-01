@@ -97,9 +97,9 @@ def test_why_sponsor_line_has_three_writings_and_the_abroad_line_names_up_to_thr
         "sponsor": {"name": "A", "china": True, "country": "CN", "country_method": "reviewed"},
     }
     base = {"object_key": "NCT1", "trial": trial, "events": [], "gate": {"weights": []}}
-    assert cards.why(base, {})[1] == "申办方：A（登记库类别 未登记）；中国机构（已复核）"
+    assert cards.why(base, {})[2] == "申办方：A（登记库类别 未登记）；中国机构（已复核）"
     dual = {**base, "trial": {**trial, "sponsor": {**trial["sponsor"], "dual_hq": True}}}
-    assert cards.why(dual, {})[1].endswith("中国机构（已复核）；中美双总部")
+    assert cards.why(dual, {})[2].endswith("中国机构（已复核）；中美双总部")
     foreign = {
         **base,
         "trial": {
@@ -107,11 +107,11 @@ def test_why_sponsor_line_has_three_writings_and_the_abroad_line_names_up_to_thr
             "sponsor": {"name": "P", "china": False, "country": "US", "country_method": "model"},
         },
     }
-    assert cards.why(foreign, {})[1].endswith("申办方国家：US（模型判定）；因江苏有试验点进入范围")
+    assert cards.why(foreign, {})[2].endswith("申办方国家：US（模型判定）；因江苏有试验点进入范围")
     many = [site("x", "", c) for c in ("United States", "Canada", "Germany", "France", "Italy")]
     with_abroad = {**base, "gate": {"weights": ["going_abroad"]}}
     line = cards.why(with_abroad, {"facts": {"locations": many}})
-    assert line[2] == "走出去：试验点含 United States、Canada、Germany"
+    assert line[3] == "走出去：试验点含 United States、Canada、Germany"
     assert "model_sites" in cards.COUNTRY_METHOD and "model_sites" in cards.MODEL_METHODS
 
 

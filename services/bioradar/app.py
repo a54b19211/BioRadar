@@ -1053,13 +1053,24 @@ def trial_one(nct: str):
     return got
 
 
+@app.get("/api/vocab", dependencies=api)
+def vocab_tables():
+    """The site's one Chinese word table for the registry codes: {phase, status, sponsor_class, value_type}, each
+    {code: Chinese} (bioradar/vocab.py)."""
+    from bioradar import vocab
+
+    return vocab.tables()
+
+
 @app.get("/api/overdue", dependencies=api)
-def overdue_list(update_kind: str | None = None, stock: bool | None = None, limit: int = 2000):
+def overdue_list(
+    update_kind: str | None = None, stock: bool | None = None, limit: int = 2000, cleared: bool = False
+):
     from bioradar.research import overdue
 
     if update_kind is not None and update_kind not in overdue.UPDATE_KINDS:
         raise HTTPException(422, f"update_kind must be one of {', '.join(overdue.UPDATE_KINDS)}")
-    return overdue.listing(update_kind, stock, max(1, min(limit, overdue.LIST_MAX)))
+    return overdue.listing(update_kind, stock, max(1, min(limit, overdue.LIST_MAX)), cleared)
 
 
 @app.get("/api/cards/{card_id}", dependencies=api)

@@ -446,7 +446,7 @@ export interface BriefCard {
     direction: string;
     why: string[];
   };
-  materials: { id: string; version_id: string; text: string }[];
+  materials: { id: string; version_id: string; text: string; url?: string | null }[];
   check: Record<string, unknown>;
   model: string | null;
   created_at: string;
@@ -521,8 +521,8 @@ export interface Brief {
   overdue_stock: BriefOverdueStock | null;
   calendar: BriefDueRow[];
 }
-// The stored standing list of silent trials (GET /api/overdue?stock=true, oldest due date first). The brief itself
-// carries only the counts of the standing list, not its rows.
+// The stored standing list of silent trials (GET /api/overdue, oldest due date first; a trial the registry has moved
+// on from is cleared and not in it). The weekly brief's count of the current week is read from the same list.
 export interface OverdueStockRow {
   nct: string;
   title: string | null;
@@ -546,7 +546,9 @@ export interface TrialView {
   url: string;
   first_seen_at: string | null;
   fields: Record<string, string | null>;
-  compare: { changes: { field: string; old: string | null; new: string | null }[] } | null;
+  compare: {
+    changes: { field: string; old: string | null; new: string | null; old_type?: string | null; new_type?: string | null }[];
+  } | null;
 }
 export const getTrial = (nct: string) => request<TrialView>("GET", `/api/trials/${encodeURIComponent(nct)}`);
 export const getBrief = (week: string) => request<Brief>("GET", `/api/brief?week=${encodeURIComponent(week)}`);

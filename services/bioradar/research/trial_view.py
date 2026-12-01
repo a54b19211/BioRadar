@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from bioradar.adapters.fabric import Fabric
 from bioradar.config import settings
+from bioradar.research import detectors
 
 SOURCE = "clinicaltrials"
 NCT = re.compile(r"^NCT\d{8}$")
@@ -49,7 +50,41 @@ def _facts_of(record: dict) -> dict:
     out = {key: _show(field, facts.get(field)) for field, key in FIELDS}
     out["enrollment_type"] = facts.get("enrollment_type")
     out["primary_completion_type"] = facts.get("primary_completion_date_type")
+    out["primary_completion_precision"] = precision(facts.get("primary_completion_date"))
     return out
+
+
+def precision(text) -> str | None:
+    """How exactly a registry date is given: "day" (2026-03-20), "month" (2026-03), None otherwise."""
+    return (
+        {10: "day", 7: "month"}.get(len(str(text)))
+        if re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", str(text))
+        else None
+    )
+
+
+# the field whose old and new value carry a type (estimated / actual), and the diff field that holds the type
+TYPED = {"enrollment": "enrollment_type", "primary_completion_date": "primary_completion_date_type"}
+
+
+def _types(field: str, diff: dict, facts: dict) -> dict:
+    """{old_type, new_type} of a typed field: the type's own change when the diff has one, else the type the
+    version has (both sides)."""
+    name = TYPED[field]
+    change = next((c for c in diff.get("changes") or [] if c.get("field") == name), None)
+    here = facts.get(name)
+    if change is None:
+        return {"old_type": here, "new_type": here}
+    return {"old_type": _side(change.get("old_value")), "new_type": _side(change.get("new_value"))}
+
+
+def _previous_seen(fabric, nct: str, version_id: str, at: str) -> str | None:
+    """When we first collected the earlier version (the registry site shows only the newest one, so this is
+    the day of the copy we kept); None when Fabric cannot say."""
+    try:
+        return (detectors.fetch_version(fabric, nct, version_id, at) or {}).get("first_seen_at")
+    except Exception:  # the comparison is worth showing without the day
+        return None
 
 
 def trial_view(nct: str, fabric: Fabric | None = None, now: datetime | None = None) -> dict | None:
@@ -81,9 +116,9 @@ def trial_view(nct: str, fabric: Fabric | None = None, now: datetime | None = No
     }
     try:
         diff = (
-            fabric.registry_changes(SOURCE, [record["version_id"]], is_demo=False, mode="current", cutoff=at).get(
-                record["version_id"]
-            )
+            fabric.registry_changes(
+                SOURCE, [record["version_id"]], is_demo=False, mode="current", cutoff=at
+            ).get(record["version_id"])
             or {}
         )
     except Exception:  # the current version is worth showing without the comparison
@@ -95,8 +130,18 @@ def trial_view(nct: str, fabric: Fabric | None = None, now: datetime | None = No
             key = labels.get(c.get("field"))
             if key is None:
                 continue
-            old, new = _show(c["field"], _side(c.get("old_value"))), _show(c["field"], _side(c.get("new_value")))
-            if old != new:
-                changes.append({"field": key, "old": old, "new": new})
-        out["compare"] = {"changes": changes}
+            old, new = (
+                _show(c["field"], _side(c.get("old_value"))),
+                _show(c["field"], _side(c.get("new_value"))),
+            )
+            types = _types(c["field"], diff, record.get("facts") or {}) if c["field"] in TYPED else {}
+            if c["field"] == "primary_completion_date":
+                types |= {"old_precision": precision(old), "new_precision": precision(new)}
+            if old != new or (types and types.get("old_type") != types.get("new_type")):
+                changes.append({"field": key, "old": old, "new": new, **types})
+        out["compare"] = {
+            "changes": changes,
+            "from_version_id": diff["from_version_id"],
+            "previous_first_seen_at": _previous_seen(fabric, nct, diff["from_version_id"], at),
+        }
     return out
