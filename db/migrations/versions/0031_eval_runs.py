@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision = "0034_eval_runs"
+revision = "0031_eval_runs"
 down_revision = "0030_card_marks_signal"  # on merge: the newest revision at that time
 branch_labels = None
 depends_on = None
