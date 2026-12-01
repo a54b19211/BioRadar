@@ -70,8 +70,11 @@ def put_fixture(root, nct, before, after, *, source="old_backup", country=None, 
 class Src:
     """Fake Fabric and Atlas reads."""
 
-    def __init__(self, trials=None, versions=None, first=None):
-        self.trials, self.versions, self.first = trials or {}, versions or {}, first
+    def __init__(self, trials=None, versions=None, first=None, history=None):
+        self.trials, self.versions, self.first, self.hist = trials or {}, versions or {}, first, history or {}
+
+    def history(self, nct):
+        return self.hist.get(nct, {})
 
     def trial(self, nct):
         return self.trials.get(nct)
@@ -356,3 +359,50 @@ def test_aact_monthly_fixture_needs_its_four_stamps():
     assert evaluate.fixture_problems({"before": f, "after": f}) == []
     bad = {**f, "archive_month": ""}
     assert evaluate.fixture_problems({"before": bad}) == ["before: archive_month is empty"]
+
+
+# ---------------------------------------------------------------- older versions from the monthly archives (M65)
+
+
+def archived(month, created, **kw):
+    f = {"status": "RECRUITING", "primary_completion_date": "2027-01-31", "enrollment": 100, "phase": ["PHASE3"],
+         "lead_sponsor": "Acme", **kw}
+    return {"archive_month": month, "snapshot_created_at": created, "facts": f}
+
+
+def test_the_event_is_read_between_two_archived_versions():
+    hist = {"NCT1": {"versions": [archived("2026-03", "2026-03-01T06:00:00Z"),
+                                  archived("2026-06", "2026-06-01T06:00:00Z", status="TERMINATED")]}}
+    src = Src(trials={"NCT1": atlas()}, versions={"NCT1": {"facts": facts(status="TERMINATED")}}, history=hist)
+    rec = evaluate.judge(case("A4", "NCT1", day="2026-04-03"), src)
+    assert rec["via"] == "history" and rec["fixture_source"] == "aact_monthly" and rec["event_day"] == "2026-04-03"
+    assert rec["events"] == ["status:TERMINATED"] and rec["verdict"] == "pushed"
+
+
+def test_without_a_later_archive_the_current_version_is_the_version_after():
+    hist = {"NCT1": {"versions": [archived("2026-06", "2026-06-01T06:00:00Z", primary_completion_date="2027-06-03")]}}
+    src = Src(trials={"NCT1": atlas()}, versions={"NCT1": {"facts": facts(primary_completion_date="2028-12-31")}},
+              history=hist)
+    rec = evaluate.judge(case("A2", "NCT1", day="2026-11-24"), src)
+    assert rec["fixture_source"] == "aact_monthly+fabric_current" and rec["verdict"] == "pushed"
+    assert rec["events"] == ["completion_delay"]
+
+
+def test_the_same_month_written_to_the_day_and_to_the_month_is_not_a_change():
+    hist = {"NCT1": {"versions": [archived("2026-06", "2026-06-01T06:00:00Z", primary_completion_date="2027-10-30")]}}
+    src = Src(trials={"NCT1": atlas()}, versions={"NCT1": {"facts": facts(primary_completion_date="2027-10")}},
+              history=hist)
+    assert evaluate.judge(case("X", "NCT1", expect=False, day="2026-11-24"), src)["verdict"] == "not_pushed"
+
+
+def test_no_older_version_before_the_event_or_no_country_for_a_country_case_is_unjudged():
+    src = Src(trials={"NCT1": atlas()}, history={"NCT1": {"versions": [archived("2026-06", "2026-06-01T06:00:00Z")]}})
+    assert evaluate.judge(case("A", "NCT1", day="2026-01-05"), src)["verdict"] == "unjudged"
+    cn = case("A5", "NCT1", day="2026-05-12", tags=["country"])
+    hist = {"NCT1": {"versions": [archived("2026-03", "2026-03-01T06:00:00Z"),
+                                  archived("2026-06", "2026-06-01T06:00:00Z", status="TERMINATED")]}}
+    now = {"NCT1": {"facts": facts(status="TERMINATED")}}
+    assert evaluate.judge(cn, Src(versions=now, history=hist))["verdict"] == "unjudged"
+    cn["sponsor_country"] = {"country": "CN", "source": "owner ruling"}
+    rec = evaluate.judge(cn, Src(versions=now, history=hist))
+    assert rec["verdict"] == "pushed" and rec["used_model_country"] is False

@@ -357,6 +357,10 @@ class Sources:
         )
         return found.get(vid) or {}
 
+    def history(self, nct):
+        """The trial's older versions from AACT's monthly archives, read through Fabric (M65)."""
+        return self.fabric.registry_history([nct]).get(nct) or {}
+
     def first_posted(self, version):
         return detectors._first_posted(
             self.fabric, version["source_record_id"], version["version_id"], self.cutoff
@@ -409,6 +413,93 @@ def _fixture_material(c, nct, root) -> dict:
     }
 
 
+def _history_facts(row: dict) -> dict:
+    """An archived version's tracked items, written like the facts of a fixture or of Fabric's current version."""
+    f = dict(row.get("facts") or {})
+    sponsor = f.pop("lead_sponsor", None)
+    out = {k: v for k, v in f.items() if v not in (None, [], "")}
+    if sponsor:
+        out["lead_sponsor"] = {"name": sponsor}
+    return out
+
+
+def _created(row: dict) -> date | None:
+    return _parse_date(str(row.get("snapshot_created_at") or "")[:10])[0]
+
+
+def _align_dates(before: dict, after: dict) -> dict:
+    """An archive writes the primary completion date to the day, the current version sometimes to the month:
+    the same month is not a change."""
+    b, a = before.get("primary_completion_date"), after.get("primary_completion_date")
+    if isinstance(b, str) and isinstance(a, str) and len(a) == 7 and b[:7] == a:
+        return {**before, "primary_completion_date": a}
+    return before
+
+
+def _human_country(c) -> tuple[str | None, str | None]:
+    given = c.get("sponsor_country") or {}
+    return given.get("country"), given.get("source")
+
+
+def _history_material(c, nct, src) -> dict:
+    """The event of a case read from older versions (M65): the version before the event is the last archived
+    one taken before the event day, the version after it the first archived one taken on or after that day, or,
+    when there is none, Fabric's current version. The archive is by month: the change happened between two
+    archived months; the event day is the one the bank states."""
+    if c.get("event_date") in (None, ""):
+        return _unjudged("no_data")
+    day = date.fromisoformat(c["event_date"])
+    versions = [r for r in (src.history(nct).get("versions") or []) if _created(r)]
+    versions.sort(key=_created)
+    before = [r for r in versions if _created(r) < day]
+    if not before:
+        return _unjudged("no_data")
+    later = [r for r in versions if _created(r) >= day]
+    current = src.version(nct)
+    now_facts = dict((current or {}).get("facts") or {})
+    if later:
+        after_facts, via = _history_facts(later[0]), "aact_monthly"
+    else:
+        if current is None:
+            return _unjudged("no_data")
+        after_facts, via = dict(now_facts), "aact_monthly+fabric_current"
+    before_facts = _align_dates(_history_facts(before[-1]), after_facts)
+    if via == "aact_monthly":
+        # an archive keeps only the tracked items; what the gate reads (drug or not, industry sponsor) does not change
+        # between versions, so it is taken from Fabric's current version, on both sides alike
+        for side in (before_facts, after_facts):
+            for key, value in now_facts.items():
+                if key not in DIFF_FIELDS:
+                    side.setdefault(key, value)
+            mine, theirs = side.get("lead_sponsor") or {}, now_facts.get("lead_sponsor") or {}
+            if mine.get("name") and mine.get("name") == theirs.get("name"):
+                side["lead_sponsor"] = theirs
+    country, source = _human_country(c)
+    if COUNTRY_TAG in (c.get("tags") or []) and not (country and source):
+        return _unjudged("no_data")  # the answer turns on the country: a person must write it, with its source
+    trial = None
+    if country:
+        trial = {
+            "sponsor": {
+                "country": country,
+                "country_method": "human",
+                "china": str(country).strip().upper() in ("CN", "CHN", "CHINA"),
+            },
+            "phase": after_facts.get("phase") or [],
+        }
+    return {
+        "state": "ok",
+        "via": "history",
+        "fixture_source": via,
+        "version": {"facts": after_facts, "source_updated_at": {"value": day.isoformat()}},
+        "diff": fixture_diff(before_facts, after_facts),
+        "first_posted": None,
+        "event_day": day,
+        "trial": trial,
+        "substitute": False,
+    }
+
+
 def _fabric_material(nct, as_of, src) -> dict:
     version = src.version(nct)
     if version is None:
@@ -446,7 +537,12 @@ def load_material(c, as_of, src, root=None) -> dict:
     if not ncts:
         return _unjudged("identity")
     nct = ncts[0]
-    m = _fixture_material(c, nct, root) if c["replay"] == "fixture" else _fabric_material(nct, as_of, src)
+    if c["replay"] != "fixture":
+        m = _fabric_material(nct, as_of, src)
+    elif root is not None:  # a folder of hand-copied versions: only the tests give one
+        m = _fixture_material(c, nct, root)
+    else:  # the real replay reads older versions through Fabric (M65)
+        m = _history_material(c, nct, src)
     if m["state"] != "ok":
         return m
     if m["trial"] is None:  # the country is Atlas's, read as it is now (a model's answer: flagged)

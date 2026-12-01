@@ -540,6 +540,14 @@ class Fabric:
         except (KeyError, TypeError, ValueError, AttributeError):
             return False  # a raw record that cannot be read as a VersionRecord is never that version
 
+    def registry_history(self, nct_ids):
+        """Older versions of registry trials, from AACT's monthly archives (M65), through Fabric's read-only
+        /api/fabric/registry-history: {nct: {"versions": [...], "changes": [...]}}. Month precision: a change
+        happened between two archived months, not on a known day. Fabric marks every row so; the radar never
+        reads Fabric's database."""
+        data = self._get("/api/fabric/registry-history", {"nct_ids": list(nct_ids)})
+        return data.get("trials") or {}
+
     def registry_changes(self, source, version_ids, *, is_demo, mode, cutoff):
         """Fabric's registry diff of each version against its previous version: {version_id: {state, ...}}."""
         data = self._get(
