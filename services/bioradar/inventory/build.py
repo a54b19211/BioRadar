@@ -92,6 +92,10 @@ def plan_rows(snapshot: dict, live: dict | None) -> dict:
         r["watch_id"]: dict(
             r,
             collecting=False,
+            # 12-02 ruling: 正在采 is only for a first full read or a back-fill not yet at the bottom. A plan that
+            # has been read to the bottom and is level with the site (or has no site total to be level with) and
+            # is now read again is the daily update, not "still filling".
+            first_pass=not (r.get("bottom_reached_at") and r.get("verdict") in ("ok", "unknown")),
             stale=False,
             as_of=snapshot.get("snapshot_at"),
             last_at=r.get("last_success_at"),
@@ -143,16 +147,30 @@ def column_times(own: list[dict]) -> tuple:
     return firsts, lasts, done, stale, site
 
 
-def live_status(collecting: bool, status: dict, ui: dict) -> dict:
+def live_status(collecting: bool, status: dict, ui: dict, routine: bool = False) -> dict:
     """Being read now comes before every other state: 正在采 (kind live) for a column or a category with a plan
-    that Fabric says is being written. The state it would otherwise have goes on inside (_state)."""
-    return {"kind": "live", "text": ui["collecting"]} if collecting else status
+    that Fabric says is being written for the first full read or a back-fill (`collecting`). The state it would
+    otherwise have goes on inside (_state). Being read again only as the daily update (`routine`) changes
+    nothing: a complete one stays 已采齐 and says 每天更新 after it."""
+    if collecting:
+        return {"kind": "live", "text": ui["collecting"]}
+    if routine and status["kind"] == st.OK and status["text"] == st.WORDS[st.OK]:
+        return {"kind": st.OK, "text": status["text"] + ui["routine"]}
+    return status
+
+
+def column_stored(column: dict, own: list[dict]) -> int:
+    """What a column holds: its plans' counts added. A column marked shared_total (the six topic searches share
+    one source, an article can be found by several; Fabric gives every plan row the whole source's count and says
+    the rows overlap) is that one count, not the plans added."""
+    counts = [r["stored"] for r in own]
+    return (max(counts, default=0)) if column.get("shared_total") else sum(counts)
 
 
 def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
     """One column row of a fabric category: counts added over its plans, the state over its plans."""
     own = [rows[p] for p in plans_of(column) if p in rows]
-    stored = sum(r["stored"] for r in own)
+    stored = column_stored(column, own)
     kind, gap = st.combine(
         [
             st.plan_state(rows.get(p), column.get("fixed_status"))
@@ -164,6 +182,7 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
     if stored and column.get("fixed_status") == st.LATEST_MARK:
         kind, gap = st.LATEST, None  # read once, a plan of it not yet read does not make it 还在补
     firsts, lasts, done, stale, site = column_times(own)
+    filling = any(r["collecting"] and r["first_pass"] for r in own)
     return {
         "id": column["id"],
         "name": column["name"],
@@ -172,7 +191,12 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
         "stored": stored,
         "table": stored > 0,
         "count": st.count_text(stored, column.get("unit", "条")),
-        "status": live_status(any(r["collecting"] for r in own), st.status(kind, gap), ui),
+        "status": live_status(
+            filling,
+            st.status(kind, gap),
+            ui,
+            routine=any(r["collecting"] for r in own) and not filling,
+        ),
         "span": st.span_text(
             min(firsts, default=None), max(lasts, default=None), column.get("since_text", ""), now.date()
         ),
@@ -188,6 +212,7 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
         "_last": max(lasts, default=None),
         "_done": max(done, default=None),
         "_state": (kind, gap),
+        "_filling": filling,
     }
 
 
@@ -215,6 +240,7 @@ def atlas_column(column: dict, numbers: dict, ui: dict) -> dict:
         "_last": None,
         "_done": None,
         "_state": (kind, None),
+        "_filling": False,
     }
 
 
@@ -250,6 +276,7 @@ def category_summary(
     if {k for k, _ in states} == {st.OK, st.LATEST}:
         kind, gap = st.OK, None  # every entry complete or "latest segment only": nothing is missing
     made = any(c.get("kind") == "atlas" for c in category["columns"])
+    filling = any(c["_filling"] for c in columns)
     count = st.count_text(stored, category.get("unit", "条"))
     if category.get("count_template") and stored:
         count = fill(category["count_template"], numbers)
@@ -265,9 +292,10 @@ def category_summary(
         "name": category["name"],
         "what": category["what"],
         "status": live_status(
-            any(c["collecting"] for c in columns),
+            filling,
             {"kind": st.OK, "text": st.ONGOING} if made else st.status(kind, gap),  # no reconciliation to say more
             ui or load_catalog()["ui"],
+            routine=any(c["collecting"] for c in columns) and not filling,
         ),
         "count": count,
         "span": span,
@@ -277,6 +305,7 @@ def category_summary(
         "stored": stored,
         # what the category is underneath the "正在采" that may cover it (the sentence at the top counts by it)
         "_kind": "made" if made else kind,
+        "_filling": filling,
     }
 
 
@@ -286,7 +315,7 @@ def plain_sentence(cards: list[dict], ui: dict) -> str:
     together ourselves). A category being written now is counted as 正在采 whatever it would otherwise be."""
     counts: dict[str, int] = {}
     for card in cards:
-        name = "live" if card["collecting"] else card["_kind"]
+        name = "live" if card["_filling"] else card["_kind"]
         counts[name] = counts.get(name, 0) + 1
     text = ui["plain"].format(
         total=len(cards),

@@ -81,7 +81,7 @@ def fabric_cells(field: dict, cells: dict, catalog: dict) -> dict:
 def totals(column: dict, snapshot: dict, live: dict | None) -> int | None:
     rows = build.plan_rows(snapshot, live)
     own = [rows[p] for p in column.get("plans") or [] if p in rows]
-    return sum(r["stored"] for r in own) if own else None
+    return build.column_stored(column, own) if own else None
 
 
 def fabric_table(

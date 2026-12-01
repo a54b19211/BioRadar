@@ -14,6 +14,7 @@
   "total_collecting": "此刻正在采",
   "total_recon": "最近一次对账",
   "collecting": "正在采",
+  "routine": "，每天更新",
   "plain": "{total} 类里 {ok} 类已采齐，{live} 类正在采，{latest} 类只采最近一段",
   "plain_short": "，{n} 类还在补",
   "plain_none": "，{n} 类还没开始采",
@@ -653,6 +654,7 @@
     },
     {
      "id": "epmc",
+     "shared_total": true,
      "name": "六个专题检索",
      "note": "三期结果、代谢、新技术路线、监管等",
      "plans": [

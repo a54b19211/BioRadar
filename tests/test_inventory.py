@@ -706,8 +706,9 @@ def test_a_plan_being_written_makes_its_column_and_its_category_collecting_befor
     columns, card = view(live_for("pb", 1))
     assert card["status"] == {"kind": "live", "text": "正在采"} and card["collecting"] is True
     assert [c["status"]["text"] for c in columns] == ["已采齐", "正在采"] and columns[1]["collecting"] is True
-    columns, card = view(live_for("pa", 1))  # the plan that is complete: still 正在采
-    assert card["status"]["text"] == "正在采" and columns[0]["status"]["text"] == "正在采"
+    columns, card = view(live_for("pa", 1))  # the plan that is complete, read again: the daily update (12-02 ruling)
+    assert columns[0]["status"]["text"] == "已采齐，每天更新" and columns[0]["collecting"] is True
+    assert card["status"]["text"] == "还在补" and card["collecting"] is True
     columns, card = view(None)
     assert card["status"]["text"] == "还在补" and columns[1]["status"]["text"].startswith("还在补")
 
@@ -884,7 +885,9 @@ def test_a_plan_off_the_daily_timer_that_holds_data_is_paused_unless_it_is_being
     what is true now: not on the timer and nothing writing it -> 已暂停, being written -> 正在采."""
     ui = data.load_catalog()["ui"]
     column = {"id": "hkex_reports", "name": "港股年报、中期报告", "plans": ["hkex-reports"]}
-    held = row("hkex-reports", 25, verdict="unknown", scheduled=False, state="running", gap=None)
+    held = row(
+        "hkex-reports", 25, verdict="unknown", scheduled=False, state="running", gap=None, bottom_reached_at=None
+    )
     got = build.fabric_column(column, build.plan_rows(snapshot(held), None), NOW, ui)
     assert got["status"]["text"] == "已暂停" and got["collecting"] is False
     writing = build.plan_rows(snapshot(held), live_for("hkex-reports", 3))
@@ -942,3 +945,37 @@ def test_an_empty_stretch_of_a_shared_source_is_read_on_instead_of_saying_there_
     page = trial_table(lambda p, k, c: {"rows": [], "cursor": "more"})
     assert page["rows"] == [] and page["has_more"] and page["no_rows"] == data.load_catalog()["ui"]["empty_more"]
     assert trial_table(lambda p, k, c: {"rows": [], "cursor": None})["no_rows"] == data.load_catalog()["ui"]["empty"]
+
+
+def test_a_complete_column_read_again_every_day_stays_complete_and_only_a_first_read_says_collecting():
+    """12-02 ruling: 正在采 only while a first full read or back-fill has not reached the bottom; the daily update of
+    a column that is level with the site keeps 已采齐 (and says 每天更新), so the top sentence does not flip."""
+    ui = data.load_catalog()["ui"]
+    column = {"id": "c", "name": "c", "plans": ["p"]}
+
+    def state(**more):
+        rows = build.plan_rows(snapshot(row("p", 9, **more)), live_for("p", 2))
+        return build.fabric_column(column, rows, NOW, ui)["status"]
+
+    assert state() == {"kind": "ok", "text": "已采齐，每天更新"}
+    assert state(bottom_reached_at=None, verdict="short", gap=4)["kind"] == "live"  # first read, not at the bottom yet
+    assert state(verdict="short", gap=4)["kind"] == "live"  # at the bottom once but still behind the site
+    assert state(verdict="unknown", gap=None)["kind"] != "live"  # read to the bottom, the site gives no total: not "collecting"
+    # the overview: a category complete and being updated is counted as complete, not collecting
+    rows = [row(p, 4) for p in ("fda-crl", "fda-enforcement", "fda-press", "fda-drug-safety", "ema-news")]
+    got = build.overview(snapshot(*rows), live_for("fda-crl", 1), None, NOW)
+    fda = next(c for c in got["categories"] if c["id"] == "fda")
+    assert fda["status"]["text"] == "已采齐，每天更新" and got["plain"].startswith("8 类里 1 类已采齐，0 类正在采")
+
+
+def test_a_column_of_overlapping_topic_searches_counts_the_shared_source_once():
+    """六个专题检索: Fabric gives each of the six plan rows the whole source's count (they overlap), so the column is
+    that count and not six times it."""
+    catalog = data.load_catalog()
+    _, column = table.find(catalog, "papers", "epmc")
+    plans = column["plans"]
+    snap = snapshot(*[row(p, 10150, verdict="unknown", gap=None) for p in plans])
+    rows = build.plan_rows(snap, None)
+    got = build.fabric_column(column, rows, NOW, catalog["ui"])
+    assert got["stored"] == 10150 and got["count"] == "10,150 篇"
+    assert table.totals(column, snap, None) == 10150
