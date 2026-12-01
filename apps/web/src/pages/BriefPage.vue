@@ -292,7 +292,7 @@ const openGroups = ref<string[]>([]);
           <div class="head">
             <el-tag size="small">{{ listText[card.list] ?? zhList(card.list) }}</el-tag>
             <span class="muted">事件日期 {{ card.event_date || "未知" }}</span>
-            <el-tag v-for="t in card.tags" :key="t" size="small" type="warning">{{ s2Tag(card, t) }}</el-tag>
+            <el-tag v-for="t in card.tags.filter((x) => x !== card.list && !(x in listText))" :key="t" size="small" type="warning">{{ s2Tag(card, t) }}</el-tag>
           </div>
           <div class="muted">初步观点，结论由研究员下</div>
         </template>
