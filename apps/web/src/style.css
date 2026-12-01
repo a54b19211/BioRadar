@@ -5,7 +5,7 @@ body {
   background: #f5f7f6;
   --el-color-primary: #1b6958;
 }
-header {
+#app > header {
   display: flex;
   align-items: center;
   gap: 32px;
@@ -14,17 +14,17 @@ header {
   color: #fff;
   background: #113e36;
 }
-header nav {
+#app > header nav {
   flex: 1;
   display: flex;
   gap: 20px;
 }
-header a {
+#app > header a {
   color: #cfe3dc;
   text-decoration: none;
 }
-header a.router-link-exact-active,
-header a.router-link-active {
+#app > header a.router-link-exact-active,
+#app > header a.router-link-active {
   color: #fff;
   font-weight: 600;
 }
