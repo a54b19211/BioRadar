@@ -473,6 +473,7 @@ def week_sections(week: date) -> tuple[list[dict], list[dict]]:
                 **cards.card_view(c, marks.get(c.signal_id, [])),
                 "object_key": s.object_key,
                 "list": (s.payload or {}).get("list"),
+                "jiangsu_words": jiangsu_words((s.payload or {}).get("applicant")),
                 "event_date": s.event_date.isoformat() if s.event_date else None,
             }
             for c, s in rows

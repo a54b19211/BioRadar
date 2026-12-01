@@ -1,6 +1,6 @@
 """Replay S1 signals under the current rules (M1-R9), in place and without the model:
 
-    python -m bioradar.research.replay [--from-rules VERSION]
+    python -m bioradar.research.replay [--from-rules VERSION] [--only NCT1,NCT2] [--week MONDAY]
 
 Each signal of the old rules version is re-evaluated from Fabric's diff and version text, updated in place
 (payload.events, event_class, gate, disposition, tags, order_key, event_date, week, rules_version), its card
@@ -153,7 +153,7 @@ def _apply(sess, sig: db.InsightSignal, found: dict, rules_version: str) -> None
         )
 
 
-def _report(sess, from_rules: str | None, to_rules: str) -> dict:
+def _report(sess, from_rules: str | None, to_rules: str, only: list[str] | None = None) -> dict:
     """The comparison, read from the history table: each signal's old row against its latest row."""
     hist: dict[str, list[db.InsightSignalHistory]] = {}
     for h in sess.scalars(select(db.InsightSignalHistory).order_by(db.InsightSignalHistory.evaluated_at)):
@@ -161,6 +161,8 @@ def _report(sess, from_rules: str | None, to_rules: str) -> dict:
     names = {i: k for i, k in sess.execute(select(db.InsightSignal.id, db.InsightSignal.object_key))}
     rows, ready, after = [], 0, {"card": 0, "listed": 0, "ledger": 0}
     for signal_id, items in hist.items():
+        if only is not None and names.get(signal_id) not in only:
+            continue
         old = [
             h for h in items if (h.rules_version == from_rules if from_rules else h.rules_version != to_rules)
         ]
@@ -190,22 +192,41 @@ def _report(sess, from_rules: str | None, to_rules: str) -> dict:
     }
 
 
-def replay(from_rules: str | None = None, *, fabric=None, atlas=None, out_dir: str = OUT_DIR) -> dict:
-    """Re-evaluate the S1 signals of `from_rules` (all not on the current version without it), write the
-    comparison file and return it with `errors`, the signals Fabric could not answer for (skipped), and
-    `refresh`, the counts of the why refresh."""
+def pick(sess, from_rules=None, only=None, week=None) -> list[str]:
+    """The ids of the S1 signals to judge again: the named ones (`only`, registration numbers; whatever their
+    rules version), else those of `from_rules` (all not on the current version without it), and with `week`
+    (a Monday) only those first seen that week."""
+    q = select(db.InsightSignal.id).where(db.InsightSignal.signal_type == "S1")
+    if only is not None:
+        q = q.where(db.InsightSignal.object_key.in_(only))
+    elif from_rules:
+        q = q.where(db.InsightSignal.rules_version == from_rules)
+    else:
+        q = q.where(db.InsightSignal.rules_version != detectors.rules("s1")["version"])
+    if week is not None:
+        q = q.where(db.InsightSignal.week == cards._day(week))
+    return list(sess.scalars(q.order_by(db.InsightSignal.created_at, db.InsightSignal.id)))
+
+
+def replay(
+    from_rules: str | None = None,
+    *,
+    only: list[str] | None = None,
+    week: str | None = None,
+    fabric=None,
+    atlas=None,
+    out_dir: str = OUT_DIR,
+) -> dict:
+    """Re-evaluate the S1 signals of `from_rules` (all not on the current version without it), or only the named
+    ones (`only`) or those of one week, write the comparison file and return it with `errors`, the signals Fabric
+    could not answer for (skipped), and `refresh`, the counts of the why refresh (of the named trials only when
+    `only` is given)."""
     rule, mnc = detectors.rules("s1"), detectors.mnc()
     current = rule["version"]
     fabric = fabric or Fabric(settings())
     atlas = atlas or Atlas(settings())
     with db.session() as sess:
-        q = select(db.InsightSignal.id).where(db.InsightSignal.signal_type == "S1")
-        q = q.where(
-            db.InsightSignal.rules_version == from_rules
-            if from_rules
-            else db.InsightSignal.rules_version != current
-        )
-        ids = list(sess.scalars(q.order_by(db.InsightSignal.created_at, db.InsightSignal.id)))
+        ids = pick(sess, from_rules, only, week)
     errors = 0
     for signal_id in ids:
         try:
@@ -217,10 +238,13 @@ def replay(from_rules: str | None = None, *, fabric=None, atlas=None, out_dir: s
             errors += 1
             log.warning("replay skipped %s: %s", signal_id, exc)
     with db.session() as sess:
-        report = _report(sess, from_rules, current)
-    Path(out_dir, f"s1-replay-{current}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
+        report = _report(sess, from_rules, current, only)
+    suffix = "-only" if only is not None else ""  # a partial replay does not overwrite the whole one's file
+    Path(out_dir, f"s1-replay-{current}{suffix}.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=1)
+    )
     try:  # M2-R8: the kept cards get the current why and fixed gaps; a failure here is not the replay's
-        refresh = cards.refresh_why(fabric=fabric)
+        refresh = cards.refresh_why(fabric=fabric, only=only)
     except Exception as exc:
         log.warning("refresh-why after replay failed: %s", exc)
         refresh = {"error": str(exc)[:200]}
@@ -231,5 +255,8 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description="Replay S1 signals under the current rules")
     parser.add_argument("--from-rules", help="rules version of the signals to replay")
+    parser.add_argument("--only", help="registration numbers (comma-separated): judge these signals only")
+    parser.add_argument("--week", help="Monday: judge the signals of that week only")
     args = parser.parse_args()
-    print(json.dumps(replay(args.from_rules), ensure_ascii=False))
+    names = [x for x in args.only.split(",") if x] if args.only else None
+    print(json.dumps(replay(args.from_rules, only=names, week=args.week), ensure_ascii=False))

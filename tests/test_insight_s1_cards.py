@@ -684,7 +684,7 @@ def test_command_line_refresh_prints_the_counts(no_model, monkeypatch, capsys):
 
 def test_replay_ends_with_the_refresh_and_survives_its_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        cards, "refresh_why", lambda fabric=None: {"refreshed": 2, "unchanged": 0, "skipped": 1}
+        cards, "refresh_why", lambda fabric=None, only=None: {"refreshed": 2, "unchanged": 0, "skipped": 1}
     )
     fabric = object()
     assert replay.replay(fabric=fabric, out_dir=str(tmp_path))["refresh"] == {
@@ -693,7 +693,7 @@ def test_replay_ends_with_the_refresh_and_survives_its_failure(tmp_path, monkeyp
         "skipped": 1,
     }
 
-    def broken(fabric=None):
+    def broken(fabric=None, only=None):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(cards, "refresh_why", broken)
@@ -841,3 +841,29 @@ def test_leaks_names_the_field_name_and_program_value_shapes_only():
         "试验状态为招募中",
     ):
         assert not cards.leaks(text), text
+
+
+def test_count_phrases_keep_a_number_with_what_it_counts():
+    text = "多中心（5 个国家）协调，入组 442 人，推迟 1003 天，占 12.5%，共 1,200 例"
+    assert cards.count_phrases(text) == ["5个国", "442人", "1003天", "12.5%", "1200例"]
+    assert cards.count_phrases("NCT05410145 在 2026-11-30 更新，一/二期") == []  # ids, dates and bare numbers
+
+
+def test_a_number_must_be_in_the_cited_material_together_with_what_it_counts(model, monkeypatch):
+    sent = []
+    inner = cards.services._post
+    monkeypatch.setattr(cards.services, "_post", lambda *a: (sent.append(a[4]["materials"]), inner(*a))[1])
+    model["draft"] = draft_of(
+        [
+            cards.Line(id="f2", kind="fact", text="试验在 5 个国家开展", cites=["m2"]),
+            cards.Line(id="f3", kind="fact", text="主要完成日期推迟 1003 天", cites=["m1"]),
+        ]
+    )
+    text = "[5] description: Intravenous\n[5].armGroupLabels: A\n5 sites in total"  # a bare 5 is there
+    card = cards.write_card(Conf, delay_signal(text=text), {}, PREVIOUS)
+    assert [x["id"] for x in card["body"]["happened"]] == ["f1", "f3"]
+    verdicts = {r["id"]: r for r in card["check"]["sentences"]}
+    assert verdicts["f2"]["verdict"] == "number_not_in_material" and "5个国" in verdicts["f2"]["reason"]
+    assert "view-f2" not in verdicts or verdicts["view-f2"]["verdict"] == "number_not_in_material"
+    assert all("[5]" not in m["text"] for m in sent[0])  # the list positions of the version text are not sent
+    assert any("5 sites in total" in m["text"] for m in sent[0])

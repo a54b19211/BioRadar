@@ -483,3 +483,60 @@ def test_replay_marks_out_of_scope_supersedes_ready_cards_and_lists_them(verdict
         (a, "superseded") in cs and (a, "ready") not in cs and (a, "failed") in cs and (a, "withheld") in cs
     )
     assert (b, "ready") in cs and sig["NCTB"].disposition == "card"
+
+
+# --- 12-01 night: replay of the named signals only, of one week, and its read-only preview ---
+
+
+def set_columns(nct, **columns):
+    with db.session() as s:
+        row = s.scalar(select(db.InsightSignal).where(db.InsightSignal.object_key == nct))
+        for k, v in columns.items():
+            setattr(row, k, v)
+
+
+def test_replay_only_judges_the_named_signals_and_writes_its_own_file(verdicts, tmp_path):
+    old_signal("NCTA", ["ready"])
+    old_signal("NCTB", ["ready"])
+    verdicts.update(NCTA=verdict("card"), NCTB=verdict("card"))
+    out = replay.replay(only=["NCTA"], fabric=Fabric(), out_dir=str(tmp_path))
+    assert out["before"]["signals"] == 1 and [r["nct"] for r in out["rows"]] == ["NCTA"]
+    with db.session() as s:
+        got = {r.object_key: r.rules_version for r in s.scalars(select(db.InsightSignal))}
+    assert got == {"NCTA": NEW, "NCTB": OLD}  # the other one is not touched
+    assert (tmp_path / f"s1-replay-{NEW}-only.json").exists()
+    assert not (tmp_path / f"s1-replay-{NEW}.json").exists()
+
+
+def test_replay_week_takes_the_signals_of_that_week_only(verdicts, tmp_path):
+    old_signal("NCTA", [])
+    old_signal("NCTB", [])
+    set_columns("NCTA", week=WEEK)
+    set_columns("NCTB", week=date(2026, 11, 16))
+    verdicts.update(NCTA=verdict("listed"), NCTB=verdict("listed"))
+    replay.replay(week="2026-11-23", fabric=Fabric(), out_dir=str(tmp_path))
+    with db.session() as s:
+        got = {r.object_key: r.rules_version for r in s.scalars(select(db.InsightSignal))}
+    assert got == {"NCTA": NEW, "NCTB": OLD}
+
+
+def test_preview_week_reports_what_would_change_and_changes_nothing(verdicts):
+    from bioradar.research import replay_preview
+
+    old_signal("NCTA", [])
+    old_signal("NCTB", [], version=NEW)  # already on the current rules, and unchanged by them
+    weights = {"pass": True, "weights": ["key_trial"]}
+    set_columns("NCTA", week=WEEK, disposition="listed", gate={"pass": False, "weights": []})
+    set_columns("NCTB", week=WEEK, disposition="card", gate=weights)
+    verdicts.update(NCTA=verdict("card"), NCTB=verdict("card"))
+    out = replay_preview.preview(week="2026-11-23", fabric=Fabric(), atlas=replay.Atlas())
+    assert out["signals"] == 2 and out["errors"] == 0 and out["listed_to_card"] == ["NCTA"]
+    assert out["changed"] == [
+        {"nct": "NCTA", "old": "listed", "new": "card", "weights_old": [], "weights_new": ["key_trial"]}
+    ]
+    with db.session() as s:
+        assert {r.object_key: r.rules_version for r in s.scalars(select(db.InsightSignal))} == {
+            "NCTA": OLD,
+            "NCTB": NEW,
+        }
+        assert s.scalar(select(db.InsightSignalHistory.id)) is None

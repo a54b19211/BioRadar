@@ -38,7 +38,13 @@ const zhList = (text: string | null | undefined): string => {
   for (const code of listCodes.value) out = out.replace(new RegExp(`(?<![A-Za-z0-9_])${code}(?![A-Za-z0-9_])`, "g"), listText.value[code]);
   return out;
 };
-const s2TagText: Record<string, string> = { jiangsu_applicant: "申请人名称含江苏地名" };
+// The tag of an S2 card names the place names the applicant's name actually has (the same as the gate sentence).
+const s2Tag = (card: S2Card, t: string): string =>
+  t === "jiangsu_applicant" && card.jiangsu_words?.length
+    ? `申请人名称含${card.jiangsu_words.map((w) => `“${w}”`).join("、")}`
+    : t === "jiangsu_applicant"
+      ? "申请人名称含江苏地名"
+      : t;
 const calendarText: Record<string, string> = { data_protection_end: "数据保护到期", notice_end: "公示截止" };
 const buttons: [MarkValue, string][] = [
   ["worth", "值得写"],
@@ -280,7 +286,7 @@ const openGroups = ref<string[]>([]);
           <div class="head">
             <el-tag size="small">{{ listText[card.list] ?? zhList(card.list) }}</el-tag>
             <span class="muted">事件日期 {{ card.event_date || "未知" }}</span>
-            <el-tag v-for="t in card.tags" :key="t" size="small" type="warning">{{ s2TagText[t] ?? t }}</el-tag>
+            <el-tag v-for="t in card.tags" :key="t" size="small" type="warning">{{ s2Tag(card, t) }}</el-tag>
           </div>
           <div class="muted">初步观点，结论由研究员下</div>
         </template>

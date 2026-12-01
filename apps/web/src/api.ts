@@ -459,6 +459,7 @@ export interface BriefCard {
 export interface S2Card extends Omit<BriefCard, "nct"> {
   object_key: string;
   list: string;
+  jiangsu_words: string[]; // the Jiangsu place names the applicant's name has
 }
 export interface S2Row {
   object_key: string;

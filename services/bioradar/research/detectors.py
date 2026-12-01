@@ -312,6 +312,20 @@ def abroad_countries(facts: dict, trial: dict | None, cfg: dict) -> list[str]:
     return [c for c in cfg["countries"] if c in present]
 
 
+CHINA_REGIONS = ("Hong Kong", "Macau", "Taiwan")  # on the card they are not "foreign countries"
+
+
+def site_countries_abroad(facts: dict) -> tuple[list[str], list[str]]:
+    """(the countries of the sites other than China and its three regions, the regions that have a site), each
+    once, in the order the sites list them. What the card tells the reader; the label itself is abroad_countries."""
+    seen: list[str] = []
+    for site in _items((facts or {}).get("locations")):
+        name = str(site.get("country") or "")
+        if name and name != "China" and name not in seen:
+            seen.append(name)
+    return [c for c in seen if c not in CHINA_REGIONS], [c for c in CHINA_REGIONS if c in seen]
+
+
 DEV_CODE_PREFIX = "drug:dev_code:"
 
 

@@ -87,7 +87,9 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 11. 申办方已由程序写在"为什么值得看"里，你的事实句、缺口、反面里不要再说一遍申办方。
 12. 句子里的名称（药名、企业名、机构名）、分期、数字、日期必须是材料里原样有的写法；不要自己翻译或补中文名。
 13. 不要写登记库的字段名（如 has_results、primary_completion_date），也不要写 true、false 这类程序写法；
-    写成"尚未公布结果"这样的人话。"""
+    写成"尚未公布结果"这样的人话。
+14. 数字要连着它数的东西，照材料里的写法一起写（如"入组 442 人"、"推迟 1003 天"）；材料里没有这样写的数，不要写；
+    "为什么值得看"里程序写的数（国家数、试验点数）材料里没有，不要拿来用。"""
 
 
 NONE_TEXT = "无"
@@ -587,9 +589,11 @@ def _sponsor_origin(sponsor: dict) -> str:
 def _abroad_line(facts: dict, trial: dict) -> str:
     cfg = detectors.rules("s1")["object_gate"]["weights"]["going_abroad"]
     found = detectors.abroad_countries(facts, trial, cfg)
+    abroad, regions = detectors.site_countries_abroad(facts)
     names = "、".join(zh("country", c) for c in found[: cfg["max_shown"]])
-    more = f"等 {len(found)} 个国家" if len(found) > cfg["max_shown"] else ""
-    return f"走出去：试验点含 {names}{more}"
+    more = "等" if len(found) > cfg["max_shown"] else ""
+    line = f"走出去：境外试验点分布在 {len(abroad)} 个国家，其中{names}{more} {len(found)} 个在“走出去”认定的国家里"
+    return line + (f"；另有{'、'.join(zh('country', r) for r in regions)}" if regions else "")
 
 
 def _reg_words(row: dict) -> str:
@@ -825,12 +829,60 @@ def _kept(line: Line, good: set, asked: set) -> bool:
     return line.id in good and (seen not in asked or seen in good) and all(u in good for u in line.uses)
 
 
-def _without_leaks(sentences: list[dict], own: dict) -> tuple[list[dict], dict]:
-    """The sentences that show a field name or a true / false are out by rule (a verdict "leak"), the rest go on."""
-    reason = "句子里出现了原件的字段名或 true、false 这类写法"
-    for item in [x for x in sentences if leaks(x["text"])]:
-        own[item["id"]] = {"id": item["id"], "verdict": "leak", "reason": reason, "quote": ""}
+COUNT_PHRASE = re.compile(
+    r"(\d[\d,]*(?:\.\d+)?)\s*([个家人天月年例条名周倍项种次所位]|[%％])(?:\s*([\u4e00-\u9fff]))?"
+)
+
+
+def count_phrases(text: str) -> list[str]:
+    """The numbers of a sentence together with what they count, whitespace out: "5 个国家" -> "5个国", "240 人" ->
+    "240人". After 个 one more character is kept (the thing counted); a bare number is not a phrase."""
+    out = []
+    for num, unit, tail in COUNT_PHRASE.findall(str(text or "")):
+        out.append(num.replace(",", "") + unit + (tail if unit == "个" else ""))
+    return out
+
+
+def _flat(text: str) -> str:
+    return re.sub(r"\s+", "", str(text or "")).replace(",", "")
+
+
+def _unmatched_count(item: dict, mats: list[dict]) -> str | None:
+    """The first number-with-its-noun of the sentence that is not in the materials it cites (word for word, white
+    space aside); a number alone somewhere in the text does not make it so."""
+    cited = [m for m in mats if m["id"] in (item.get("cites") or [])] or mats
+    flat = _flat("\n".join(m["text"] for m in cited))
+    return next((p for p in count_phrases(item["text"]) if p not in flat), None)
+
+
+def _without_leaks(sentences: list[dict], own: dict, mats: list[dict]) -> tuple[list[dict], dict]:
+    """The sentences that show a field name or a true / false are out by rule (a verdict "leak"), and so are those
+    with a number whose thing counted is not next to it in the material (a verdict "number_not_in_material")."""
+    for item in sentences:
+        if leaks(item["text"]):
+            reason = "句子里出现了原件的字段名或 true、false 这类写法"
+            own[item["id"]] = {"id": item["id"], "verdict": "leak", "reason": reason, "quote": ""}
+        elif (bad := _unmatched_count(item, mats)) is not None:
+            reason = f"“{bad}”（数字连着它数的东西）在所引材料里原样找不到"
+            own[item["id"]] = {
+                "id": item["id"],
+                "verdict": "number_not_in_material",
+                "reason": reason,
+                "quote": "",
+            }
     return [x for x in sentences if x["id"] not in own], own
+
+
+INDEX_MARK = re.compile(r"\[\d+\]")
+
+
+def _service_materials(mats: list[dict]) -> list[dict]:
+    """The materials as BioCheck gets them: no url, no label, and the list-position marks of the version text
+    ("[5] description: ...") out: a bare 5 there is a position, not a number of the trial."""
+    return [
+        {**{k: v for k, v in m.items() if k not in ("url", "label")}, "text": INDEX_MARK.sub("", m["text"])}
+        for m in mats
+    ]
 
 
 def _fact_views(draft: CardDraft, program: dict, mats: list[dict]) -> list[dict]:
@@ -858,7 +910,8 @@ def check(s, draft: CardDraft, mats: list[dict], program: dict | None = None) ->
     The model's gaps, counters and direction go as view sentences; one naming what is not there is dropped."""
     program = program or {}
     sentences, own = _for_biocheck(draft, program)
-    sentences, own = _without_leaks(sentences + _views(draft, mats) + _fact_views(draft, program, mats), own)
+    candidates = sentences + _views(draft, mats) + _fact_views(draft, program, mats)
+    sentences, own = _without_leaks(candidates, own, mats)
     answer = {"sentences": []}
     if sentences:
         answer = services._post(
@@ -868,7 +921,7 @@ def check(s, draft: CardDraft, mats: list[dict], program: dict | None = None) ->
             "/v4/card",
             {
                 "sentences": sentences,
-                "materials": [{k: v for k, v in m.items() if k not in ("url", "label")} for m in mats],
+                "materials": _service_materials(mats),
             },  # BioCheck 只收 id、文本等，原文网址和标签留在卡里
             s.service_timeout_seconds,
         )
@@ -1355,22 +1408,23 @@ def _refresh_one(card_id: str, payload: dict, s, fabric) -> bool:
     return True
 
 
-def refresh_why(fabric=None) -> dict:
+def refresh_why(fabric=None, only: list[str] | None = None) -> dict:
     """M2-R8: for the ready S1 cards, rebuild body.why and the fixed gap sentences from the signal as it
     stands now. No model, no other column; a card already right is not written. A card whose versions Fabric
-    cannot give is skipped."""
+    cannot give is skipped. `only` (registration numbers) limits it to the cards of those trials."""
     s = settings()
     fabric = fabric or Fabric(s)
     counts = {"refreshed": 0, "unchanged": 0, "skipped": 0}
+    query = (
+        select(db.InsightCard.id, db.InsightSignal.payload)
+        .join(db.InsightSignal, db.InsightSignal.id == db.InsightCard.signal_id)
+        .where(db.InsightCard.status == "ready", db.InsightCard.signal_type == "S1")
+        .order_by(db.InsightCard.created_at, db.InsightCard.id)
+    )
+    if only is not None:
+        query = query.where(db.InsightSignal.object_key.in_(only))
     with db.session() as sess:
-        todo = list(
-            sess.execute(
-                select(db.InsightCard.id, db.InsightSignal.payload)
-                .join(db.InsightSignal, db.InsightSignal.id == db.InsightCard.signal_id)
-                .where(db.InsightCard.status == "ready", db.InsightCard.signal_type == "S1")
-                .order_by(db.InsightCard.created_at, db.InsightCard.id)
-            )
-        )
+        todo = list(sess.execute(query))
     for card_id, payload in todo:
         try:
             changed = _refresh_one(card_id, payload, s, fabric)

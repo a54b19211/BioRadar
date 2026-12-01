@@ -1,6 +1,6 @@
 {
   "signal": "S1",
-  "version": "s1.2026-12-01.2",
+  "version": "s1.2026-12-01.3",
   "scope": {"phases": ["PHASE2", "PHASE3"], "jiangsu_site": true},
   "object_gate": {
     "drug_types": ["DRUG", "BIOLOGICAL", "GENETIC"],
@@ -16,7 +16,7 @@
       },
       "regulatory_designation": {"lists": ["btd", "priority", "conditional"], "stages": ["已纳入"]},
       "going_abroad": {
-        "countries": ["United States", "Canada", "United Kingdom", "Germany", "France", "Italy", "Spain", "Netherlands", "Belgium", "Poland", "Switzerland", "Sweden", "Denmark", "Austria"],
+        "countries": ["United States", "Canada", "United Kingdom", "Germany", "France", "Italy", "Spain", "Netherlands", "Belgium", "Poland", "Switzerland", "Sweden", "Denmark", "Austria", "Japan", "Australia", "South Korea"],
         "max_shown": 3
       }
     }
