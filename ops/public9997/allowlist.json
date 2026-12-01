@@ -47,6 +47,21 @@
       ]
     },
     {
+      "path": "/api/object-page/page",
+      "query": [
+        "ref",
+        "block",
+        "group",
+        "cursor"
+      ]
+    },
+    {
+      "path": "/api/object-page/search",
+      "query": [
+        "q"
+      ]
+    },
+    {
       "path": "/api/brief",
       "query": [
         "week"
