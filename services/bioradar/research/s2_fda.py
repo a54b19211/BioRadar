@@ -88,7 +88,7 @@ class CountryBook:
     answer is not held back for review), TW is Taiwan, any other country is "other"; "unknown" and a name Atlas
     did not answer are "pending": no card, the weekly table says 国别待核."""
 
-    METHODS = {"reviewed": "复核结论", "model": "模型判定", "sponsor_table": "申办方表"}
+    METHODS = {"reviewed": "人复核", "model": "模型判定", "sponsor_table": "申办方表"}
 
     def __init__(self, rows: list[dict]):
         self.rows = {r["name_norm"]: r for r in rows or [] if r.get("name_norm")}

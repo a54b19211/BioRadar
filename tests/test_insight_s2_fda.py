@@ -366,7 +366,7 @@ def test_letter_card_quotes_only_the_letters_own_words(model, monkeypatch):  # n
     assert m2["text"] == LETTER_TEXT
     why = card["body"]["why"][0]
     assert why.startswith(
-        "进范围：美国药监局完整回应函；有份量：收信公司判为中国机构（模型判定）、公司名或地址在江苏（按名称判，不是注册地核实）；"
+        "进范围：美国药监局完整回应函；有份量：收信公司判为中国企业（模型判定）、公司名或地址在江苏（按名称判，不是注册地核实）；"
         "事件：新公开的完整回应函（我们 2026-12-02 首次采到，信函日期 2026-07-09）"
     )
     assert "申办方" not in why and "CN" not in why
@@ -598,15 +598,16 @@ def test_the_book_follows_atlas_china_taiwan_other_and_pending_without_a_review_
     assert [book.judge(n)["method"] for n in ("A Bio", "D Bio", "E Bio")] == [
         "模型判定",
         "申办方表",
-        "复核结论",
+        "人复核",
     ]
     assert book.judge("Never Asked")["why"] == "Atlas 没有判过这家公司的国别"
 
 
-def test_the_card_says_china_institution_only_for_a_model_answer(model, monkeypatch):  # noqa: F811
+def test_the_card_says_china_company_with_how_it_was_judged(model, monkeypatch):  # noqa: F811
     for company, word in (
-        ("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "中国机构（模型判定）"),
+        ("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "中国企业（模型判定）"),
         ("Suzhou Zelgen Biopharma", "中国企业（申办方表）"),
+        ("Reviewed Bio Inc.", "中国企业（人复核）"),
     ):
         v = crl(company, rid=company, vid=company)
         sig = crl_signal(v)
