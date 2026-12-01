@@ -177,6 +177,10 @@ def _indication_wrong(rec: dict, event: dict, text: str, lines: list[str]) -> st
 
 def write_card(s, signal: dict, current: dict) -> dict:
     """One S2 card: {status, body, check, materials, model}. `current` is the entry's Fabric version."""
+    if signal.get("list") in ("fda_crl", "fda_recall"):  # M23: the FDA letters and recalls
+        from bioradar.research import s2_fda_cards
+
+        return s2_fda_cards.write_card(s, signal, current)
     rec = s2.parse(current)
     event = next((e for e in signal.get("events") or [] if e.get("class") == "upgrade"), None)
     if rec is None or event is None:

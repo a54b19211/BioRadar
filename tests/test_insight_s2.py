@@ -161,7 +161,7 @@ def test_signal_fields_and_the_order_of_the_rules():
     a = one_signal(btd())
     assert a["object_key"] == "regulatory:cde_list:btd:r1" and a["signal_type"] == "S2"
     assert a["disposition"] == "card" and a["event_class"] == "upgrade"
-    assert a["tags"] == ["jiangsu_applicant", "btd"] and a["order_key"] == [0, 0, 1, 1]
+    assert a["tags"] == ["jiangsu_applicant", "btd"] and a["order_key"] == [1, 0, 0, 1, 1, 1]
     assert a["week"] == "2026-11-23" and a["event_date"] == "2026-11-23"
     b = one_signal(btd(applicant="海南普利制药股份有限公司", vid="v9", rid="r9"))
     p = one_signal(
@@ -218,7 +218,7 @@ def test_round_reads_both_sources_by_cursor_and_ignores_the_history():
     ]
     signals, cursors, counts = s2.s2_round(FakeFabric(feed), after={}, now=NOW)
     assert sorted(s["list"] for s in signals) == ["btd", "conditional", "data_protection"]
-    assert cursors == {"cde_gs": 3, "cde_ftjpz": 1} and counts == {"versions": 4, "hits": 3}
+    assert cursors == {"cde_gs": 3, "cde_ftjpz": 1, "fda_crl": 0, "fda_api_enforcement": 0} and counts == {"versions": 4, "hits": 3}
     again, _, _ = s2.s2_round(FakeFabric(feed), after=cursors, now=NOW)
     assert again == []
 

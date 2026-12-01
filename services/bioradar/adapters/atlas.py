@@ -58,6 +58,11 @@ class Atlas:
         this drug]}, or None when Atlas does not know the drug."""
         return self._call("GET", f"/api/objects/drugs/{object_id}/regulatory")
 
+    def sponsors(self):
+        """M23: GET /api/census/sponsors: the sponsor table (name_norm, country, country_method, needs_review,
+        reviewed_country ...), the radar's only source of a company's country for the FDA letters."""
+        return (self._call("GET", "/api/census/sponsors") or {}).get("sponsors") or []
+
     def first_phase3(self, nct):
         """M11: the suspected first phase 3 of the trial's drug x indication pairs (Atlas asks the official
         registry and keeps the answer 30 days); None when Atlas does not know the trial."""

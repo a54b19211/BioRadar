@@ -462,6 +462,8 @@ export interface S2Card extends Omit<BriefCard, "nct"> {
   object_key: string;
   list: string;
   jiangsu_words: string[]; // the Jiangsu place names the applicant's name has
+  jiangsu_basis?: "name" | "jiangsu" | "city" | null; // FDA cards: judged by "Jiangsu" in the name, or by a city's pinyin only
+  city_note?: string | null; // FDA recall: the Taizhou note (it may be Jiangsu's or Zhejiang's)
 }
 export interface S2Row {
   object_key: string;

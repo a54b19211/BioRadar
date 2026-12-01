@@ -9,6 +9,8 @@ Plain steps, rules from research/rules/s2.json (only people change them; the s2 
      a drug already on the 附条件批准 list that gets one more indication is listed (the weekly table) only;
   5. two records with the same content are one event (both stay in the signal's `also`).
 The data-protection end dates of the next four weeks go to the weekly brief's calendar.
+M23 adds two FDA sources (research/s2_fda.py): complete response letters and drug recalls; what came in with the
+first whole load is history, a later new record is the new one.
 
     python -m bioradar.research.s2 --dry-run          print what a round would write, write nothing
     python -m bioradar.research.s2                    detect and store the signals (no card)
@@ -16,6 +18,7 @@ The data-protection end dates of the next four weeks go to the weekly brief's ca
     python -m bioradar.research.s2 --week 2026-11-23 --only <object_key>
     python -m bioradar.research.s2 --week 2026-11-23 --rewrite    supersede the week's S2 cards, write them again
     python -m bioradar.research.s2 --week 2026-11-23 --redo <object_key>,<object_key>   only those, off the quota
+    python -m bioradar.research.s2 --refit-order      after a rules version that changes `order`: write the sort key again
 """
 
 import argparse
@@ -32,7 +35,7 @@ from bioradar import db
 from bioradar.adapters.atlas import Atlas
 from bioradar.adapters.fabric import CURRENT, Fabric
 from bioradar.config import settings
-from bioradar.research import cards, detectors
+from bioradar.research import cards, detectors, s2_fda
 from bioradar.vocab import zh
 
 log = logging.getLogger("bioradar")
@@ -50,6 +53,12 @@ EVENT_TEXT = {
     "stage_change": "公示阶段由拟纳入改为已纳入",
     "stage_other": "公示阶段不是纳入",
     "conditional_new_indication": "新增适应症",
+    "fda_crl": "新公开的完整回应函",
+    "fda_crl_old": "完整回应函（信函日期早于首次采到两年以上）",
+    "fda_crl_unverified": "完整回应函（国别待核）",
+    "fda_crl_taiwan": "完整回应函（台湾）",
+    "fda_recall": "新公布的召回",
+    "fda_recall_taiwan": "召回（台湾）",
 }
 
 
@@ -58,7 +67,8 @@ def rules() -> dict:
 
 
 def cursor_name(source: str) -> str:
-    return f"s2_{source}"
+    """The cursor of a source; the column holds 20 characters, so a long source id has its short name in the rules."""
+    return rules().get("cursor_names", {}).get(source) or f"s2_{source}"
 
 
 def iso(text) -> str | None:
@@ -315,7 +325,11 @@ def merge_duplicates(signals: list[dict], known: dict | None = None) -> tuple[li
     known, kept, order, late = known or {}, {}, [], {}
     for sig in signals:
         key = sig["dedupe_key"]
-        other = {"object_key": sig["object_key"], "version_id": sig["version_id"]}
+        other = {
+            "object_key": sig["object_key"],
+            "version_id": sig["version_id"],
+            **(sig.get("also_info") or {}),
+        }
         if key in known:
             late.setdefault(key, []).append(other)
         elif key in kept:
@@ -326,14 +340,18 @@ def merge_duplicates(signals: list[dict], known: dict | None = None) -> tuple[li
     return [kept[k] for k in order], late
 
 
-def s2_round(fabric, *, after: dict, now: datetime | None = None, pages: int = MAX_PAGES):
-    """One pass over both sources after their cursors. Returns (signals, new cursors, counts)."""
+def s2_round(
+    fabric, *, after: dict, now: datetime | None = None, pages: int = MAX_PAGES, book=None, atlas=None
+):
+    """One pass over the sources after their cursors. Returns (signals, new cursors, counts). `book` is the
+    company -> country table of the FDA letters; it is read from Atlas only when a letter needs it."""
     rule = rules()
     now = now or datetime.now(UTC)
     cutoff = now.isoformat()
     signals, cursors = [], dict(after)
     counts = {"versions": 0, "hits": 0}
     for source in rule["sources"]:
+        fda = s2_fda.is_fda_source(source, rule)
         cursor = cursors.get(source, 0)
         for _ in range(pages):
             items, end = fabric.changes_raw(source, is_demo=False, after=cursor, limit=PAGE)
@@ -341,10 +359,19 @@ def s2_round(fabric, *, after: dict, now: datetime | None = None, pages: int = M
                 break
             cursor = end
             counts["versions"] += len(items)
-            ids = [d["version_id"] for d in items]
+            work = [v for v in items if s2_fda.candidate(v, rule)] if fda else items
+            if not work:
+                continue
+            ids = [d["version_id"] for d in work]
             diffs = fabric.version_differences(source, ids, is_demo=False, mode=CURRENT, cutoff=cutoff)
-            for version in items:
-                signal = detect(fabric, version, diffs.get(version["version_id"]) or {}, rule, cutoff)
+            if source == "fda_crl" and book is None:
+                book = s2_fda.load_book(atlas or Atlas(settings()))
+            for version in work:
+                info = diffs.get(version["version_id"]) or {}
+                if fda:
+                    signal = s2_fda.detect(version, info, rule, book)
+                else:
+                    signal = detect(fabric, version, info, rule, cutoff)
                 if signal is not None:
                     signals.append(signal)
                     counts["hits"] += 1
@@ -378,6 +405,43 @@ def queue_s2(signals: list[dict]) -> dict:
     return {"queued": added, "folded": len(signals) - len(fresh)}
 
 
+def refit_order_keys(dry_run: bool = False) -> dict:
+    """After a rules version that changes `order` (M23 put fda_crl first and fda_recall last): write the sort key
+    of every stored S2 signal and S2 card again from its tags, move the signal to the new rules version and
+    keep a history row of it. Nothing else changes: not the events, not the disposition, not a card. A signal
+    whose key already has the new length is left alone."""
+    rule = rules()
+    want, done = len(rule["order"]), {"signals": 0, "cards": 0}
+    with db.session() as sess:
+        for row in sess.scalars(select(db.InsightSignal).where(db.InsightSignal.signal_type == SIGNAL)):
+            if len(row.order_key or []) == want:
+                continue
+            done["signals"] += 1
+            if dry_run:
+                continue
+            key = detectors.order_key(row.tags or [], rule)
+            row.order_key = key
+            row.rules_version = rule["version"]
+            row.payload = {**row.payload, "order_key": key, "rules_version": rule["version"]}
+            sess.add(
+                db.InsightSignalHistory(
+                    signal_id=row.id,
+                    rules_version=rule["version"],
+                    event_class=row.event_class,
+                    disposition=row.disposition,
+                    events=(row.payload or {}).get("events") or [],
+                    gate=row.gate,
+                    card_status=None,
+                )
+            )
+        for card in sess.scalars(select(db.InsightCard).where(db.InsightCard.signal_type == SIGNAL)):
+            if len(card.order_key or []) != want:
+                done["cards"] += 1
+                if not dry_run:
+                    card.order_key = detectors.order_key(card.tags or [], rule)
+    return {"refit_order": True, "dry_run": dry_run, **done}
+
+
 def _read_cursors(sess) -> dict:
     out = {}
     for source in rules()["sources"]:
@@ -409,10 +473,30 @@ def event_text(kind: str) -> str:
     return EVENT_TEXT.get(kind) or kind
 
 
+def _fda_reason(kinds: set, p: dict) -> str | None:
+    """Why an FDA letter or recall has no card (M23)."""
+    if "fda_crl_old" in kinds:
+        letter = (p.get("crl") or {}).get("letter_date")
+        return "信函日期比我们首次采到早两年以上，只进周表" if letter else "信函日期缺失，不判新旧，只进周表"
+    if "fda_crl_unverified" in kinds:
+        return "国别待核：" + (
+            next(e for e in p["events"] if e["kind"] == "fda_crl_unverified").get("why") or ""
+        )
+    if kinds & {"fda_crl_taiwan", "fda_recall_taiwan"}:
+        return "台湾单列，不触发出卡"
+    if "fda_recall" in kinds:
+        return "不是一级召回，也没判出企业在江苏城市，只进周表" + (
+            f"；{p['city_note']}" if p.get("city_note") else ""
+        )
+    return None
+
+
 def _reason(sig: db.InsightSignal) -> str:
     kinds = {e["kind"] for e in (sig.payload or {}).get("events") or []}
     if sig.card_state == "over_quota":
         return "超出本周名额"
+    if fda := _fda_reason(kinds, sig.payload or {}):
+        return fda
     if "list_new:data_protection" in kinds:
         return "数据保护只入账，不出卡"
     if "conditional_new_indication" in kinds:
@@ -440,6 +524,18 @@ def listed_row(sig: db.InsightSignal, reason: str | None = None) -> dict:
         "url": p.get("url"),
         "same_content_records": 1 + len(p.get("also") or []),
     }
+
+
+def _jiangsu_view(p: dict) -> dict:
+    """The Jiangsu label of a card for the page: the words, and how it was judged (CDE lists: by the name)."""
+    if p.get("list") in s2_fda.LISTS:
+        j = p.get("jiangsu") or {}
+        return {
+            "jiangsu_words": j.get("words") or [],
+            "jiangsu_basis": j.get("basis"),
+            "city_note": p.get("city_note"),
+        }
+    return {"jiangsu_words": jiangsu_words(p.get("applicant")), "jiangsu_basis": "name", "city_note": None}
 
 
 def _order(sig: db.InsightSignal) -> tuple:
@@ -473,7 +569,7 @@ def week_sections(week: date) -> tuple[list[dict], list[dict]]:
                 **cards.card_view(c, marks.get(c.signal_id, [])),
                 "object_key": s.object_key,
                 "list": (s.payload or {}).get("list"),
-                "jiangsu_words": jiangsu_words((s.payload or {}).get("applicant")),
+                **_jiangsu_view(s.payload or {}),
                 "event_date": s.event_date.isoformat() if s.event_date else None,
             }
             for c, s in rows
@@ -632,6 +728,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dry-run", action="store_true", help="print what a round would write; write nothing"
     )
+    parser.add_argument(
+        "--refit-order",
+        action="store_true",
+        help="write the sort key of the stored S2 signals again after `order` changed (with --dry-run: only count)",
+    )
     parser.add_argument("--week", help="Monday of the week, YYYY-MM-DD: write that week's S2 cards")
     parser.add_argument("--only", help="with --week: this object only, off the quota")
     parser.add_argument(
@@ -652,7 +753,9 @@ def main(argv=None) -> None:
         parser.error("--redo is not used with --only or --rewrite")
     if args.dry_run and (args.week or args.only):
         parser.error("--dry-run is used on its own")
-    if args.dry_run:
+    if args.refit_order:
+        out = refit_order_keys(dry_run=args.dry_run)
+    elif args.dry_run:
         out = preview()
     elif args.week:
         date.fromisoformat(args.week)

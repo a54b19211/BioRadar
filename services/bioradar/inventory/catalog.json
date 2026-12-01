@@ -167,7 +167,9 @@
    "btd": "突破性治疗品种",
    "priority": "优先审评品种",
    "data_protection": "药品试验数据保护",
-   "conditional": "附条件批准上市品种"
+   "conditional": "附条件批准上市品种",
+   "fda_crl": "美国药监局完整回应函",
+   "fda_recall": "美国药监局药品召回"
   },
   "reg_stage": {
    "拟纳入（公示中）": "拟纳入",
@@ -175,9 +177,9 @@
    "终止程序": "终止程序"
   },
   "recall_class": {
-   "Class I": "一级",
-   "Class II": "二级",
-   "Class III": "三级"
+   "Class I": "一级召回",
+   "Class II": "二级召回",
+   "Class III": "三级召回"
   },
   "recall_status": {
    "Ongoing": "进行中",

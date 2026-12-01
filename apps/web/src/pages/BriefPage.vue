@@ -39,12 +39,20 @@ const zhList = (text: string | null | undefined): string => {
   return out;
 };
 // The tag of an S2 card names the place names the applicant's name actually has (the same as the gate sentence).
-const s2Tag = (card: S2Card, t: string): string =>
-  t === "jiangsu_applicant" && card.jiangsu_words?.length
-    ? `申请人名称含${card.jiangsu_words.map((w) => `“${w}”`).join("、")}`
-    : t === "jiangsu_applicant"
-      ? "申请人名称含江苏地名"
-      : t;
+// The FDA letters and recalls (fda_crl, fda_recall) say how the Jiangsu label was judged: by the name, or by the
+// city's pinyin only (then the same-name-city note).
+const fdaLists = ["fda_crl", "fda_recall"];
+const s2Tag = (card: S2Card, t: string): string => {
+  if (t === "class_i") return "一级召回";
+  if (t !== "jiangsu_applicant" && t !== "jiangsu_city") return t;
+  const words = card.jiangsu_words ?? [];
+  const quoted = words.map((w) => `“${w}”`).join("、");
+  if (fdaLists.includes(card.list)) {
+    if (!words.length) return "企业在江苏";
+    return `企业名称、地址或所在城市含${quoted}（${card.jiangsu_basis === "city" ? "按城市名判，同名城市可能不在江苏" : "按名称判，不是注册地核实"}）`;
+  }
+  return words.length ? `申请人名称含${quoted}` : "申请人名称含江苏地名";
+};
 const calendarText: Record<string, string> = { data_protection_end: "数据保护到期", notice_end: "公示截止" };
 const buttons: [MarkValue, string][] = [
   ["worth", "值得写"],

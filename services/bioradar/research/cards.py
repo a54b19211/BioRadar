@@ -44,7 +44,7 @@ TRIGGER_TEXT = {
 def event_text(kind: str) -> str:
     """An event's Chinese name; a status the table does not know reads as 状态变为 <status in Chinese>. The S2
     events (a list entry new on a CDE list, a stage change, one more indication) are named by research/s2.py."""
-    if kind.startswith("list_new:") or kind in ("stage_change", "stage_other", "conditional_new_indication"):
+    if kind.startswith(("list_new:", "fda_")) or kind in ("stage_change", "stage_other", "conditional_new_indication"):
         from bioradar.research import s2
 
         return s2.event_text(kind)

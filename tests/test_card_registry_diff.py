@@ -275,7 +275,7 @@ def test_one_word_table_for_the_site():
         "早期一期/四期",
         "",
     ]
-    assert set(vocab.tables()) == {"source", "phase", "status", "sponsor_class", "value_type", "country", "reg_list", "reg_stage"}
+    assert set(vocab.tables()) == {"source", "phase", "status", "sponsor_class", "value_type", "country", "reg_list", "reg_stage", "recall_class"}
 
 
 @pytest.fixture

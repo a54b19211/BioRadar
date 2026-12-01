@@ -7,7 +7,7 @@ from functools import lru_cache
 
 from bioradar.inventory.data import load_catalog, translate
 
-KINDS = ("source", "phase", "status", "sponsor_class", "value_type", "country", "reg_list", "reg_stage")
+KINDS = ("source", "phase", "status", "sponsor_class", "value_type", "country", "reg_list", "reg_stage", "recall_class")
 
 
 @lru_cache(maxsize=1)
