@@ -77,7 +77,8 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 7. 入组人数的“预计/实际”照 m1 写：登记写的是实际就不要写“是否达到计划”或“计划 N 人”。
 8. 缺口最多写 3 条，每条必须是这个试验具体缺的材料或信息（对照 m1 里两版的旧值和新值来想）；
    "是否完成随访""是否完成主要终点评估"这类对任何试验都能说的话不要写。
-9. "疑似首个三期"只是按药名和疾病编码在美国登记库查出来的结果，不能写成"全球首个""首创"。"""
+9. 缺口、方向和反面里不写材料里没有的名称（企业名、药名，中文名也一样）、分期、结论；材料里没有的，宁可不写。
+10. "疑似首个三期"只是按药名和疾病编码在美国登记库查出来的结果，不能写成"全球首个""首创"。"""
 
 
 NONE_TEXT = "无"
@@ -85,11 +86,12 @@ DRUG_TEXT = (("DRUG", "药物"), ("BIOLOGICAL", "生物制品"), ("GENETIC", "�
 COUNTRY_METHOD = {"model": "模型判定", "model_sites": "模型判定（带试验点国家）", "reviewed": "已复核"}
 MODEL_METHODS = ("model", "model_sites")
 WHY_LAST = (
-    "份量标签目前只判四条：关键试验、合作方有跨国药企、江苏试验点、走出去；监管认定、交易、属地尚未接入。"
+    "目前只按四条判断份量：关键试验、合作方有跨国药企、江苏有试验点、走出去；"
+    "监管认定、授权交易、企业属地这三条还没接上。"
 )
 GAP_GAP = "两版登记更新相隔 {days} 天，变化具体发生在其间哪一天，登记库接口不提供。"
 GAP_MODEL = "申办方国家是模型判定，未经人工复核。"
-GAP_SOURCE = "未核对申办方的公告和新闻稿（公告源尚未接入）。"
+GAP_SOURCE = "还没有对照申办方自己的公告和新闻稿（公告还在采集中）。"
 GAP_FIRST = (
     '"疑似首个三期"的查法：按药名 {drug} 和疾病编码 {mesh} 在美国登记库查，此前三期 0 个。'
     "药名别写法、联合用药、只在国内平台登记的三期，这样查不到。"
@@ -97,7 +99,8 @@ GAP_FIRST = (
 GAP_PREFIXES = (
     "两版登记更新相隔",
     "申办方国家是模型判定",
-    "未核对申办方的公告和新闻稿",
+    "未核对申办方的公告和新闻稿",  # earlier wording: a card made then is still refreshed
+    "还没有对照申办方自己的公告和新闻稿",
     '"疑似首个三期"的查法',
 )
 GAP_DAYS = 90
@@ -682,7 +685,10 @@ def check(s, draft: CardDraft, mats: list[dict]) -> tuple[dict, dict]:
         s.biocheck_url,
         s.biocheck_token,
         "/v4/card",
-        {"sentences": sentences, "materials": [{k: v for k, v in m.items() if k != "url"} for m in mats]},  # BioCheck 只收 id、文本等，原文网址留在卡里
+        {
+            "sentences": sentences,
+            "materials": [{k: v for k, v in m.items() if k != "url"} for m in mats],
+        },  # BioCheck 只收 id、文本等，原文网址留在卡里
         s.service_timeout_seconds,
     )
     verdict = {r["id"]: r["verdict"] for r in result.get("sentences") or []}

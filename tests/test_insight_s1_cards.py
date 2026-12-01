@@ -273,7 +273,7 @@ def test_card_gets_program_why_and_gaps_after_the_models(model):
     assert card["body"]["gaps"][1:] == [
         "两版登记更新相隔 467 天，变化具体发生在其间哪一天，登记库接口不提供。",
         "申办方国家是模型判定，未经人工复核。",
-        "未核对申办方的公告和新闻稿（公告源尚未接入）。",
+        "还没有对照申办方自己的公告和新闻稿（公告还在采集中）。",
     ]
     assert card["body"]["why"][-1] == cards.WHY_LAST
     assert card["materials"][0]["text"].startswith("登记号：NCT1")
@@ -315,8 +315,8 @@ def test_why_object_sponsor_events_and_the_fixed_last_line():
     assert out[2] == "申办方：江苏某药（登记库类别 企业）；中国机构（模型判定）"
     assert out[3:] == [cards.WHY_LAST]
     assert (
-        cards.WHY_LAST == "份量标签目前只判四条：关键试验、合作方有跨国药企、江苏试验点、走出去；"
-        "监管认定、交易、属地尚未接入。"
+        cards.WHY_LAST == "目前只按四条判断份量：关键试验、合作方有跨国药企、江苏有试验点、走出去；"
+        "监管认定、授权交易、企业属地这三条还没接上。"
     )
     reviewed = sig(
         [],
@@ -377,7 +377,7 @@ def test_gap_between_versions_is_over_ninety_days(before, added):
 def test_gap_sentences_order_and_conditions():
     reviewed = {"sponsor": {"name": "A", "country_method": "reviewed"}}
     only_source = cards.fixed_gaps(delay_signal(trial=reviewed), None)
-    assert only_source == ["未核对申办方的公告和新闻稿（公告源尚未接入）。"]
+    assert only_source == ["还没有对照申办方自己的公告和新闻稿（公告还在采集中）。"]
     assert cards.fixed_gaps(delay_signal(), None) == [cards.GAP_MODEL, cards.GAP_SOURCE]
     assert len(cards.fixed_gaps(delay_signal(event_date=None), PREVIOUS)) == 2  # no date: no day count
 

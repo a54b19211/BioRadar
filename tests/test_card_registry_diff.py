@@ -440,3 +440,13 @@ def test_the_overdue_endpoint_leaves_out_what_was_cleared_and_can_show_it(client
     gone = client.get("/api/overdue?cleared=true").json()
     assert [(r["nct"], r["cleared_on"]) for r in gone] == [("NCT01", "2026-12-01")]
     assert overdue._row(due("NCT02", phases=["PHASE2", "PHASE3"]))["phase"] == "二/三期"
+
+
+def test_gaps_and_direction_may_not_name_what_the_material_lacks_and_the_fixed_words_are_plain():
+    assert "不写材料里没有的名称" in cards.SYSTEM and "宁可不写" in cards.SYSTEM
+    assert cards.GAP_SOURCE == "还没有对照申办方自己的公告和新闻稿（公告还在采集中）。"
+    assert cards.WHY_LAST.startswith("目前只按四条判断份量：") and "这三条还没接上" in cards.WHY_LAST
+    # a card written with the earlier words is still recognised by a refresh
+    assert cards.GAP_SOURCE.startswith(
+        cards.GAP_PREFIXES
+    ) and "未核对申办方的公告和新闻稿（公告源尚未接入）。".startswith(cards.GAP_PREFIXES)
