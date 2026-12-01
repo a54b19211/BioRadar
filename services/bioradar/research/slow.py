@@ -234,7 +234,7 @@ def card_candidates(judged: list[dict]) -> list[dict]:
 
 def run_all(as_of: date, atlas=None) -> dict:
     rule = detectors.rules("e1")
-    judged = judge_all(atlas or Atlas(settings), rule, as_of)
+    judged = judge_all(atlas or Atlas(settings()), rule, as_of)
     rows = store(judged, rule, as_of)
     return {
         "as_of": as_of.isoformat(),
