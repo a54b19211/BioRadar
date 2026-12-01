@@ -84,8 +84,11 @@ def norm_org(name: str) -> str:
 
 
 class CountryBook:
-    """The company -> country of Atlas's sponsor table (GET /api/census/sponsors). A company the table does not
-    know, a country it cannot tell and a row waiting for review are all "pending": no card."""
+    """The company -> country answers of Atlas (GET /api/census/company-countries). CN / HK / MO is China (the
+    answer is not held back for review), TW is Taiwan, any other country is "other"; "unknown" and a name Atlas
+    did not answer are "pending": no card, the weekly table says 国别待核."""
+
+    METHODS = {"reviewed": "复核结论", "model": "模型判定", "sponsor_table": "申办方表"}
 
     def __init__(self, rows: list[dict]):
         self.rows = {r["name_norm"]: r for r in rows or [] if r.get("name_norm")}
@@ -97,19 +100,12 @@ class CountryBook:
                 "verdict": "pending",
                 "country": None,
                 "method": None,
-                "why": "Atlas 的申办方表里没有这家公司",
+                "why": "Atlas 没有判过这家公司的国别",
             }
-        reviewed = row.get("reviewed_country")
-        country = reviewed or row.get("country")
-        method = (
-            "复核结论"
-            if reviewed
-            else ("模型判定" if row.get("country_method") == "model" else (row.get("country_method") or ""))
-        )
+        country = row.get("country")
+        method = self.METHODS.get(row.get("method"), row.get("method") or "")
         if not country or country == "unknown":
             return {"verdict": "pending", "country": None, "method": method, "why": "国家判不出"}
-        if not reviewed and row.get("needs_review"):
-            return {"verdict": "pending", "country": country, "method": method, "why": "国家待复核"}
         if country in CN_CODES:
             verdict = "china"
         elif country == "TW":
@@ -119,8 +115,9 @@ class CountryBook:
         return {"verdict": verdict, "country": country, "method": method, "why": ""}
 
 
-def load_book(atlas) -> CountryBook:
-    return CountryBook(atlas.sponsors())
+def load_book(atlas, names: list[str]) -> CountryBook:
+    """The book of the company names of one batch of letters (Atlas answers up to 100 names a call)."""
+    return CountryBook(atlas.company_countries(names))
 
 
 def jiangsu_of(texts: list[str], city: str | None, rule: dict) -> dict | None:

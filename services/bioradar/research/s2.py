@@ -364,12 +364,14 @@ def s2_round(
                 continue
             ids = [d["version_id"] for d in work]
             diffs = fabric.version_differences(source, ids, is_demo=False, mode=CURRENT, cutoff=cutoff)
-            if source == "fda_crl" and book is None:
-                book = s2_fda.load_book(atlas or Atlas(settings()))
+            page_book = book
+            if source == "fda_crl" and book is None:  # Atlas judges the companies of this batch of letters
+                names = [s2_fda.crl_of(v)["company"] for v in work]
+                page_book = s2_fda.load_book(atlas or Atlas(settings()), names)
             for version in work:
                 info = diffs.get(version["version_id"]) or {}
                 if fda:
-                    signal = s2_fda.detect(version, info, rule, book)
+                    signal = s2_fda.detect(version, info, rule, page_book)
                 else:
                     signal = detect(fabric, version, info, rule, cutoff)
                 if signal is not None:

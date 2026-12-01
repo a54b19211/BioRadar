@@ -63,6 +63,17 @@ class Atlas:
         reviewed_country ...), the radar's only source of a company's country for the FDA letters."""
         return (self._call("GET", "/api/census/sponsors") or {}).get("sponsors") or []
 
+    def company_countries(self, names):
+        """M23: GET /api/census/company-countries?name=..: the country of each company name, up to 100 names a
+        call (more are sent in batches and joined). One answer per name Atlas has judged: {name, name_norm,
+        country, method (reviewed | model | sponsor_table), reason}; a name it has not judged is not returned."""
+        names = list(dict.fromkeys(n for n in names if n))
+        out = []
+        for i in range(0, len(names), 100):
+            got = self._call("GET", "/api/census/company-countries", params={"name": names[i : i + 100]})
+            out += (got or {}).get("countries") or []
+        return out
+
     def first_phase3(self, nct):
         """M11: the suspected first phase 3 of the trial's drug x indication pairs (Atlas asks the official
         registry and keeps the answer 30 days); None when Atlas does not know the trial."""

@@ -99,7 +99,8 @@ def gate_sentence(signal: dict) -> str:
     seen = s2.beijing_day(signal.get("first_seen_at"))
     if signal["list"] == s2_fda.CRL:
         crl = signal["crl"]
-        weight = f"收信公司判为中国企业（{crl.get('country_method') or '无'}）"
+        how = crl.get("country_method") or "无"
+        weight = f"收信公司判为中国{'机构' if how == '模型判定' else '企业'}（{how}）"
         if t := jiangsu_text(signal):
             weight += f"、{t}"
         when = f"新公开的完整回应函（我们 {seen} 首次采到，信函日期 {crl.get('letter_date')}）"

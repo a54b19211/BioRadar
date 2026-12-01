@@ -30,21 +30,27 @@ REASON_1 = (
 REASON_2 = "We cannot approve it in its present form."
 
 
-def sponsor(name, country, *, review=False, reviewed=None, method="model"):
-    return {"name_norm": s2_fda.norm_org(name), "name": name, "country": country, "country_method": method,
-            "needs_review": review, "reviewed_country": reviewed}  # fmt: skip
+def sponsor(name, country, method="model", reason=""):
+    """One answer of Atlas's company-countries."""
+    return {
+        "name": name,
+        "name_norm": s2_fda.norm_org(name),
+        "country": country,
+        "method": method,
+        "reason": reason,
+    }
 
 
 BOOK = s2_fda.CountryBook(
     [
         sponsor("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "CN"),
         sponsor("Zhejiang Novus Pharma Co., Ltd.", "CN"),
-        sponsor("Suzhou Zelgen Biopharma", "CN"),
+        sponsor("Suzhou Zelgen Biopharma", "CN", "sponsor_table"),
         sponsor("Pfizer Inc.", "US"),
         sponsor("Taiwan Liposome Co., Ltd.", "TW"),
         sponsor("Mystery Bio Ltd", "unknown"),
-        sponsor("Shanghai Doubtful Pharma", "CN", review=True),
-        sponsor("Reviewed Bio Inc.", "US", reviewed="CN", method="reviewed"),
+        sponsor("Reviewed Bio Inc.", "CN", "reviewed"),
+        sponsor("Hong Kong Bio Ltd", "HK"),
     ]
 )
 
@@ -137,7 +143,7 @@ def test_only_complete_response_letters_of_chinese_companies_are_signals():
 
 
 def test_country_unknown_or_waiting_review_goes_to_the_weekly_table_as_pending():
-    for name in ("Mystery Bio Ltd", "Shanghai Doubtful Pharma", "A Company The Table Never Heard Of"):
+    for name in ("Mystery Bio Ltd", "A Company Atlas Never Judged"):
         sig = crl_signal(crl(name, rid=name, vid=name))
         assert (
             kinds(sig) == ["fda_crl_unverified"]
@@ -291,8 +297,9 @@ def test_the_sponsor_table_is_read_from_atlas_only_when_a_letter_needs_it():
         def __init__(self):
             self.asked = 0
 
-        def sponsors(self):
+        def company_countries(self, names):
             self.asked += 1
+            self.names = list(names)
             return [sponsor("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "CN")]
 
     atlas = Atlas()
@@ -300,6 +307,7 @@ def test_the_sponsor_table_is_read_from_atlas_only_when_a_letter_needs_it():
     assert atlas.asked == 0
     signals, _, _ = s2.s2_round(FakeFabric([crl()]), after={}, now=NOW, atlas=atlas)
     assert atlas.asked == 1 and len(signals) == 1
+    assert atlas.names == ["Jiangsu Hengrui Pharmaceuticals Co., Ltd."]  # only the batch's own company names
 
 
 # ---- the cards -----------------------------------------------------------------------------------------------
@@ -358,7 +366,7 @@ def test_letter_card_quotes_only_the_letters_own_words(model, monkeypatch):  # n
     assert m2["text"] == LETTER_TEXT
     why = card["body"]["why"][0]
     assert why.startswith(
-        "进范围：美国药监局完整回应函；有份量：收信公司判为中国企业（模型判定）、公司名或地址在江苏（按名称判，不是注册地核实）；"
+        "进范围：美国药监局完整回应函；有份量：收信公司判为中国机构（模型判定）、公司名或地址在江苏（按名称判，不是注册地核实）；"
         "事件：新公开的完整回应函（我们 2026-12-02 首次采到，信函日期 2026-07-09）"
     )
     assert "申办方" not in why and "CN" not in why
@@ -542,3 +550,65 @@ def test_refit_writes_the_old_sort_keys_again_and_keeps_the_rest(model):  # noqa
 @pytest.mark.parametrize("name", ["s2_fda_crl", "s2_fda_recall"])
 def test_cursor_names_fit_the_column(name):
     assert len(name) <= db.InsightCursor.name.type.length
+
+
+def test_atlas_company_countries_goes_in_batches_of_100_and_joins_the_answers():
+    from bioradar.adapters.atlas import Atlas
+
+    calls = []
+
+    class Reply:
+        status_code = 200
+
+        def __init__(self, names):
+            self.names = names
+
+        def json(self):
+            return {
+                "countries": [
+                    {"name": n, "name_norm": n.lower(), "country": "CN", "method": "model", "reason": ""}
+                    for n in self.names[::2]
+                ]
+            }
+
+    class Client:
+        def request(self, method, path, headers=None, params=None):
+            calls.append((method, path, params))
+            return Reply(params["name"])
+
+    names = [f"Company {i}" for i in range(230)] + [
+        "Company 1",
+        "",
+    ]  # a repeat and an empty one are not asked twice
+    got = Atlas(settings(), client=Client()).company_countries(names)
+    assert [len(c[2]["name"]) for c in calls] == [100, 100, 30] and {c[1] for c in calls} == {
+        "/api/census/company-countries"
+    }
+    assert len(got) == 50 + 50 + 15 and got[0]["name"] == "Company 0"
+
+
+def test_the_book_follows_atlas_china_taiwan_other_and_pending_without_a_review_hold():
+    book = s2_fda.CountryBook([
+        sponsor("A Bio", "MO"), sponsor("B Bio", "TW"), sponsor("C Bio", "DE"), sponsor("D Bio", "unknown", "sponsor_table"),
+        sponsor("E Bio", "CN", "reviewed"),
+    ])  # fmt: skip
+    assert [book.judge(n)["verdict"] for n in ("A Bio", "B Bio", "C Bio", "D Bio", "E Bio", "Never Asked")] == [
+        "china", "taiwan", "other", "pending", "china", "pending"
+    ]  # fmt: skip
+    assert [book.judge(n)["method"] for n in ("A Bio", "D Bio", "E Bio")] == [
+        "模型判定",
+        "申办方表",
+        "复核结论",
+    ]
+    assert book.judge("Never Asked")["why"] == "Atlas 没有判过这家公司的国别"
+
+
+def test_the_card_says_china_institution_only_for_a_model_answer(model, monkeypatch):  # noqa: F811
+    for company, word in (
+        ("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "中国机构（模型判定）"),
+        ("Suzhou Zelgen Biopharma", "中国企业（申办方表）"),
+    ):
+        v = crl(company, rid=company, vid=company)
+        sig = crl_signal(v)
+        with_reasons(monkeypatch, [])
+        assert word in s2_fda_cards.gate_sentence(sig)
