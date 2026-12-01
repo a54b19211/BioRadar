@@ -36,8 +36,14 @@ CURVE = [
 LATE = date(2027, 6, 1)  # every quarter is old enough
 
 
+def judged(values, as_of=LATE, start="2022Q1"):
+    """The rows of `values` as judged: one more quarter is added and dropped, because the latest finished
+    quarter is only provisional and never judged."""
+    return slow.run_machine(values + [0], start, as_of, RULE)[:-1]
+
+
 def states(values, as_of=LATE, start="2022Q1"):
-    return [r["state"] for r in slow.run_machine(values, start, as_of, RULE)]
+    return [r["state"] for r in judged(values, as_of, start)]
 
 
 def test_rules_file_holds_the_thresholds():
@@ -45,13 +51,13 @@ def test_rules_file_holds_the_thresholds():
 
 
 def test_card_sample_curve_a1():
-    rows = slow.run_machine(CURVE, "2022Q1", date(2026, 11, 26), RULE)
+    rows = judged(CURVE, date(2026, 11, 26))
     assert [r["state"] for r in rows] == ["steady"] * 8 + ["rising_suspected"] + ["rising"] * 4 + ["high"] * 6
     assert rows[-1]["immature_drop"] is True and rows[-1]["period"] == "2026Q3"  # 57 days: not old enough
     assert [r["immature_drop"] for r in rows[:-1]] == [
         False
     ] * 18  # 2025Q4 (7) is not below half of last year's 8
-    later = slow.run_machine(CURVE, "2022Q1", date(2026, 12, 1), RULE)  # 62 days
+    later = judged(CURVE, date(2026, 12, 1))  # 62 days
     assert (later[-1]["period"], later[-1]["state"], later[-1]["immature_drop"]) == (
         "2026Q3",
         "falling_suspected",
@@ -84,16 +90,14 @@ def test_a_doubt_that_is_not_confirmed_goes_back_to_the_state_before_and_the_cou
     assert got[8:] == ["rising_suspected", "rising", "rising", "falling_suspected", "rising", "high"]
     from_high = states([1] * 8 + [10, 12, 20, 20, 20, 20, 20, 20, 20, 2, 20])
     assert from_high[-2:] == ["falling_suspected", "high"]
-    assert [r["changed"] for r in slow.run_machine(values, "2022Q1", LATE, RULE)][11:13] == [True, True]
+    assert [r["changed"] for r in judged(values)][11:13] == [True, True]
 
 
 def test_year_ago_zero_never_triggers_and_immature_keeps_the_state():
     assert (
         states([0] * 8 + [10, 10, 0])[-1] == "rising"
     )  # below half of the mean before, but 0 is not below half of 0
-    rows = slow.run_machine(
-        [1] * 8 + [10, 12, 20, 20, 20, 20, 20, 20, 20, 2], "2022Q2", date(2026, 11, 26), RULE
-    )
+    rows = judged([1] * 8 + [10, 12, 20, 20, 20, 20, 20, 20, 20, 2], date(2026, 11, 26), "2022Q2")
     assert rows[-1]["state"] == "high" and rows[-1]["immature_drop"] is True
 
 
@@ -147,7 +151,7 @@ def test_all_stores_both_tracks_replaces_the_same_pull_keeps_the_old_and_never_l
 
 
 def test_card_candidates_only_for_the_latest_quarter_and_not_for_the_control():
-    values = [1] * 8 + [10, 12]  # rising is confirmed in the latest quarter
+    values = [1] * 8 + [10, 12, 3]  # rising is confirmed in the latest judged quarter; the last is provisional
     out = slow.run_all(
         date(2026, 11, 26), FakeAtlas({"autoimmune_cart": (values, 5), "all_cn_drug": (values, 5)})
     )
@@ -173,8 +177,24 @@ def test_a_series_with_a_gap_or_atlas_down_stops_the_run_and_writes_nothing():
 def test_series_command_prints_the_states_and_writes_nothing(capsys):
     code = slow.main(["--series", ",".join(map(str, CURVE)), "--start", "2022Q1", "--as-of", "2026-12-01"])
     last = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert code == 0 and last["states"][-1]["state"] == "falling_suspected"
+    assert code == 0 and last["states"][-1]["state"] == "high" and last["states"][-1]["provisional"] is True
     assert set(last["states"][0]) >= {"period", "value", "state", "baseline_max", "immature_drop"}
     assert slow.main(["--series", "1,x", "--as-of", "2026-12-01"]) == 2
     with db.session() as s:
         assert s.scalars(select(db.InsightGroupState)).first() is None
+
+
+def test_the_latest_quarter_is_provisional_and_never_judges():
+    rows = slow.run_machine(CURVE, "2022Q1", date(2026, 12, 1), RULE)  # 2026Q3 = 3 would be falling_suspected
+    assert (rows[-1]["period"], rows[-1]["state"], rows[-1]["provisional"], rows[-1]["changed"]) == (
+        "2026Q3",
+        "high",
+        True,
+        False,
+    )
+    assert rows[-1]["note"] == slow.PROVISIONAL_NOTE and not any(r["provisional"] for r in rows[:-1])
+    assert rows[-1]["immature_drop"] is False
+    # a jump in the latest quarter is not a rise either
+    assert [r["state"] for r in slow.run_machine([1] * 8 + [10], "2022Q1", LATE, RULE)][-1] == "steady"
+    # the next quarter's run judges it: the same 3, now followed by another quarter, becomes falling_suspected
+    assert states(CURVE)[-1] == "falling_suspected"

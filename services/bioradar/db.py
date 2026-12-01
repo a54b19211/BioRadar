@@ -963,6 +963,7 @@ class InsightGroupState(Base):
     state: Mapped[str] = mapped_column(String(20))
     changed: Mapped[bool] = mapped_column(Boolean)
     immature_drop: Mapped[bool] = mapped_column(Boolean)
+    provisional: Mapped[bool] = mapped_column(Boolean)
     rules_version: Mapped[str] = mapped_column(String(40))
     track_version: Mapped[str] = mapped_column(String(40))
     as_of: Mapped[date] = mapped_column(Date)

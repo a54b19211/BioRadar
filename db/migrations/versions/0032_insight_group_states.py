@@ -23,6 +23,7 @@ def upgrade():
         sa.Column("state", sa.String(20), nullable=False),
         sa.Column("changed", sa.Boolean(), nullable=False),
         sa.Column("immature_drop", sa.Boolean(), nullable=False),
+        sa.Column("provisional", sa.Boolean(), nullable=False),
         sa.Column("rules_version", sa.String(40), nullable=False),
         sa.Column("track_version", sa.String(40), nullable=False),
         sa.Column("as_of", sa.Date(), nullable=False),

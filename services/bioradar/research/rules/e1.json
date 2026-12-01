@@ -1,10 +1,11 @@
 {
   "signal": "E1",
-  "version": "e1.2026-11-30.1",
+  "version": "e1.2026-12-01.1",
   "measure": "sponsors",
   "baseline_periods": 8,
   "floor": 5,
   "high_after_periods": 4,
   "drop_ratio": 0.5,
-  "mature_days": 60
+  "mature_days": 60,
+  "provisional_periods": 1
 }

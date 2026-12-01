@@ -10,7 +10,11 @@ falling_suspected, falling.
 The thresholds are in rules/e1.json only. `run_machine` is a plain function of (values, start, as_of,
 rules), so the replay of M19 can call it again with another as_of. It makes no cards: `card_candidates`
 in the last line only lists the tracks whose latest quarter just became rising or falling (M17 makes the
-cards). The last line is always JSON."""
+cards). The last line is always JSON.
+
+The latest finished quarter is only provisional (rules `provisional_periods`): registrations come in late, so
+its number is usually low. It is never used to judge rising or falling; its row carries the state of the
+quarter before, with provisional=True and PROVISIONAL_NOTE, which the card shows."""
 
 import argparse
 import json
@@ -29,6 +33,7 @@ STATES = ("steady", "rising_suspected", "rising", "high", "falling_suspected", "
 FIRST_PERIOD = "2020Q1"
 BEIJING = timezone(timedelta(hours=8))
 PERIOD_RE = re.compile(r"^(\d{4})Q([1-4])$")
+PROVISIONAL_NOTE = "最近一个季度数偏低，可能是登记滞后，下季度再看"
 
 
 class SlowError(Exception):
@@ -64,6 +69,7 @@ def _row(period, v, state, baseline_max, prev, immature=False):
         "baseline_max": baseline_max,
         "changed": state != prev,
         "immature_drop": immature,
+        "provisional": False,
     }
 
 
@@ -115,11 +121,13 @@ def _from_watch(values, i, period, prev, mem, rule, as_of):
 
 
 def run_machine(values: list[int], start_period: str, as_of: date, rule: dict) -> list[dict]:
-    """One row per quarter: {period, value, state, baseline_max, changed, immature_drop}. `values` are
-    finished quarters only."""
+    """One row per quarter: {period, value, state, baseline_max, changed, immature_drop, provisional}.
+    `values` are finished quarters only; the last `provisional_periods` of them are not judged: they keep
+    the state before and are marked provisional."""
     first, rows = period_index(start_period), []
     mem = {"b0": None, "rise_n": 0, "before": None}
-    for i, v in enumerate(values):
+    cut = max(len(values) - rule.get("provisional_periods", 0), 0)
+    for i, v in enumerate(values[:cut]):
         period = period_name(first + i)
         prev = rows[-1]["state"] if rows else "steady"
         if i < rule["baseline_periods"]:
@@ -131,6 +139,7 @@ def run_machine(values: list[int], start_period: str, as_of: date, rule: dict) -
                     "baseline_max": None,
                     "changed": False,
                     "immature_drop": False,
+                    "provisional": False,
                 }
             )
         elif prev in ("steady", "falling"):
@@ -139,6 +148,10 @@ def run_machine(values: list[int], start_period: str, as_of: date, rule: dict) -
             rows.append(_from_suspected(values, i, period, prev, mem, rule))
         else:
             rows.append(_from_watch(values, i, period, prev, mem, rule, as_of))
+    for i in range(cut, len(values)):
+        keep = rows[-1]["state"] if rows else "steady"
+        row = _row(period_name(first + i), values[i], keep, rows[-1]["baseline_max"] if rows else None, keep)
+        rows.append({**row, "provisional": True, "note": PROVISIONAL_NOTE})
     return rows
 
 
@@ -196,6 +209,7 @@ def store(judged: list[dict], rule: dict, as_of: date) -> int:
                     state=r["state"],
                     changed=r["changed"],
                     immature_drop=r["immature_drop"],
+                    provisional=r["provisional"],
                     rules_version=rule["version"],
                     track_version=item["track_version"],
                     pull_id=item["pull_id"],
@@ -212,7 +226,7 @@ def card_candidates(judged: list[dict]) -> list[dict]:
     only."""
     out = []
     for item in judged:
-        last = item["states"][-1]
+        last = [r for r in item["states"] if not r["provisional"]][-1]  # the provisional quarter never judges
         if item["role"] != "control" and last["changed"] and last["state"] in ("rising", "falling"):
             out.append({"track_id": item["track_id"], "period": last["period"], "state": last["state"]})
     return out
