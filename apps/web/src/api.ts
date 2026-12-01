@@ -685,6 +685,7 @@ export interface InvNumbers {
   counts_ok: boolean;
   originals: number;
   originals_by_category: Record<string, number>;
+  originals_by_column?: Record<string, number>; // one source alone, "category/column"
   objects: Record<string, number>; // Atlas object counts by kind: org, drug, trial, condition, application
   // the graph base when Atlas reports one, else null: name, version, day it went live, node counts by kind
   graph: {

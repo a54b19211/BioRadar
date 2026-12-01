@@ -35,5 +35,6 @@ def test_object_claim_and_original_numbers_come_straight_from_the_sources():
     counts = {"kinds": {"org": 2, "trial": 3, "bad": "x"}, "predicates": {"a": 4, "b": 5, "c": None}, "graph": None}
     got = build.numbers(snap, None, counts, NOW)
     assert got["originals_by_category"]["trials"] == 7 and got["originals"] == 7
+    assert got["originals_by_column"]["trials/ct"] == 7 and got["originals_by_column"]["trials/ctr"] == 0
     assert got["objects"] == {"org": 2, "trial": 3}
     assert got["counts_ok"] is True

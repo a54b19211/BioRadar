@@ -724,6 +724,13 @@ section {
   font-size: 14px;
   margin-top: 10px;
 }
+/* "正在采" shares the class of the pale badge on the dark first screen; on a ledger row it reads like the others */
+.st.live {
+  color: inherit;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
 .st b,
 .stcell b {
   width: 9px;

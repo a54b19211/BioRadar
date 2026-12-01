@@ -29,7 +29,7 @@ interface Step {
 const step = <T extends Step>(id: string) => c.s3.steps.find((x) => x.id === id) as unknown as T;
 const collect = step<Step & { stat: string; unit: string }>("collect");
 const recognise = step<Step & { kinds: { key: string; name: string }[]; trial_note: string }>("recognise");
-const connect = step<Step & { credit: string; enabled: string; graph: { key: string; name: string }[] }>("connect");
+const connect = step<Step & { caption: string; own: string; enabled: string; graph: { key: string; name: string }[] }>("connect");
 const write = step<
   Step & { stat: string; unit: string; no_cards: string; overdue_label: string; overdue_unit: string; overdue_note: string }
 >("write");
@@ -70,7 +70,8 @@ const fmt = (v: number | null | undefined): string => {
 const kindList = computed(() =>
   recognise.kinds.map((k) => ({ key: k.key, name: k.name, n: nums.value ? (nums.value.objects[k.key] ?? 0) : null })),
 );
-const trialOriginals = computed(() => nums.value?.originals_by_category?.trials ?? null);
+// ClinicalTrials.gov alone (the "ct" column of the trials category), not the China registry that is still being read
+const trialOriginals = computed(() => nums.value?.originals_by_column?.["trials/ct"] ?? null);
 const trialObjects = computed(() => (nums.value ? (nums.value.objects.trial ?? 0) : null));
 const trialNote = computed(() =>
   recognise.trial_note.replace("{trial_originals}", fmt(trialOriginals.value)).replace("{trial_objects}", fmt(trialObjects.value)),
@@ -132,21 +133,51 @@ const phaseText = (v: string) =>
     .split("/")
     .map((x) => (p1.phase_names as Record<string, string>)[x] ?? x)
     .join("/");
-const shown = (key: string, v: string | null | undefined, unit?: string): string => {
+// 预计/实际 after a value: from the registry's own type of that value. The type fields that exist today are the
+// two of the current version; a type the interface does not give is simply not shown.
+const TYPE_FIELD: Record<string, string> = { primary_completion_date: "primary_completion_type", enrollment: "enrollment_type" };
+const typeText = (t: unknown): string => (typeof t === "string" ? ((p1.type_names as Record<string, string>)[t.toUpperCase()] ?? "") : "");
+const shown = (key: string, v: string | null | undefined, unit?: string, type?: unknown): string => {
   if (!v) return p1.empty_value;
   if (key === "phase") return phaseText(v);
   if (key === "status") return (p1.status_names as Record<string, string>)[v] ?? v;
-  return unit ? `${v} ${unit}` : v;
+  const t = typeText(type);
+  const text = unit ? `${v} ${unit}` : v;
+  return t ? `${text}（${t}）` : text;
 };
 const trialRows = computed(() =>
-  trial.value ? p1.fields.map((f) => ({ ...f, value: shown(f.key, trial.value!.fields[f.key], f.unit) })) : [],
+  trial.value
+    ? p1.fields.map((f) => ({
+        ...f,
+        value:
+          f.key === "title"
+            ? trial.value!.title || p1.empty_value
+            : shown(f.key, trial.value!.fields[f.key], f.unit, trial.value!.fields[TYPE_FIELD[f.key] ?? ""]),
+      }))
+    : [],
 );
-const trialChanges = computed(() =>
-  (trial.value?.compare?.changes ?? []).map((ch) => {
-    const f = p1.fields.find((x) => x.key === ch.field);
-    return { label: f?.label ?? ch.field, old: shown(ch.field, ch.old, f?.unit), new: shown(ch.field, ch.new, f?.unit) };
-  }),
-);
+type Change = { field: string; old: string | null; new: string | null; old_type?: unknown; new_type?: unknown };
+const trialChanges = computed(() => {
+  const order = p1.compare_order as string[];
+  const rank = (k: string) => (order.indexOf(k) < 0 ? order.length : order.indexOf(k));
+  return ((trial.value?.compare?.changes ?? []) as Change[])
+    .map((ch) => {
+      const f = p1.fields.find((x) => x.key === ch.field);
+      return {
+        field: ch.field,
+        label: f?.label ?? ch.field,
+        old: shown(ch.field, ch.old, f?.unit, ch.old_type),
+        new: shown(ch.field, ch.new, f?.unit, ch.new_type),
+      };
+    })
+    .sort((a, b) => rank(a.field) - rank(b.field));
+});
+const previousLine = computed(() => {
+  const v = (trial.value?.compare as { previous_seen_at?: string | null } | null | undefined)?.previous_seen_at;
+  const at = v ? new Date(v) : null;
+  if (!at || isNaN(at.getTime())) return "";
+  return p1.previous_seen.replace("{date}", new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(at));
+});
 const seenLine = computed(() => {
   const at = trial.value?.first_seen_at ? new Date(trial.value.first_seen_at) : null;
   if (!at || isNaN(at.getTime())) return "";
@@ -159,9 +190,13 @@ const toInventory = () => router.push("/inventory");
 
 <template>
   <div class="overview">
-    <section id="s1" class="screen">
-      <h1>{{ c.s1.title }}</h1>
-      <p class="headline">{{ c.s1.headline }}</p>
+    <div class="bleed hero">
+      <div class="inner">
+        <h1>{{ c.s1.title }}</h1>
+        <p class="headline">{{ c.s1.headline }}</p>
+      </div>
+    </div>
+    <section id="s1" class="screen first">
       <ul class="lines">
         <li v-for="l in c.s1.lines" :key="l.k">
           <strong>{{ l.k }}</strong
@@ -214,6 +249,7 @@ const toInventory = () => router.push("/inventory");
         <div class="step">
           <h3>{{ connect.name }}</h3>
           <p>{{ connect.text }}</p>
+          <p v-if="graphCounts" class="grey cap">{{ connect.caption }}</p>
           <ul v-if="graphCounts" class="kinds">
             <li v-for="g in graphCounts" :key="g.key">
               {{ g.name }} <b>{{ fmt(g.n) }}</b>
@@ -221,7 +257,7 @@ const toInventory = () => router.push("/inventory");
           </ul>
           <p v-if="graphCounts && graphBase" class="note">{{ graphBase }}</p>
           <p v-else-if="loaded && !graphCounts" class="note">{{ connect.enabled }}</p>
-          <p class="grey">{{ connect.credit }}</p>
+          <p class="note own">{{ connect.own }}</p>
         </div>
         <div class="step">
           <h3>{{ write.name }}</h3>
@@ -244,14 +280,14 @@ const toInventory = () => router.push("/inventory");
         <div v-if="trial" class="panel">
           <h3>{{ c.s4.part1.title }}</h3>
           <p>
-            <strong>{{ trial.title }}</strong
-            >　{{ trial.nct }}
+            <strong>{{ trial.nct }}</strong>
           </p>
           <table class="fields">
             <tr v-for="f in trialRows" :key="f.key" :class="{ watch: f.watch }">
               <th>{{ f.label }}</th>
-              <td>{{ f.value }}</td>
-              <td class="grey">{{ f.watch ? c.s4.part1.watch_label : "" }}</td>
+              <td>
+                {{ f.value }}<span v-if="f.watch" class="tag">{{ c.s4.part1.watch_label }}</span>
+              </td>
             </tr>
           </table>
           <p v-if="seenLine" class="grey">{{ seenLine }}</p>
@@ -264,6 +300,7 @@ const toInventory = () => router.push("/inventory");
               </tr>
             </table>
             <p v-else class="note">{{ c.s4.part1.no_change }}</p>
+            <p v-if="previousLine" class="grey">{{ previousLine }}</p>
           </template>
           <p v-else class="note">{{ c.s4.part1.note }}</p>
           <p>
@@ -296,7 +333,7 @@ const toInventory = () => router.push("/inventory");
             </tr>
             <tr v-if="example.overdue_days !== null">
               <th>{{ c.s4.part2.fields.days }}</th>
-              <td>{{ example.overdue_days }}</td>
+              <td>{{ c.s4.part2.days_text.replace("{n}", String(example.overdue_days)) }}</td>
             </tr>
             <tr>
               <th>{{ c.s4.part2.fields.updated }}</th>
@@ -331,6 +368,50 @@ const toInventory = () => router.push("/inventory");
 </template>
 
 <style scoped>
+.overview {
+  --el-color-primary: #1b6958;
+  --el-color-primary-light-3: #5a9a8b;
+  --el-color-primary-light-5: #8db4aa;
+  --el-color-primary-light-7: #bfd7d1;
+  --el-color-primary-light-8: #d2e3de;
+  --el-color-primary-light-9: #e8f1ee;
+  --el-color-primary-dark-2: #14554a;
+}
+.overview a {
+  color: #1b6958;
+}
+.overview a:hover {
+  color: #113e36;
+}
+.bleed {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+}
+.hero {
+  background: #0e342d;
+  color: #eaf3ef;
+  margin-top: -24px;
+}
+.hero .inner {
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 44px 24px 40px;
+  box-sizing: border-box;
+}
+.hero h1 {
+  color: #fff;
+  font-size: 44px;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  margin: 0 0 14px;
+}
+.hero .headline {
+  color: #c4dad2;
+  margin: 0;
+}
+.screen.first {
+  min-height: 0;
+}
 .screen {
   min-height: calc(100vh - 52px - 48px);
   padding: 32px 8px;
@@ -439,6 +520,23 @@ h1 {
 .note {
   font-size: 14px;
   color: #7a4b00;
+}
+.cap {
+  margin: 10px 0 0;
+}
+.own {
+  margin-top: 10px;
+}
+.tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: #1b6958;
+  background: #dfece6;
+  border-radius: 10px;
 }
 .two {
   display: grid;

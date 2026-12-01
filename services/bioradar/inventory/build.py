@@ -368,18 +368,21 @@ def numbers(snapshot: dict | None, live: dict | None, counts: dict | None, now: 
     that cannot be read is None; nothing is made up."""
     catalog, snapshot = catalog or load_catalog(), snapshot or EMPTY_SNAPSHOT
     ui, nums, rows = catalog["ui"], atlas_numbers(counts), plan_rows(snapshot, live)
-    stored = {}
+    stored, by_column = {}, {}
     for category in catalog["categories"]:
         if any(c.get("kind") == "atlas" for c in category["columns"]):
             continue
         columns = category_columns(category, rows, nums, now, ui)
         stored[category["id"]] = sum(c["stored"] for c in columns)
+        for column in columns:  # one source alone, e.g. "trials/ct" is ClinicalTrials.gov only
+            by_column[f"{category['id']}/{column['id']}"] = column["stored"]
     kinds = (counts or {}).get("kinds")
     return {
         **reading(live, snapshot),
         "counts_ok": counts is not None,
         "originals": sum(stored.values()),
         "originals_by_category": stored,
+        "originals_by_column": by_column,
         "objects": {k: v for k, v in (kinds or {}).items() if isinstance(v, int)},
         "graph": (counts or {}).get("graph"),
     }
