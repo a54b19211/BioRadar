@@ -889,3 +889,56 @@ def test_a_plan_off_the_daily_timer_that_holds_data_is_paused_unless_it_is_being
     assert got["status"]["text"] == "已暂停" and got["collecting"] is False
     writing = build.plan_rows(snapshot(held), live_for("hkex-reports", 3))
     assert build.fabric_column(column, writing, NOW, ui)["status"]["text"] == "正在采"
+
+
+def test_the_trial_table_of_made_by_us_shows_drugs_and_conditions_in_words_and_no_internal_codes():
+    """12-02 check: 试验用药 and 适应症 showed raw JSON (object ids, flags, aliases); the date columns have no source."""
+    catalog = data.load_catalog()
+    _, column = table.find(catalog, "made", "trials")
+    drug = {"name": "Doxycycline", "object_id": "drug:dev_code:x", "possible_aliases": ["DOX-1"]}
+    got = {
+        "rows": [
+            {
+                "id_scheme": "nct",
+                "id_value": "NCT1",
+                "name": "",
+                "claims": {
+                    "trial.test_drugs": {"drugs": [drug, {"name": "B药", "object_id": "drug:name:b"}], "arm_unknown": True},
+                    "trial.conditions": [
+                        {"term": "Stroke", "object_id": "condition:mesh:D1"},
+                        {"term": "Sunburn", "object_id": "condition:mesh:D2"},
+                    ],
+                },
+            },
+            {"id_scheme": "nct", "id_value": "NCT2", "name": "", "claims": {"trial.test_drugs": {"drugs": [], "arm_unknown": True}}},
+        ],
+        "cursor": None,
+    }
+    page = table.atlas_table(column, None, 0, {"kinds": {"trial": 2}}, catalog, data.load_fields(), read=lambda *a: got)
+    names = [h["name"] for h in page["headers"]]
+    first, second = ({n: c["text"] for n, c in zip(names, r["cells"])} for r in page["rows"])
+    assert first["试验用药"] == "Doxycycline、B药" and first["适应症"] == "Stroke、Sunburn"
+    assert second["试验用药"] == "未识别" and second["适应症"] == ""
+    shown = str([c["text"] for r in page["rows"] for c in r["cells"]])
+    for code in ("object_id", "arm_unknown", "possible_aliases", "dev_code", "drug:", "condition:", "{"):
+        assert code not in shown, code
+    assert page["dates"] is False  # the page leaves the stored-at and official-date columns out for these
+    assert trial_table(fake_rows(1))["dates"] is True
+
+
+def test_an_empty_stretch_of_a_shared_source_is_read_on_instead_of_saying_there_is_nothing():
+    """默示许可 shares its source with 受理品种: the first stretch can hold none of its records."""
+    calls = []
+
+    def read(plans, paths, cursor):
+        calls.append(cursor)
+        if len(calls) < 3:
+            return {"rows": [], "cursor": f"c{len(calls)}"}
+        return fake_rows(2, "c9")(plans, paths, cursor)
+
+    page = trial_table(read)
+    assert len(page["rows"]) == 2 and calls == [None, "c1", "c2"] and page["cursor"] == "c9"
+    # a column that stays empty for every stretch asks for the next page instead of claiming nothing
+    page = trial_table(lambda p, k, c: {"rows": [], "cursor": "more"})
+    assert page["rows"] == [] and page["has_more"] and page["no_rows"] == data.load_catalog()["ui"]["empty_more"]
+    assert trial_table(lambda p, k, c: {"rows": [], "cursor": None})["no_rows"] == data.load_catalog()["ui"]["empty"]

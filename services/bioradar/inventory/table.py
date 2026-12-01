@@ -17,6 +17,7 @@ from bioradar.inventory.data import load_catalog, load_fields, translate
 from bioradar.inventory.privacy import strip_contacts
 
 PAGE = 50
+HOPS = 5  # further stretches read when one comes back empty but has a cursor
 
 
 def find(catalog: dict, category_id: str, column_id: str) -> tuple[dict, dict] | tuple[None, None]:
@@ -97,8 +98,15 @@ def fabric_table(
     """One page of a fabric column. read(plans, paths, cursor) is Fabric's paging route (the test gives its
     own)."""
     paths = list(dict.fromkeys(k for f in fields for k in f["keys"]))
-    got = (read or source.read_rows)(column["plans"], paths, cursor)
+    reader = read or source.read_rows
+    got = reader(column["plans"], paths, cursor)
     total = totals(column, snapshot, live)
+    # A column that shares its source with a bigger one (默示许可 with 受理品种) can come back with an empty stretch
+    # while the column holds thousands: Fabric reads a bounded stretch of the source and keeps what belongs to the
+    # column. An empty stretch with a cursor is not "nothing": read on a few stretches before saying so.
+    hops = 0
+    while got is not None and not got["rows"] and got.get("cursor") and hops < HOPS:
+        got, hops = reader(column["plans"], paths, got["cursor"]), hops + 1
     if got is None:
         return unreadable(column, fields, total, start, catalog)
     rows = [
@@ -132,7 +140,10 @@ def frame(
         "ui": ui,
         "name": column["name"],
         "unreadable": unread,
-        "no_rows": ui["empty"],
+        # an empty stretch that still has a cursor is not an empty column
+        "no_rows": ui["empty_more"] if not rows and cursor else ui["empty"],
+        # the objects of "我们整理出来的" are listed by number: they have no stored-at or official date to show
+        "dates": column.get("kind") != "atlas",
         "date_label": column.get("date_label"),
         "note": ui["table_note_id"] if column.get("kind") == "atlas" else ui["table_note"],
         "headers": [
@@ -156,12 +167,16 @@ def unreadable(column: dict, fields: list[dict], total: int | None, start: int, 
     return frame(column, fields, [], None, total, start, catalog, True)
 
 
-def plain(value) -> str:
-    """A claim's value in words: a name, a country, a list joined, else as written."""
+def plain(value, unknown: str = "") -> str:
+    """A claim's value in words: a name, a term, a country, a list joined with 、. A trial's drugs
+    ({"drugs": [...], "arm_unknown": ...}) are their names joined, or `unknown` when none was recognised.
+    Internal keys (object ids, aliases, flags) are never shown, and an object this does not know shows nothing."""
     if isinstance(value, dict):
-        return str(value.get("name") or value.get("country") or json.dumps(value, ensure_ascii=False))
+        if "drugs" in value:
+            return plain(value["drugs"], unknown) or unknown
+        return str(value.get("name") or value.get("term") or value.get("country") or "")
     if isinstance(value, list):
-        return "、".join(plain(v) for v in value)
+        return "、".join(t for t in (plain(v, unknown) for v in value) if t)
     return "" if value is None else str(value)
 
 
@@ -175,7 +190,7 @@ def atlas_cell(spec: dict, row: dict, catalog: dict) -> dict:
         parts = [
             translate(catalog, p["vocab"], plain((row["claims"] or {}).get(p["predicate"])))
             if p.get("vocab")
-            else plain((row["claims"] or {}).get(p["predicate"]))
+            else plain((row["claims"] or {}).get(p["predicate"]), p.get("unknown") and catalog["ui"]["unknown_drug"] or "")
             for p in spec["parts"]
         ]
         text = "，".join(p for p in parts if p)

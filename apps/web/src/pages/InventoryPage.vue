@@ -388,8 +388,10 @@ const sampleOf = (s: InvSample) => s;
             <thead>
               <tr>
                 <th class="nn">{{ page.ui.table_n }}</th>
-                <th class="dd">{{ page.ui.table_arrived }}</th>
-                <th class="dd">{{ sheet.date_label || page.ui.sample_official }}</th>
+                <th v-if="sheet.dates !== false" class="dd">{{ page.ui.table_arrived }}</th>
+                <th v-if="sheet.dates !== false" class="dd">
+                  {{ sheet.date_label || page.ui.sample_official }}
+                </th>
                 <th v-for="h in sheet.headers" :key="h.name">
                   <el-tooltip :content="h.use" placement="top" :disabled="!h.use"
                     ><span class="hd">{{ h.name }}</span></el-tooltip
@@ -402,8 +404,8 @@ const sampleOf = (s: InvSample) => s;
             <tbody>
               <tr v-for="r in sheet.rows" :key="r.n">
                 <td class="nn">{{ r.n }}</td>
-                <td class="dd">{{ r.arrived || "—" }}</td>
-                <td class="dd">{{ r.dated }}</td>
+                <td v-if="sheet.dates !== false" class="dd">{{ r.arrived || "—" }}</td>
+                <td v-if="sheet.dates !== false" class="dd">{{ r.dated }}</td>
                 <td v-for="(c, i) in r.cells" :key="i">
                   <span
                     class="cell"

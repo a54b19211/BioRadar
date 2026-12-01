@@ -21,6 +21,8 @@
   "plain_made": "，{n} 类是我们自己整理的",
   "ticker_tag": "刚刚入库",
   "empty": "暂时没有",
+  "empty_more": "这一段里没有这个栏目的记录，点“下一页”继续往后找",
+  "unknown_drug": "未识别",
   "unreadable": "暂时读不到",
   "by_category": "八类家底",
   "by_category_hint": "横条是这一类占全部原件的多少",
@@ -97,6 +99,9 @@
   "who-recent"
  ],
  "vocab": {
+  "source": {
+   "clinicaltrials": "美国临床试验登记网站 ClinicalTrials.gov"
+  },
   "phase": {
    "PHASE1": "一期",
    "PHASE2": "二期",
@@ -843,7 +848,8 @@
        "from": "claims",
        "parts": [
         {
-         "predicate": "trial.test_drugs"
+         "predicate": "trial.test_drugs",
+         "unknown": true
         }
        ]
       },

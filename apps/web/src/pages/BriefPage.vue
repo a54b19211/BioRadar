@@ -405,7 +405,7 @@ const openGroups = ref<string[]>([]);
       <h2>来源最近采到日和最近一次成功运行</h2>
       <ul>
         <li>
-          来源：{{ brief.coverage.source }}，最近采到日：{{ when(brief.coverage.last_first_seen) || "未取到采集时间" }}
+          来源：{{ vocab?.source?.[brief.coverage.source] ?? brief.coverage.source }}，最近采到日：{{ when(brief.coverage.last_first_seen) || "未取到采集时间" }}
         </li>
         <li>最近一次成功入账：{{ when(brief.coverage.last_daily_ok) || "尚无记录" }}</li>
         <li>最近一次成功出卡：{{ when(brief.coverage.last_weekly_ok) || "尚无记录" }}</li>
