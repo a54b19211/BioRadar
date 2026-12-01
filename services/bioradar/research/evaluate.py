@@ -386,7 +386,14 @@ def _fixture_material(c, nct, root) -> dict:
     facts = after["facts"]
     trial = None
     if human:
-        trial = {"sponsor": {"country": human, "country_method": "human"}, "phase": facts.get("phase") or []}
+        trial = {
+            "sponsor": {
+                "country": human,
+                "country_method": "human",
+                "china": str(human).strip().upper() in ("CN", "CHN", "CHINA"),  # the person wrote the country
+            },
+            "phase": facts.get("phase") or [],
+        }
     return {
         "state": "ok",
         "via": "fixture",
@@ -464,7 +471,7 @@ def decide(c, m, as_of: date, rule, mnc) -> dict:
     """Would the S1 rules have put this event in the brief of the week it happened in, looking from as_of?"""
     if m["trial"] is None:
         return {"pushed": False, "miss": "identity"}
-    if not detectors.in_scope(m["trial"], rule):
+    if not detectors.in_scope(m["trial"], (m["version"] or {}).get("facts") or {}, rule):
         return {"pushed": False, "miss": "out_of_scope"}
     res = detectors.evaluate(
         trial=m["trial"],

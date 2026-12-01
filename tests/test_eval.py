@@ -87,7 +87,10 @@ class Src:
 
 
 def atlas(country="CN", method="model"):
-    return {"phase": ["PHASE3"], "sponsor": {"country": country, "country_method": method}}
+    return {
+        "phase": ["PHASE3"],
+        "sponsor": {"country": country, "country_method": method, "china": country == "CN"},
+    }
 
 
 @pytest.fixture
