@@ -657,3 +657,28 @@ def test_a_latest_only_column_says_only_the_newest_segment_once_read():
     assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "只采最近一段"
     rows = build.plan_rows(snapshot(row("a", 0), row("b", 0)), None)
     assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "还没开始采"
+
+
+def test_a_category_of_only_latest_segment_entries_is_not_held_back_by_one_not_started():
+    """12-01 evening: read once and nobody reading: 只采最近一段 although one entry is not started; nothing read:
+    还没开始采; any other mix of a category stays 还在补."""
+    catalog = data.load_catalog()
+    cols = [
+        {"id": "a", "name": "a", "plans": ["pa"], "fixed_status": "只看最新"},
+        {"id": "b", "name": "b", "plans": ["pb"], "fixed_status": "只看最新"},
+    ]
+    category = {"id": "x", "name": "x", "what": "w", "columns": cols, "span_text": "只留最近的"}
+
+    def text(*rows, cat=category):
+        r = build.plan_rows(snapshot(*rows), None)
+        columns = build.category_columns(cat, r, {}, NOW, catalog["ui"])
+        return build.category_summary(cat, columns, {}, NOW)["status"]["text"]
+
+    assert text(row("pa", 5), row("pb", 0)) == "只采最近一段"
+    # the span is the list's words, not "2026 年至今" worked out from the dates
+    r = build.plan_rows(snapshot(row("pa", 5, earliest_date="2026-11-20", latest_date="2026-12-01")), None)
+    columns = build.category_columns(category, r, {}, NOW, catalog["ui"])
+    assert build.category_summary(category, columns, {}, NOW)["span"] == "只留最近的"
+    assert text(row("pa", 0), row("pb", 0)) == "还没开始采"
+    other = {**category, "columns": [cols[0], {"id": "c", "name": "c", "plans": ["pc"]}]}
+    assert text(row("pa", 5), row("pc", 0), cat=other) == "还在补"

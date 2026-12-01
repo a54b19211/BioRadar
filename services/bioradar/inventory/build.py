@@ -219,17 +219,24 @@ def category_columns(category: dict, rows: dict, numbers: dict, now: datetime, u
 def category_summary(category: dict, columns: list[dict], numbers: dict, now: datetime) -> dict:
     """The card of one category on the overview page (and the numbers at the top of its own page). All columns
     alike: that state;
-    any mix: 还在补 only."""
+    any mix: 还在补 only. A category of only latest-segment entries ignores the ones not started."""
     stored = sum(c["stored"] for c in columns)
     firsts, lasts = [c["_first"] for c in columns if c["_first"]], [c["_last"] for c in columns if c["_last"]]
     done = [c["_done"] for c in columns if c["_done"]]
-    kind, gap = st.combine([c["_state"] for c in columns], mixed_gap=False)
+    states = [c["_state"] for c in columns]
+    latest_only = bool(columns) and all(
+        c.get("fixed_status") == st.LATEST_MARK for c in category["columns"] if c.get("enabled", True)
+    )
+    if latest_only:
+        # a category of only "latest segment" entries: one not started yet does not hold the others back
+        states = [x for x in states if x[0] != st.NONE] or states
+    kind, gap = st.combine(states, mixed_gap=False)
     count = st.count_text(stored, category.get("unit", "条"))
     if category.get("count_template") and stored:
         count = fill(category["count_template"], numbers)
     span = (
         category.get("span_text", "")
-        if category.get("span_fixed")
+        if category.get("span_fixed") or latest_only  # only the newest segment: no "from year" to claim
         else st.span_text(
             min(firsts, default=None), max(lasts, default=None), category.get("span_text", ""), now.date()
         )
