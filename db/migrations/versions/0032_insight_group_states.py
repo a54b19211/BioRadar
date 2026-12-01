@@ -1,13 +1,13 @@
 """insight_group_states: the slow state of each track, one row per track, quarter and Atlas snapshot (M15).
 
 Written whole by research/slow.py --all. Downgrading drops the table.
-When M33 (0031) is merged first, down_revision is set to 0031 at the merge."""
+Follows 0031_eval_runs (M33)."""
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0032_insight_group_states"
-down_revision = "0030_card_marks_signal"
+down_revision = "0031_eval_runs"
 branch_labels = None
 depends_on = None
 
