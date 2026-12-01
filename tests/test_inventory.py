@@ -783,6 +783,7 @@ def test_contact_details_are_taken_out_of_shown_text_and_the_rest_is_kept():
     assert "@" not in strip_contacts("如有意见，请反馈至联系人电子邮箱：a.b@example.org。谢谢")
     assert strip_contacts("咨询电话：010-12345678 或 13812345678 。") == ""
     assert strip_contacts("办理请拨 13812345678。") == "办理请拨 。"
+    assert strip_contacts("**联系人座机**:\n**申请人名称**: 某") == "**申请人名称**: 某"
     english = "Contact: Jane Doe\nPhone: +86 13812345678\nE-mail: j@x.com\nTitle ok"
     assert strip_contacts(english) == "Title ok"
     plain = "电话会议纪要：药品审评的原则。联系药监部门办理。"
@@ -817,3 +818,74 @@ def test_samples_cells_and_values_of_the_page_show_no_contact_details(monkeypatc
     c = client(monkeypatch)
     got = c.get("/api/inventory/trials/ct/value", params={"version": "v", "key": "facts.official_title"})
     assert got.status_code == 200 and "王五" not in got.json()["text"] and "结尾" in got.json()["text"]
+
+
+def test_the_overview_says_in_one_plain_sentence_how_many_categories_are_complete_collecting_or_latest_only():
+    """12-01 night ruling 23: "8 类里 X 类已采齐，Y 类正在采，Z 类只采最近一段", counted from the cards now."""
+    empty = build.overview(None, None, None, NOW)["plain"]
+    assert empty == "8 类里 0 类已采齐，0 类正在采，0 类只采最近一段，7 类还没开始采，1 类是我们自己整理的"
+    rows = [
+        row("ct-drug-trials", 5, verdict="short", gap=3),  # being written: 正在采
+        row("fda-crl", 4),
+        row("fda-enforcement", 4),
+        row("fda-press", 4),
+        row("fda-drug-safety", 4),
+        row("ema-news", 4),  # the whole category complete: 已采齐
+        row("pubmed-drug-trials", 4),  # a category of only latest-segment entries: 只采最近一段
+        row("cde-ctr", 4, verdict="short", gap=2),  # the trial category is being written, so it counts as 正在采
+    ]
+    got = build.overview(snapshot(*rows), live_for("ct-drug-trials", 1), None, NOW)
+    assert got["plain"].startswith("8 类里 1 类已采齐，1 类正在采，1 类只采最近一段")
+    assert "，4 类还没开始采" in got["plain"] and got["plain"].endswith("，1 类是我们自己整理的")
+    # the numbers add up to the categories shown
+    nums = [int(n) for n in re.findall(r"(\d+) 类", got["plain"])]
+    assert nums[0] == len(got["categories"]) and sum(nums[1:]) == nums[0]
+    # nothing in it is a record count with a zero, and the public view keeps the sentence but not the helper key
+    assert "_kind" not in str(build.public(got))
+
+
+def test_a_contact_label_left_alone_at_the_cut_of_the_opening_text_is_taken_out_too():
+    """The sample's opening text is cut at 500 characters before the page sees it: a cut right after the label
+    ("申请人联系人姓名", no value) must not leave the bare label."""
+    from bioradar.inventory.privacy import strip_contacts
+
+    kept = "**试验状态**: 进行中\n**申请人名称**: 某某医药有限公司"
+    for tail in ("\n**申请人联系人姓名", "\n**申请人联系人姓名**", "\n**申请人联系人姓名**:", "\n申请人联系人姓名：", "\n## 申请人联系人"):
+        assert strip_contacts(kept + tail).rstrip() == kept, tail
+    # a label in the middle of a record, a sentence that merely ends in such a word, and a plain end are left alone
+    assert strip_contacts("请咨询：电话会议纪要。") == "请咨询：电话会议纪要。"
+    assert strip_contacts(kept) == kept
+    assert strip_contacts("一项研究，详见联系人") == "一项研究，详见联系人"
+
+
+def test_the_four_new_columns_have_content_columns_and_no_category_says_it_has_not_started():
+    catalog, fields = data.load_catalog(), data.load_fields()
+    for category_id, column_id in (("trials", "ctr"), ("cde", "hymlj"), ("nmpa", "ggtg"), ("filings", "hkex")):
+        category, column = table.find(catalog, category_id, column_id)
+        assert table.column_fields(category, column, fields), (category_id, column_id)
+    # every other column that holds data in the lists has one as well (the two not yet read have none)
+    for category_id, given in fields["categories"].items():
+        for field in given["fields"]:
+            assert all(k.startswith("facts.") for k in field.get("keys", []))
+        assert "还没开始采" not in given.get("note", "") or category_id == "made"
+    assert data.check_fields(catalog, fields) == []
+    # the table window turns a Hong Kong announcement into its content cells
+    category, column = table.find(catalog, "filings", "hkex")
+    cells = {
+        "facts.extra.stock_code": {"text": "01672", "long": False},
+        "facts.structured.title": {"text": "翌日披露報表", "long": False},
+    }
+    shown = {f["name"]: table.fabric_cells(f, cells, catalog)["text"] for f in table.column_fields(category, column, fields)}
+    assert shown["股份代号"] == "01672" and shown["公告标题"] == "翌日披露報表" and shown["发布日期"] == ""
+
+
+def test_a_plan_off_the_daily_timer_that_holds_data_is_paused_unless_it_is_being_written_now():
+    """港股年报、中期报告: the reconciliation keeps state "running" from a run that was cut off; the page says
+    what is true now: not on the timer and nothing writing it -> 已暂停, being written -> 正在采."""
+    ui = data.load_catalog()["ui"]
+    column = {"id": "hkex_reports", "name": "港股年报、中期报告", "plans": ["hkex-reports"]}
+    held = row("hkex-reports", 25, verdict="unknown", scheduled=False, state="running", gap=None)
+    got = build.fabric_column(column, build.plan_rows(snapshot(held), None), NOW, ui)
+    assert got["status"]["text"] == "已暂停" and got["collecting"] is False
+    writing = build.plan_rows(snapshot(held), live_for("hkex-reports", 3))
+    assert build.fabric_column(column, writing, NOW, ui)["status"]["text"] == "正在采"

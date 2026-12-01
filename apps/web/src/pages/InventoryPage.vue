@@ -142,6 +142,7 @@ const sampleOf = (s: InvSample) => s;
               <div class="eyebrow">{{ home.ui.eyebrow }}</div>
               <h1>{{ home.ui.headline }}</h1>
               <p class="lead">{{ home.intro }}</p>
+              <p v-if="home.plain" class="plain">{{ home.plain }}</p>
             </div>
             <div class="total">
               <div class="cap">{{ home.ui.total_caption }}</div>
@@ -514,6 +515,13 @@ const sampleOf = (s: InvSample) => s;
   max-width: 640px;
   margin: 0;
   color: #c4dad2;
+}
+.plain {
+  max-width: 640px;
+  margin: 14px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: #fff;
 }
 .hero-grid {
   display: grid;

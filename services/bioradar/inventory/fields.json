@@ -209,6 +209,150 @@
      "keys": [
       "facts.has_results"
      ]
+    },
+    {
+     "name": "登记号（登记平台）",
+     "use": "这项试验在登记平台的编号，CTR 开头，凭它能在平台上查到原文。",
+     "example": "CTR20262337",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.registry_no"
+     ]
+    },
+    {
+     "name": "试验名称（登记平台）",
+     "use": "试验的专业题目，照平台上登记的中文原文显示。",
+     "example": "评价注射用 BL-M14D1 联合阿替利珠单抗治疗广泛期小细胞肺癌患者的有效性和安全性的 II 期临床研究",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.title_professional"
+     ]
+    },
+    {
+     "name": "申请人（登记平台）",
+     "use": "提出这项试验的企业，几家联合申请的用斜线连起来。写的是企业名，不是个人。",
+     "example": "上海宣泰医药科技股份有限公司/上海宣泰海门药业有限公司",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.applicant_name"
+     ]
+    },
+    {
+     "name": "适应症（登记平台）",
+     "use": "这项试验针对的病。",
+     "example": "广泛期小细胞肺癌",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.indication"
+     ]
+    },
+    {
+     "name": "分期（登记平台）",
+     "use": "试验做到哪一期。生物等效性试验没有期别，写成“其它”再加说明。",
+     "example": "III期",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.trial_phase"
+     ]
+    },
+    {
+     "name": "状态（登记平台）",
+     "use": "试验现在进行到哪：进行中、已完成等。",
+     "example": "进行中",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.trial_status"
+     ]
+    },
+    {
+     "name": "试验通俗题目",
+     "use": "用大白话写的试验名称，不懂专业词也能看明白在试什么。",
+     "example": "一项在A型血友病患者中比较NXT007与艾美赛珠单抗预防治疗作用的研究",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.title_plain"
+     ]
+    },
+    {
+     "name": "试验药",
+     "use": "这项试验主要在试哪个药，照平台上登记的名字写。",
+     "example": "注射用BL-M14D1",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.drug_name"
+     ]
+    },
+    {
+     "name": "药物类型",
+     "use": "试验药属于哪一大类（化学药、生物制品、中药等）。",
+     "example": "生物制品",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.drug_type"
+     ]
+    },
+    {
+     "name": "方案编号",
+     "use": "申办方自己给这份试验方案起的编号，同一项试验在各处通常用它对应。",
+     "example": "BL-M14D1-201",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.protocol_no"
+     ]
+    },
+    {
+     "name": "药审中心受理号",
+     "use": "这个药在药审中心的申请编号，凭它能和“中国药品审评”里的受理品种对上。有的企业选择不公示，就写“企业选择不公示”。",
+     "example": "JXSL2500243",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.accept_no"
+     ]
+    },
+    {
+     "name": "首次公示日期",
+     "use": "这项试验第一次在平台上公开的日子。",
+     "example": "2026-06-12",
+     "where": "中国药物临床试验登记平台",
+     "columns": [
+      "ctr"
+     ],
+     "keys": [
+      "facts.extra.first_public_date"
+     ]
     }
    ],
    "note": ""
@@ -488,13 +632,219 @@
      "keys": [
       "facts.attachment_record_ids"
      ]
+    },
+    {
+     "name": "通用名",
+     "use": "药品的中文通用名，带剂型。",
+     "example": "奥沙利铂注射液",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.name_cn"
+     ]
+    },
+    {
+     "name": "上市许可持有人",
+     "use": "对这个药负责的企业，药监局批的是给它。",
+     "example": "南京正大天晴制药有限公司",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.holder"
+     ]
+    },
+    {
+     "name": "规格（目录集）",
+     "use": "一个单位里装多少药，比如一片多少毫克。",
+     "example": "10ml:50mg",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.strength"
+     ]
+    },
+    {
+     "name": "英文名",
+     "use": "药品的英文通用名。",
+     "example": "Oxaliplatin Injection",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.name_en"
+     ]
+    },
+    {
+     "name": "活性成分",
+     "use": "药里起作用的成分。复方药有几种成分都列出来。",
+     "example": "奥沙利铂",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.ingredient"
+     ]
+    },
+    {
+     "name": "剂型",
+     "use": "药做成什么形态：片剂、注射剂、胶囊……",
+     "example": "注射剂",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.dosage_form"
+     ]
+    },
+    {
+     "name": "批准文号",
+     "use": "国家批准这个药上市的编号，凭它能在药监局网站查到。",
+     "example": "国药准字H20213540",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.approval_no"
+     ]
+    },
+    {
+     "name": "批准日期",
+     "use": "这个文号是哪天批的。原文怎么写就怎么显示，格式不统一。",
+     "example": "2021-12-30",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.approved_on"
+     ]
+    },
+    {
+     "name": "生产企业",
+     "use": "实际生产这个药的企业；委托生产时和持有人不是同一家。",
+     "example": "南京正大天晴制药有限公司",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.manufacturer"
+     ]
+    },
+    {
+     "name": "目录类别",
+     "use": "这个药是按什么理由收进目录的：新药、仿制药、通过一致性评价等。",
+     "example": "通过质量和疗效一致性评价的药品",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.catalog_class"
+     ]
+    },
+    {
+     "name": "是否参比制剂",
+     "use": "仿制药要和它比疗效的那个原研药，目录里标出来。标“否”或“/”就不是。",
+     "example": "否",
+     "where": "化学药品目录集",
+     "columns": [
+      "hymlj"
+     ],
+     "keys": [
+      "facts.extra.is_reference"
+     ]
     }
    ],
    "note": "政策法规、其他公开信息这两个栏目正在采，采到以后补上它们各记了什么。"
   },
   "nmpa": {
-   "fields": [],
-   "note": "这一类还没开始采。采到第一条以后，这里会补上每一项叫什么、干什么用。"
+   "fields": [
+    {
+     "name": "索引号",
+     "use": "药监局网站给每篇公开信息的编号，凭它能在网站上找到这一篇。",
+     "example": "FGWJ-2014-10001",
+     "where": "全部栏目",
+     "columns": [
+      "ggtg",
+      "fgwj",
+      "zhqyi",
+      "zhcjd",
+      "fxjzh",
+      "zypzbh"
+     ],
+     "keys": [
+      "facts.extra.index_number"
+     ]
+    },
+    {
+     "name": "文号",
+     "use": "发文单位给这份文件的编号，引用这份文件时用它。不是每篇都有。",
+     "example": "食药监办药化管〔2014〕2号",
+     "where": "药品公告通告、药品法规文件、征求意见",
+     "columns": [
+      "ggtg",
+      "fgwj",
+      "zhqyi"
+     ],
+     "keys": [
+      "facts.extra.doc_number"
+     ]
+    },
+    {
+     "name": "主题分类",
+     "use": "药监局网站给这篇公告归的类。",
+     "example": "监管信息 / 监督抽检信息",
+     "where": "药品公告通告、政策解读",
+     "columns": [
+      "ggtg",
+      "zhcjd"
+     ],
+     "keys": [
+      "facts.extra.subject_category"
+     ]
+    },
+    {
+     "name": "页数",
+     "use": "原文如果是带页码的文件，这里记它有几页。",
+     "example": "6",
+     "where": "药品法规文件",
+     "columns": [
+      "fgwj"
+     ],
+     "keys": [
+      "facts.extra.page_count"
+     ]
+    },
+    {
+     "name": "附件",
+     "use": "这篇公告附带的文件（名单、表格、全文）的地址，附件正文另存。",
+     "example": "有附件",
+     "where": "全部栏目",
+     "columns": [
+      "ggtg",
+      "fgwj",
+      "zhqyi",
+      "zhcjd",
+      "fxjzh",
+      "zypzbh"
+     ],
+     "keys": [
+      "facts.attachment_record_ids"
+     ]
+    }
+   ],
+   "note": "每篇公告的标题和正文整篇存着、不拆成单项；下面只列另外单独记下的几项，各栏目记的不完全一样。"
   },
   "fda": {
    "fields": [
@@ -683,21 +1033,396 @@
       "facts.extra.country",
       "facts.extra.state"
      ]
+    },
+    {
+     "name": "附件",
+     "use": "这篇新闻稿或安全通讯附带的文件，附件正文另存。",
+     "example": "有附件",
+     "where": "美国新闻稿、安全通讯",
+     "columns": [
+      "press"
+     ],
+     "keys": [
+      "facts.attachment_record_ids"
+     ]
+    },
+    {
+     "name": "来源栏目",
+     "use": "这条新闻是从官方的哪个订阅栏目来的。",
+     "example": "EMA News and press releases",
+     "where": "欧洲药监局新闻",
+     "columns": [
+      "ema"
+     ],
+     "keys": [
+      "facts.extra.feed"
+     ]
     }
    ],
-   "note": "美国新闻稿、安全通讯和欧洲药监局新闻还没开始采，采到以后补上它们各记了什么。"
+   "note": "美国新闻稿、安全通讯、欧洲药监局新闻的标题和正文整篇存着，只有附件和来源栏目单独记。"
   },
   "filings": {
-   "fields": [],
-   "note": "这一类还没开始采。采到第一条以后，这里会补上每一项叫什么、干什么用。"
+   "fields": [
+    {
+     "name": "股份代号",
+     "use": "这家公司在香港交易所的股票代码，凭它能对上是哪家公司。",
+     "example": "01672",
+     "where": "港股公告、港股年报、中期报告",
+     "columns": [
+      "hkex",
+      "hkex_reports"
+     ],
+     "keys": [
+      "facts.extra.stock_code"
+     ]
+    },
+    {
+     "name": "公告标题",
+     "use": "公告的题目，照披露易原文（多为繁体）显示。",
+     "example": "翌日披露報表",
+     "where": "港股公告、港股年报、中期报告",
+     "columns": [
+      "hkex",
+      "hkex_reports"
+     ],
+     "keys": [
+      "facts.structured.title"
+     ]
+    },
+    {
+     "name": "公告类别",
+     "use": "披露易给这份公告归的类别，如年报、中期报告、翌日披露报表。",
+     "example": "財務報表/環境、社會及管治資料 - [中期/半年度報告]",
+     "where": "港股公告、港股年报、中期报告",
+     "columns": [
+      "hkex",
+      "hkex_reports"
+     ],
+     "keys": [
+      "facts.structured.summary"
+     ]
+    },
+    {
+     "name": "发布日期",
+     "use": "公告在披露易上发布的日子。",
+     "example": "2025-12-30",
+     "where": "港股公告、港股年报、中期报告",
+     "columns": [
+      "hkex",
+      "hkex_reports"
+     ],
+     "keys": [
+      "facts.structured.publish_date"
+     ]
+    },
+    {
+     "name": "公司",
+     "use": "提交这份文件的公司。",
+     "example": "NovaBridge Biosciences",
+     "where": "美股临时公告、美股年报、季报",
+     "columns": [
+      "sec8k",
+      "sec_filings"
+     ],
+     "keys": [
+      "facts.extra.company"
+     ]
+    },
+    {
+     "name": "股票代码",
+     "use": "公司在美国交易所的股票代码。",
+     "example": "NBP",
+     "where": "美股临时公告、美股年报、季报",
+     "columns": [
+      "sec8k",
+      "sec_filings"
+     ],
+     "keys": [
+      "facts.extra.ticker"
+     ]
+    },
+    {
+     "name": "文件种类",
+     "use": "美国证交所规定的表格代号：8-K 是临时公告，10-K 和 20-F 是年报，10-Q 是季报，6-K 是外国公司的临时公告。",
+     "example": "20-F",
+     "where": "美股临时公告、美股年报、季报",
+     "columns": [
+      "sec8k",
+      "sec_filings"
+     ],
+     "keys": [
+      "facts.extra.form"
+     ]
+    },
+    {
+     "name": "提交日期",
+     "use": "公司把这份文件交给美国证交所的日子。",
+     "example": "2025-04-03",
+     "where": "美股临时公告、美股年报、季报",
+     "columns": [
+      "sec8k",
+      "sec_filings"
+     ],
+     "keys": [
+      "facts.extra.filingDate"
+     ]
+    },
+    {
+     "name": "报告期",
+     "use": "这份文件说的是哪一天为止的情况（年报写年末）。",
+     "example": "2024-12-31",
+     "where": "美股临时公告、美股年报、季报",
+     "columns": [
+      "sec8k",
+      "sec_filings"
+     ],
+     "keys": [
+      "facts.extra.reportDate"
+     ]
+    },
+    {
+     "name": "证交所编号",
+     "use": "美国证交所给每份文件的编号，凭它能在证交所网站找到原文。",
+     "example": "0000950170-25-050344",
+     "where": "美股临时公告、美股年报、季报",
+     "columns": [
+      "sec8k",
+      "sec_filings"
+     ],
+     "keys": [
+      "facts.extra.accessionNumber"
+     ]
+    },
+    {
+     "name": "公司编号",
+     "use": "美国证交所给每家公司的编号（CIK）。",
+     "example": "1778016",
+     "where": "美股临时公告、美股年报、季报",
+     "columns": [
+      "sec8k",
+      "sec_filings"
+     ],
+     "keys": [
+      "facts.extra.cik"
+     ]
+    },
+    {
+     "name": "公告标题",
+     "use": "文件的题目，由公司名、文件种类和日期拼成。",
+     "example": "NovaBridge Biosciences 20-F（2024-12-31）",
+     "where": "美股临时公告、美股年报、季报",
+     "columns": [
+      "sec8k",
+      "sec_filings"
+     ],
+     "keys": [
+      "facts.structured.title"
+     ]
+    }
+   ],
+   "note": "A 股公告还没有开始采，采到以后补上。港股、美股的公告正文是原文附件，另存。"
   },
   "papers": {
-   "fields": [],
-   "note": "这一类还没开始采。采到第一条以后，这里会补上每一项叫什么、干什么用。"
+   "fields": [
+    {
+     "name": "PubMed 编号",
+     "use": "这篇文献在 PubMed 的编号，凭它能查到原文页面。",
+     "example": "43094632",
+     "where": "药物试验文献",
+     "columns": [
+      "pubmed"
+     ],
+     "keys": [
+      "facts.pmid"
+     ]
+    },
+    {
+     "name": "摘要",
+     "use": "文章自己写的摘要，照原文（英文）。",
+     "example": "照原文",
+     "where": "药物试验文献",
+     "columns": [
+      "pubmed"
+     ],
+     "keys": [
+      "facts.abstract"
+     ]
+    },
+    {
+     "name": "文献类型",
+     "use": "PubMed 给这篇文章标的类型：临床试验、综述、病例报告等。",
+     "example": "Journal Article、Randomized Controlled Trial",
+     "where": "药物试验文献",
+     "columns": [
+      "pubmed"
+     ],
+     "keys": [
+      "facts.publication_types"
+     ]
+    },
+    {
+     "name": "全文编号",
+     "use": "文章如果在 PubMed Central 有免费全文，这里是全文的编号；没有就空着。",
+     "example": "PMC13796152",
+     "where": "药物试验文献",
+     "columns": [
+      "pubmed"
+     ],
+     "keys": [
+      "facts.pmcid"
+     ]
+    },
+    {
+     "name": "数字标识 DOI",
+     "use": "文章在全世界通用的数字编号，凭它能找到文章。",
+     "example": "10.64898/2026.11.16.767071",
+     "where": "药物试验文献、bioRxiv、medRxiv",
+     "columns": [
+      "pubmed",
+      "biorxiv",
+      "medrxiv"
+     ],
+     "keys": [
+      "facts.doi",
+      "facts.extra.doi"
+     ]
+    },
+    {
+     "name": "作者",
+     "use": "文章的作者，照原文（英文）写。",
+     "example": "Cardona, C. L.; Patel, R.",
+     "where": "bioRxiv、medRxiv、arXiv 定量生物学",
+     "columns": [
+      "biorxiv",
+      "medrxiv",
+      "arxiv"
+     ],
+     "keys": [
+      "facts.extra.authors"
+     ]
+    },
+    {
+     "name": "学科",
+     "use": "预印本站点给这篇文章归的学科。",
+     "example": "neuroscience",
+     "where": "bioRxiv、medRxiv、arXiv 定量生物学",
+     "columns": [
+      "biorxiv",
+      "medrxiv",
+      "arxiv"
+     ],
+     "keys": [
+      "facts.extra.category",
+      "facts.extra.categories"
+     ]
+    },
+    {
+     "name": "第一通讯作者单位",
+     "use": "文章的通讯作者所在的单位。",
+     "example": "Columbia University",
+     "where": "bioRxiv、medRxiv",
+     "columns": [
+      "biorxiv",
+      "medrxiv"
+     ],
+     "keys": [
+      "facts.extra.author_corresponding_institution"
+     ]
+    },
+    {
+     "name": "版本",
+     "use": "预印本改过几版。数字越大越新。",
+     "example": "1",
+     "where": "bioRxiv、medRxiv、arXiv 定量生物学",
+     "columns": [
+      "biorxiv",
+      "medrxiv",
+      "arxiv"
+     ],
+     "keys": [
+      "facts.extra.version"
+     ]
+    },
+    {
+     "name": "预印本编号",
+     "use": "arXiv 给每篇文章的编号。",
+     "example": "2611.03806",
+     "where": "arXiv 定量生物学",
+     "columns": [
+      "arxiv"
+     ],
+     "keys": [
+      "facts.extra.arxiv_id"
+     ]
+    }
+   ],
+   "note": "文章的标题和正文整篇存着；下面是另外单独记下的几项，各栏目记的不完全一样。六个专题检索采到以后补上它们各记了什么。"
   },
   "news": {
-   "fields": [],
-   "note": "这一类还没开始采。采到第一条以后，这里会补上每一项叫什么、干什么用。"
+   "fields": [
+    {
+     "name": "发布单位",
+     "use": "这条新闻是哪家药企或机构发的。",
+     "example": "Roche",
+     "where": "跨国药企新闻稿",
+     "columns": [
+      "pharma_releases"
+     ],
+     "keys": [
+      "facts.structured.manufacturer"
+     ]
+    },
+    {
+     "name": "标题",
+     "use": "新闻稿的题目，照原文显示。",
+     "example": "FDA approves Roche’s Susvimo for diabetic retinopathy",
+     "where": "跨国药企新闻稿",
+     "columns": [
+      "pharma_releases"
+     ],
+     "keys": [
+      "facts.structured.title"
+     ]
+    },
+    {
+     "name": "发布日期",
+     "use": "新闻稿发布的日子。",
+     "example": "2025-05-22",
+     "where": "跨国药企新闻稿",
+     "columns": [
+      "pharma_releases"
+     ],
+     "keys": [
+      "facts.structured.publish_date"
+     ]
+    },
+    {
+     "name": "来源栏目",
+     "use": "这条新闻是从哪家的订阅栏目来的。",
+     "example": "Pfizer",
+     "where": "跨国药企新闻稿",
+     "columns": [
+      "pharma_releases"
+     ],
+     "keys": [
+      "facts.extra.feed"
+     ]
+    },
+    {
+     "name": "附件",
+     "use": "这条新闻附带的文件，附件正文另存。",
+     "example": "有附件",
+     "where": "药审中心政务新闻、医药创新促进会四个栏目",
+     "columns": [
+      "cde_news",
+      "phirda"
+     ],
+     "keys": [
+      "facts.attachment_record_ids"
+     ]
+    }
+   ],
+   "note": "每条新闻的标题和正文整篇存着；下面是另外单独记下的几项，各栏目记的不完全一样。"
   },
   "made": {
    "fields": [

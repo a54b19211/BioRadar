@@ -275,7 +275,29 @@ def category_summary(
         "collecting": any(c["collecting"] for c in columns),
         "source": category.get("source_text", ""),
         "stored": stored,
+        # what the category is underneath the "正在采" that may cover it (the sentence at the top counts by it)
+        "_kind": "made" if made else kind,
     }
+
+
+def plain_sentence(cards: list[dict], ui: dict) -> str:
+    """The one plain sentence at the top of the overview, counted from the cards now: "8 类里 3 类已采齐，4 类正在采，
+    1 类只采最近一段"，then each of the other states that is not empty (还在补、还没开始采、已暂停, and the category we put
+    together ourselves). A category being written now is counted as 正在采 whatever it would otherwise be."""
+    counts: dict[str, int] = {}
+    for card in cards:
+        name = "live" if card["collecting"] else card["_kind"]
+        counts[name] = counts.get(name, 0) + 1
+    text = ui["plain"].format(
+        total=len(cards),
+        ok=counts.get(st.OK, 0),
+        live=counts.get("live", 0),
+        latest=counts.get(st.LATEST, 0),
+    )
+    for name in (st.SHORT, st.NONE, st.PAUSED, "made"):
+        if counts.get(name):
+            text += ui["plain_" + name].format(n=counts[name])
+    return text
 
 
 def sample_dict(
@@ -376,6 +398,7 @@ def overview(
         **reading(live, snapshot),
         "ui": ui,
         "intro": catalog["intro"],
+        "plain": plain_sentence(cards, ui),
         "total": f"{originals:,}" if originals else st.WORDS[st.NONE],
         "facts": [
             {"label": ui["total_categories"], "value": f"{len(cards)} 类"},

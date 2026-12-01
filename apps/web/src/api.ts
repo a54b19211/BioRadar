@@ -634,6 +634,7 @@ export interface InvHome {
   reconciled_at: string | null;
   ui: Record<string, string>;
   intro: string;
+  plain: string;
   total: string;
   facts: { label: string; value: string }[];
   ticker: { title: string; arrived: string }[];
