@@ -226,6 +226,7 @@ def model(monkeypatch):
         return state["draft"], {"model": "fake"}
 
     def post(name, url, token, path, body, timeout):
+        assert all("url" not in m for m in body["materials"])  # BioCheck 不收 url 字段（12-01 重写第一张卡时 422）
         return {
             "sentences": [
                 {"id": x["id"], "verdict": "unsupported" if x["id"] in state["refused"] else "supported"}

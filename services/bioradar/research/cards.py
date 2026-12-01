@@ -682,7 +682,7 @@ def check(s, draft: CardDraft, mats: list[dict]) -> tuple[dict, dict]:
         s.biocheck_url,
         s.biocheck_token,
         "/v4/card",
-        {"sentences": sentences, "materials": mats},
+        {"sentences": sentences, "materials": [{k: v for k, v in m.items() if k != "url"} for m in mats]},  # BioCheck 只收 id、文本等，原文网址留在卡里
         s.service_timeout_seconds,
     )
     verdict = {r["id"]: r["verdict"] for r in result.get("sentences") or []}
