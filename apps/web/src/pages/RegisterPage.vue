@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { register } from "../api";
+import AuthFrame from "../components/AuthFrame.vue";
 
 const router = useRouter();
 const name = ref("");
@@ -21,7 +22,7 @@ async function submit() {
 </script>
 
 <template>
-  <el-card style="max-width: 380px; margin: 80px auto">
+  <AuthFrame>
     <h2>BioRadar 注册</h2>
     <el-form label-position="top" @submit.prevent="submit">
       <el-form-item label="用户名">
@@ -43,5 +44,5 @@ async function submit() {
       >
       <RouterLink to="/login" style="margin-left: 16px">已有账号，去登录</RouterLink>
     </el-form>
-  </el-card>
+  </AuthFrame>
 </template>
