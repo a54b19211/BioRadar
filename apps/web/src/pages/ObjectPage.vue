@@ -1,32 +1,36 @@
 <script setup lang="ts">
-// 对象页 (M59): one object on one page, read only. Header, all claims (each with its source, dates and how we got
-// it; model-judged ones marked; conflicting ones side by side), timeline, what it is connected to, the cards and
-// lists it is in, and what is not yet matched (the entrance to M60). Nothing on this page edits anything.
+// 对象页 (M59): one object on one page, read only. Header, the claims in two blocks (recorded under it / said
+// about it elsewhere, each with its own count), timeline, what it is connected to, the cards and lists it is in,
+// and what is not yet matched (the entrance to M60). Nothing on this page edits anything.
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { getObjectPage, type ObjClaim, type ObjPage, type ObjSource } from "../api";
+import { getObjectPage, type ObjBlock, type ObjClaim, type ObjPage, type ObjSource } from "../api";
 
 const route = useRoute();
 const page = ref<ObjPage | null>(null);
-const items = ref<ObjClaim[]>([]);
 const loading = ref(true);
-const more = ref(false);
 const error = ref("");
-const group = ref<string | null>(null);
+const busy = ref("");
+const own = ref<ObjBlock | null>(null);
+const about = ref<ObjBlock | null>(null);
+const allTimeline = ref(false);
+const TIMELINE_SHOWN = 20;
 
 const ref_ = computed(() => String(route.params.ref ?? ""));
 const to = (target: string) => `/object/${encodeURIComponent(target)}`;
 const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : "—");
+const sourceLabel = (s: ObjSource) => s.title || "原件";
+const timeline = computed(() => (allTimeline.value ? page.value?.timeline : page.value?.timeline.slice(0, TIMELINE_SHOWN)) ?? []);
 
-async function load(g: string | null = null) {
+async function load() {
   loading.value = true;
   error.value = "";
+  allTimeline.value = false;
   try {
-    const got = await getObjectPage(ref_.value, g);
-    if (g === null || !page.value) page.value = got;
-    else page.value = { ...page.value, claims: got.claims };
-    group.value = got.claims.group;
-    items.value = got.claims.items;
+    const got = await getObjectPage(ref_.value);
+    page.value = got;
+    own.value = got.claims.own ?? null;
+    about.value = got.claims.about ?? null;
   } catch (e) {
     error.value = e instanceof Error ? e.message : "打不开";
     page.value = null;
@@ -34,21 +38,34 @@ async function load(g: string | null = null) {
     loading.value = false;
   }
 }
-async function next() {
-  const cursor = page.value?.claims.cursor;
-  if (!cursor) return;
-  more.value = true;
+watch(ref_, load, { immediate: true });
+
+const blockRef = (b: "own" | "about") => (b === "own" ? own : about);
+
+async function pick(b: "own" | "about", group: string) {
+  busy.value = b;
   try {
-    const got = await getObjectPage(ref_.value, group.value, cursor);
-    items.value = [...items.value, ...got.claims.items];
-    if (page.value) page.value.claims.cursor = got.claims.cursor;
+    const got = await getObjectPage(ref_.value, b, group);
+    blockRef(b).value = got.claims[b] ?? null;
   } finally {
-    more.value = false;
+    busy.value = "";
   }
 }
-watch(ref_, () => load(), { immediate: true });
-
-const sourceLabel = (s: ObjSource) => s.title || "原件";
+async function more(b: "own" | "about") {
+  const cur = blockRef(b).value;
+  if (!cur?.cursor) return;
+  busy.value = b;
+  try {
+    const got = await getObjectPage(ref_.value, b, cur.group, cur.cursor);
+    const next = got.claims[b];
+    if (next) blockRef(b).value = { ...next, items: [...cur.items, ...next.items] };
+  } finally {
+    busy.value = "";
+  }
+}
+// "说到它的" shows the name; the value column only when it says something else (an acceptance's value is often the same drug name).
+const base = (n: string | null) => (n ?? "").replace(/（[^（）]*）$/, "");
+const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.about_name || row.text === base(row.about_name));
 </script>
 
 <template>
@@ -67,17 +84,17 @@ const sourceLabel = (s: ObjSource) => s.title || "原件";
           <span v-for="i in page.header.ids" :key="i.label + i.value" class="idpair">{{ i.label }} {{ i.value }}</span>
         </p>
         <p class="muted">
-          共 {{ page.claims.total }} 条说法：记在它名下 {{ page.claims.own }} 条，别处说到它 {{ page.claims.about }} 条。
+          共 {{ (own?.count ?? 0) + (about?.count ?? 0) }} 条说法：记在它名下 {{ own?.count ?? 0 }} 条，别的对象说到它 {{ about?.count ?? 0 }} 条。
           <router-link to="/object">查别的对象</router-link>
         </p>
       </section>
 
-      <!-- 说法 -->
-      <h3>全部说法</h3>
-      <p v-if="!page.claims.groups.length" class="muted">库里还没有关于它的说法。</p>
-      <template v-else>
-        <el-radio-group v-model="group" size="small" @change="(g: string) => load(g)">
-          <el-radio-button v-for="g in page.claims.groups" :key="g.group" :value="g.group">{{ g.label }}（{{ g.count }}）</el-radio-button>
+      <!-- 说法一：记在它名下的 -->
+      <h3>记在它名下的说法（{{ own?.count ?? 0 }}）</h3>
+      <p v-if="!own?.count" class="muted">没有。</p>
+      <template v-else-if="own">
+        <el-radio-group :model-value="own.group" size="small" @change="(g: string) => pick('own', g)">
+          <el-radio-button v-for="g in own.groups" :key="g.group" :value="g.group">{{ g.label }}（{{ g.count }}）</el-radio-button>
         </el-radio-group>
         <div v-for="c in page.claims.conflicts" :key="c.label" class="conflict">
           <strong>“{{ c.label }}”前后说法不一样，并排放着，没有挑：</strong>
@@ -94,18 +111,47 @@ const sourceLabel = (s: ObjSource) => s.title || "原件";
             </div>
           </div>
         </div>
-        <el-table :data="items" size="small" :row-class-name="({ row }: { row: ObjClaim }) => (row.model_judged ? 'model-row' : '')">
-          <el-table-column label="说的是什么" width="150">
+        <el-table v-loading="busy === 'own'" :data="own.items" size="small" :row-class-name="({ row }: { row: ObjClaim }) => (row.model_judged ? 'model-row' : '')">
+          <el-table-column prop="label" label="说的是什么" width="130" />
+          <el-table-column label="值" min-width="280">
+            <template #default="{ row }"><span class="text">{{ row.text }}</span></template>
+          </el-table-column>
+          <el-table-column label="出处" min-width="240">
             <template #default="{ row }">
-              {{ row.label }}
-              <div v-if="!row.own && row.about_name" class="muted">
-                说到它的：
-                <router-link v-if="row.about_ref" :to="to(row.about_ref)">{{ row.about_name }}</router-link>
-              </div>
+              <el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">{{ sourceLabel(row.source) }}</el-link>
+              <span v-else-if="row.source_missing" class="muted">原件暂时读不到</span>
+              <span v-else class="muted">没有原件（程序或人记的）</span>
             </template>
           </el-table-column>
-          <el-table-column label="值" min-width="260">
-            <template #default="{ row }"><span class="text">{{ row.text }}</span></template>
+          <el-table-column label="原件日期" width="105"><template #default="{ row }">{{ day(row.source?.published_at ?? row.source_date) }}</template></el-table-column>
+          <el-table-column label="采到日期" width="105"><template #default="{ row }">{{ day(row.collected_at) }}</template></el-table-column>
+          <el-table-column label="怎么来的" width="120">
+            <template #default="{ row }">
+              <el-tag v-if="row.model_judged" type="warning" effect="dark" size="small">模型判的</el-tag>
+              <span v-else>{{ row.method_label }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-if="own.cursor" class="row" style="margin-top: 8px"><el-button :loading="busy === 'own'" size="small" @click="more('own')">再看 20 条</el-button></div>
+      </template>
+      <!-- 公司页没有"名下"说法时，前后不一样的块也不会有 -->
+
+      <!-- 说法二：别的对象说到它的 -->
+      <h3>别的对象说到它的说法（{{ about?.count ?? 0 }}）</h3>
+      <p v-if="!about?.count" class="muted">没有。</p>
+      <template v-else-if="about">
+        <el-radio-group :model-value="about.group" size="small" @change="(g: string) => pick('about', g)">
+          <el-radio-button v-for="g in about.groups" :key="g.group" :value="g.group">来自{{ g.label }}（{{ g.count }}）</el-radio-button>
+        </el-radio-group>
+        <el-table v-loading="busy === 'about'" :data="about.items" size="small">
+          <el-table-column label="来自" min-width="260">
+            <template #default="{ row }">
+              <router-link v-if="row.about_ref" :to="to(row.about_ref)">{{ row.about_name }}</router-link>
+            </template>
+          </el-table-column>
+          <el-table-column prop="label" label="说的是什么" width="120" />
+          <el-table-column label="值" min-width="200">
+            <template #default="{ row }"><span v-if="sameAsFrom(row)" class="muted">同左</span><span v-else-if="!row.text" class="muted">—</span><span v-else class="text">{{ row.text }}</span></template>
           </el-table-column>
           <el-table-column label="出处" min-width="220">
             <template #default="{ row }">
@@ -114,33 +160,30 @@ const sourceLabel = (s: ObjSource) => s.title || "原件";
               <span v-else class="muted">没有原件（程序或人记的）</span>
             </template>
           </el-table-column>
-          <el-table-column label="原件日期" width="110">
-            <template #default="{ row }">{{ day(row.source?.published_at ?? row.source_date) }}</template>
-          </el-table-column>
-          <el-table-column label="采到日期" width="110">
-            <template #default="{ row }">{{ day(row.collected_at) }}</template>
-          </el-table-column>
-          <el-table-column label="怎么来的" width="130">
+          <el-table-column label="原件日期" width="105"><template #default="{ row }">{{ day(row.source?.published_at ?? row.source_date) }}</template></el-table-column>
+          <el-table-column label="采到日期" width="105"><template #default="{ row }">{{ day(row.collected_at) }}</template></el-table-column>
+          <el-table-column label="怎么来的" width="120">
             <template #default="{ row }">
               <el-tag v-if="row.model_judged" type="warning" effect="dark" size="small">模型判的</el-tag>
               <span v-else>{{ row.method_label }}</span>
             </template>
           </el-table-column>
         </el-table>
-        <div v-if="page.claims.cursor" class="row" style="margin-top: 8px">
-          <el-button :loading="more" size="small" @click="next">再看 50 条</el-button>
-        </div>
+        <div v-if="about.cursor" class="row" style="margin-top: 8px"><el-button :loading="busy === 'about'" size="small" @click="more('about')">再看 20 条</el-button></div>
       </template>
 
       <!-- 时间线 -->
-      <h3>时间线</h3>
+      <h3>时间线（{{ page.timeline.length }}）</h3>
       <p v-if="!page.timeline.length" class="muted">没有带日期的记录。</p>
       <el-timeline v-else>
-        <el-timeline-item v-for="t in page.timeline" :key="t.claim_id + t.date" :timestamp="t.date" placement="top">
+        <el-timeline-item v-for="t in timeline" :key="t.claim_id + t.date" :timestamp="t.date" placement="top">
           {{ t.text }}
           <el-link v-if="t.source?.url" :href="t.source.url" target="_blank" type="primary" style="margin-left: 8px">{{ sourceLabel(t.source) }}</el-link>
         </el-timeline-item>
       </el-timeline>
+      <el-button v-if="page.timeline.length > TIMELINE_SHOWN" size="small" @click="allTimeline = !allTimeline">
+        {{ allTimeline ? "收起" : `展开全部 ${page.timeline.length} 条` }}
+      </el-button>
 
       <!-- 它连着谁 -->
       <h3>它连着谁</h3>
@@ -180,6 +223,23 @@ const sourceLabel = (s: ObjSource) => s.title || "原件";
     </template>
   </div>
 </template>
+
+<style>
+/* links in the site's deep green, not the browser's blue underline */
+.obj a {
+  color: #1b6958;
+  text-decoration: none;
+}
+.obj a:hover {
+  text-decoration: underline;
+}
+.obj .el-table .cell {
+  word-break: break-word;
+}
+.obj .el-table .model-row {
+  background: #fff4e0;
+}
+</style>
 
 <style scoped>
 .head h2 {
@@ -223,8 +283,5 @@ const sourceLabel = (s: ObjSource) => s.title || "原件";
   padding: 1px 8px;
   background: #e9f2ef;
   border-radius: 10px;
-}
-:deep(.model-row) {
-  background: #fff4e0;
 }
 </style>

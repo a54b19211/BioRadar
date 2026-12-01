@@ -127,15 +127,20 @@ def object_search(q: str = Query("", max_length=100)):
 
 
 @router.get("/page")
-def object_page(ref: str, group: str | None = Query(None, max_length=20), cursor: int | None = Query(None, ge=1)):
+def object_page(
+    ref: str,
+    block: str | None = Query(None, pattern="^(own|about)$"),
+    group: str | None = Query(None, max_length=20),
+    cursor: int | None = Query(None, ge=1),
+):
     ref = _ref(ref)
     try:
-        got = _cached(("p", ref, group, cursor), lambda: _atlas().object_page(ref, group, cursor))
+        got = _cached(("p", ref, block, group, cursor), lambda: _atlas().object_page(ref, block, group, cursor))
     except AtlasError:
         raise HTTPException(503, "暂时打不开") from None
     if got is None:
         raise HTTPException(404, "没有这个对象")
     out = dict(got)
-    if cursor is None:  # the cards and weeks do not change when the reader pages through claims
+    if block is None:  # the cards and weeks do not change when the reader pages through claims
         out["related"] = related(ref, got.get("links") or [])
     return _clean(out)

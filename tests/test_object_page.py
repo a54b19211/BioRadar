@@ -16,7 +16,7 @@ SEQ = itertools.count(1)
 PAGE = {
     "ref": "trial:nct:NCT07028268",
     "name": "一项试验",
-    "claims": {"items": [{"text": "入组 240 人\n联系人：张三 13800138000"}], "groups": []},
+    "claims": {"own": {"items": [{"text": "入组 240 人\n联系人：张三 13800138000"}], "groups": []}, "about": {"items": [], "groups": []}},
     "links": [{"kind": "trial", "items": [{"ref": "trial:nct:NCT07028268", "name": "一项试验"}]}],
 }
 
@@ -68,9 +68,9 @@ def test_search_passes_through_and_short_query_is_not_asked(monkeypatch):
 def test_page_adds_cards_strips_contacts_and_finds_related(monkeypatch):
     card_id = add_card("NCT07028268")
     add_card("NCT07028268", status="superseded")
-    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, group, cursor: PAGE)
+    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, block, group, cursor: PAGE)
     got = client().get("/api/object-page/page", params={"ref": "drug:dev_code:SHR2017"}).json()
-    text = got["claims"]["items"][0]["text"]
+    text = got["claims"]["own"]["items"][0]["text"]
     assert "张三" not in text and "13800138000" not in text and "入组 240 人" in text
     assert [x["id"] for x in got["related"]["cards"]] == [card_id]
     assert got["related"]["weeks"] == ["2026-11-30"] and got["related"]["overdue"] is False
@@ -80,7 +80,7 @@ def test_overdue_flag_comes_from_the_b1_signal(monkeypatch):
     with db.session() as s:
         s.add(db.InsightSignal(signal_type="B1", object_key="NCT07028268", version_id="b1", rules_version="r", payload={}, tags=[], order_key=[1]))
         s.commit()
-    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, group, cursor: PAGE)
+    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, block, group, cursor: PAGE)
     assert client().get("/api/object-page/page", params={"ref": "drug:dev_code:SHR2017"}).json()["related"]["overdue"] is True
 
 
@@ -93,19 +93,19 @@ def test_atlas_down_or_unknown_object(monkeypatch):
     c = client()
     for r in (c.get("/api/object-page/page", params={"ref": "drug:dev_code:A1"}), c.get("/api/object-page/search", params={"q": "abc"})):
         assert r.status_code == 503 and "secret-host" not in r.text
-    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, group, cursor: None)
+    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, block, group, cursor: None)
     assert c.get("/api/object-page/page", params={"ref": "drug:dev_code:NONE"}).status_code == 404
 
 
 def test_odd_ref_is_refused(monkeypatch):
-    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, group, cursor: PAGE)
+    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, block, group, cursor: PAGE)
     c = client()
     assert c.get("/api/object-page/page", params={"ref": "not a ref"}).status_code == 422
     assert c.get("/api/object-page/page", params={"ref": "name-org:苏州宜联生物医药有限公司"}).status_code == 200
 
 
 def test_cards_block_fails_soft(monkeypatch):
-    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, group, cursor: PAGE)
+    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, block, group, cursor: PAGE)
     c = client()
     monkeypatch.setattr(object_page_api, "db", None)  # the cards block cannot read its database
     got = c.get("/api/object-page/page", params={"ref": "drug:dev_code:SHR2017"})

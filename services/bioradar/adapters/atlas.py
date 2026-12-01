@@ -88,7 +88,7 @@ class Atlas:
         """M59: GET /api/object-page/search?q=: {query, exact, candidates} (read only; 5 second limit)."""
         return self._call("GET", "/api/object-page/search", params={"q": q}, timeout=5)
 
-    def object_page(self, ref, group=None, cursor=None):
+    def object_page(self, ref, block=None, group=None, cursor=None):
         """M59: GET /api/object-page/object?ref=: one object's page, or None when Atlas does not know it."""
-        params = {"ref": ref, **({"group": group} if group else {}), **({"cursor": cursor} if cursor else {})}
+        params = {"ref": ref, **({"block": block} if block else {}), **({"group": group} if group else {}), **({"cursor": cursor} if cursor else {})}
         return self._call("GET", "/api/object-page/object", params=params, timeout=8)

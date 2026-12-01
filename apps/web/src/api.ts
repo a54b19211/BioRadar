@@ -797,6 +797,13 @@ export interface ObjConflict {
   label: string;
   items: (Omit<ObjClaim, "own" | "about_name" | "about_ref"> & { latest: boolean })[];
 }
+export interface ObjBlock {
+  count: number;
+  groups: { group: string; label: string; count: number }[];
+  group: string | null;
+  items: ObjClaim[];
+  cursor: number | null;
+}
 export interface ObjPage {
   ref: string;
   kind: string;
@@ -808,16 +815,7 @@ export interface ObjPage {
     flags: { text: string; tone: "warn" | "info" }[];
     merged: { name: string }[];
   };
-  claims: {
-    total: number;
-    own: number;
-    about: number;
-    groups: { group: string; label: string; count: number; own: number; about: number }[];
-    group: string | null;
-    items: ObjClaim[];
-    conflicts: ObjConflict[];
-    cursor: number | null;
-  };
+  claims: { own?: ObjBlock; about?: ObjBlock; conflicts: ObjConflict[] };
   timeline: { date: string; kind: string; text: string; claim_id: number; source: ObjSource | null; ref: string | null }[];
   links: { kind: string; label: string; total: number; items: { ref: string; name: string }[] }[];
   graph: { from: string; targets: string[]; diseases: string[] } | null;
@@ -831,8 +829,8 @@ export interface ObjPage {
 }
 export const searchObjects = (q: string) =>
   request<ObjSearch>("GET", `/api/object-page/search?q=${encodeURIComponent(q)}`);
-export const getObjectPage = (ref: string, group?: string | null, cursor?: number | null) =>
+export const getObjectPage = (ref: string, block?: "own" | "about", group?: string | null, cursor?: number | null) =>
   request<ObjPage>(
     "GET",
-    `/api/object-page/page?ref=${encodeURIComponent(ref)}${group ? `&group=${encodeURIComponent(group)}` : ""}${cursor ? `&cursor=${cursor}` : ""}`,
+    `/api/object-page/page?ref=${encodeURIComponent(ref)}${block ? `&block=${block}` : ""}${group ? `&group=${encodeURIComponent(group)}` : ""}${cursor ? `&cursor=${cursor}` : ""}`,
   );
