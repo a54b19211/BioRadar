@@ -17,7 +17,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    create_engine,
     event,
     select,
 )
@@ -25,6 +24,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from bioradar import guard
+from bioradar.dsn_safe import safe_create_engine
 from bioradar.config import settings
 
 Json = JSON().with_variant(JSONB(), "postgresql")
@@ -827,7 +827,7 @@ def _no_frozen_statements(state):
 
 @lru_cache
 def engine():
-    return create_engine(settings().database_url, pool_pre_ping=True)
+    return safe_create_engine(settings().database_url, pool_pre_ping=True)
 
 
 @lru_cache
