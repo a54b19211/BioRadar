@@ -290,12 +290,42 @@ def test_template_facts_are_checked_by_the_program_and_not_sent_to_biocheck(mode
     model["draft"] = draft_of([line("f2")])
     model["refused"] = {"f1"}  # BioCheck would refuse it, but it is never asked
     card = cards.write_card(Conf, delay_signal(), {}, PREVIOUS)
-    assert sent == [["f2"]] and card["status"] == "ready" and "template_fact_rejected" not in card["check"]
+    assert (
+        [i for i in sent[0] if not i.startswith("view-")] == ["f2"]
+        and card["status"] == "ready"
+        and "template_fact_rejected" not in card["check"]
+    )
     own = card["check"]["sentences"][0]
     assert own["id"] == "f1" and own["verdict"] == cards.PROGRAM_OK
     assert "primary_completion_date 2028-12-31 → 2031-09-30" in own["reason"]
     model["refused"] = {"f2"}  # a refused model fact only goes away
     assert cards.write_card(Conf, delay_signal(), {}, PREVIOUS)["status"] == "ready"
+
+
+def test_gaps_counters_and_direction_go_as_view_sentences_and_the_refused_ones_are_dropped(
+    model, monkeypatch
+):
+    seen = []
+    inner = cards.services._post
+    monkeypatch.setattr(cards.services, "_post", lambda *a: (seen.append(a[4]["sentences"]), inner(*a))[1])
+    model["draft"] = cards.CardDraft(
+        happened=[line("f2")],
+        logic=[],
+        counter=["反一", "反二"],
+        gaps=["缺一", "缺二", "缺三"],
+        direction="方向",
+    )
+    model["refused"] = {"view-g2", "view-c1", "view-c2", "view-d"}
+    card = cards.write_card(Conf, delay_signal(), {}, PREVIOUS)
+    views = {x["id"]: x for x in seen[0] if x["kind"] == "view"}
+    assert sorted(views) == ["view-c1", "view-c2", "view-d", "view-g1", "view-g2", "view-g3"]
+    assert views["view-g1"]["cites"] == ["m1", "m2"] and views["view-g1"]["text"] == "缺一"
+    body = card["body"]
+    assert card["status"] == "ready" and [x["id"] for x in body["happened"]][1:] == ["f2"]
+    assert body["gaps"][:2] == ["缺一", "缺三"] and body["gaps"][2:] == cards.fixed_gaps(
+        delay_signal(), PREVIOUS
+    )
+    assert body["counter"] == ["未找到反面材料"] and body["direction"] == ""
 
 
 def test_a_template_sentence_that_differs_from_the_diff_withholds_the_card(model):

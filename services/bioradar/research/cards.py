@@ -747,12 +747,31 @@ def _for_biocheck(draft: CardDraft, program: dict) -> tuple[list[dict], dict]:
     return sentences, own
 
 
+def _views(draft: CardDraft, mats: list[dict]) -> list[dict]:
+    """M16: the model's gaps, counters and direction as view sentences citing every material; BioCheck
+    looks up the names, phases and numbers they write in the materials (no true or false)."""
+    cites = [m["id"] for m in mats]
+    texts = {f"view-g{i}": x for i, x in enumerate(draft.gaps, 1)}
+    texts |= {f"view-c{i}": x for i, x in enumerate(draft.counter, 1)} | {"view-d": draft.direction}
+    return [
+        {"id": i, "kind": "view", "text": x, "cites": cites, "uses": []}
+        for i, x in texts.items()
+        if x.strip()
+    ]
+
+
+def _kept_views(texts: list[str], prefix: str, good: set) -> list[str]:
+    return [x for i, x in enumerate(texts, 1) if f"view-{prefix}{i}" in good]
+
+
 def check(s, draft: CardDraft, mats: list[dict], program: dict | None = None) -> tuple[dict, dict]:
     """BioCheck /v4/card. Returns (kept draft as dict, the check result). Fact sentences that are not
     supported are removed, and with them every inference that uses one (PRD 08 9). `program` holds the
-    verdicts of the sentences the program wrote itself (program_checks): those are not sent to BioCheck."""
+    verdicts of the sentences the program wrote itself (program_checks): those are not sent to BioCheck.
+    The model's gaps, counters and direction go as view sentences; one naming what is not there is dropped."""
     program = program or {}
     sentences, own = _for_biocheck(draft, program)
+    sentences += _views(draft, mats)
     answer = {"sentences": []}
     if sentences:
         answer = services._post(
@@ -776,8 +795,11 @@ def check(s, draft: CardDraft, mats: list[dict], program: dict | None = None) ->
     body["happened"] = [line.model_dump() for line in draft.happened if keep(line)]
     shown = {line.id for line in draft.happened}  # a fact already in 发生了什么 is not shown again in 逻辑
     body["logic"] = [line.model_dump() for line in draft.logic if keep(line) and line.id not in shown]
-    if not body["counter"]:
-        body["counter"] = ["未找到反面材料"]
+    body["gaps"] = _kept_views(
+        draft.gaps, "g", good
+    )  # a view naming what the materials do not have is deleted
+    body["counter"] = _kept_views(draft.counter, "c", good) or ["未找到反面材料"]
+    body["direction"] = draft.direction if "view-d" in good else ""
     return body, result
 
 
