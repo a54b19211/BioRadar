@@ -756,3 +756,10 @@ def test_the_made_by_us_columns_say_ongoing_when_they_hold_a_number_and_not_star
     assert any(c["stored"] for c in columns)
     empty = build.category_columns(real, {}, {}, NOW, catalog["ui"])
     assert all(c["status"]["text"] == "还没开始采" for c in empty)
+
+
+def test_the_overview_cards_say_whether_the_category_holds_anything():
+    """12-01 evening: the 业务全景 first screen lists the categories that hold something and those that do not."""
+    got = build.overview(snapshot(row("ct-drug-trials", 5)), None, None, NOW)["categories"]
+    held = {c["id"]: c["has_data"] for c in got}
+    assert held["trials"] is True and held["cde"] is False

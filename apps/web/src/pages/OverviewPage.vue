@@ -197,6 +197,24 @@ const cardFacts = computed(() => (card.value?.body.happened ?? []).filter((l) =>
 const cardTitle = computed(() => (card.value ? cd.title : p1.title));
 const ctgov = (nct: string) => `https://clinicaltrials.gov/study/${nct}`;
 
+// 第 1 节"看什么" follows the snapshot: the categories that hold something in the first half, those that do not in
+// the second; the second half is left out when there is none. Until the page can read them the line is not shown.
+const lines = computed(() =>
+  c.s1.lines
+    .map((l) => {
+      const w = l as { k: string; v: string; have?: string; not?: string };
+      if (!w.have) return w;
+      const cats = (home.value?.categories ?? []).filter((x) => x.id !== "made");
+      if (!cats.length) return null;
+      const names = (on: boolean) => cats.filter((x) => !!x.has_data === on).map((x) => x.name).join("、");
+      const parts = [
+        names(true) ? w.have.replace("{names}", names(true)) : "",
+        names(false) ? (w.not ?? "").replace("{names}", names(false)) : "",
+      ].filter(Boolean);
+      return { k: w.k, v: parts.join("；") + "。" };
+    })
+    .filter((x): x is { k: string; v: string } => !!x),
+);
 const toInventory = () => router.push("/inventory");
 </script>
 
@@ -210,7 +228,7 @@ const toInventory = () => router.push("/inventory");
     </div>
     <section id="s1" class="screen first">
       <ul class="lines">
-        <li v-for="l in c.s1.lines" :key="l.k">
+        <li v-for="l in lines" :key="l.k">
           <strong>{{ l.k }}</strong
           >{{ l.v }}
         </li>
@@ -460,11 +478,7 @@ const toInventory = () => router.push("/inventory");
   color: #c4dad2;
   margin: 0;
 }
-.screen.first {
-  min-height: 0;
-}
 .screen {
-  min-height: calc(100vh - 52px - 48px);
   padding: 32px 8px;
   box-sizing: border-box;
   border-bottom: 1px solid #d6e2dd;

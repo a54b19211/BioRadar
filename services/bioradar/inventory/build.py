@@ -386,6 +386,7 @@ def overview(
             {
                 **{k: v for k, v in c.items() if k != "stored"},
                 "share": round(c["stored"] / largest * 100) if largest and c["id"] != "made" else 0,
+                "has_data": c["stored"] > 0,
             }
             for c in cards
         ],

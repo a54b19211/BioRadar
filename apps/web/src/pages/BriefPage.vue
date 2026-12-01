@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { PUBLIC } from "../public";
-import { ApiError, auth, getBrief, markCard, type Brief, type BriefCard, type S2Card, type BriefLine, type MarkValue } from "../api";
+import { ApiError, auth, getBrief, getVocab, markCard, type Brief, type BriefCard, type S2Card, type BriefLine, type MarkValue, type Vocab } from "../api";
 
 // The marking buttons write to the database: never in the public build, and only for those who may mark.
 const canMark = computed(() => !PUBLIC && (auth.role === "analyst" || auth.role === "admin"));
@@ -25,11 +25,18 @@ const groups: [string, string][] = [
   ["new_registration", "新登记"],
   ["other", "其余"],
 ];
-const listText: Record<string, string> = {
-  btd: "突破性治疗品种",
-  priority: "优先审评品种",
-  data_protection: "药品试验数据保护",
-  conditional: "附条件批准上市品种",
+// the CDE list codes (btd ...) in the site's words, from GET /api/vocab (reg_list)
+const vocab = ref<Vocab | null>(null);
+getVocab()
+  .then((v) => (vocab.value = v))
+  .catch(() => undefined);
+const listCodes = computed(() => Object.keys(vocab.value?.reg_list ?? {}));
+const listText = computed(() => vocab.value?.reg_list ?? {});
+// a list code standing alone in a sentence or a cell is written in Chinese
+const zhList = (text: string | null | undefined): string => {
+  let out = text ?? "";
+  for (const code of listCodes.value) out = out.replace(new RegExp(`(?<![A-Za-z0-9_])${code}(?![A-Za-z0-9_])`, "g"), listText.value[code]);
+  return out;
 };
 const s2TagText: Record<string, string> = { jiangsu_applicant: "申请人名称含江苏地名" };
 const calendarText: Record<string, string> = { data_protection_end: "数据保护到期", notice_end: "公示截止" };
@@ -271,7 +278,7 @@ const openGroups = ref<string[]>([]);
       <el-card v-for="card in brief.s2_cards" :key="card.id" class="card" shadow="never">
         <template #header>
           <div class="head">
-            <el-tag size="small">{{ listText[card.list] ?? card.list }}</el-tag>
+            <el-tag size="small">{{ listText[card.list] ?? zhList(card.list) }}</el-tag>
             <span class="muted">事件日期 {{ card.event_date || "未知" }}</span>
             <el-tag v-for="t in card.tags" :key="t" size="small" type="warning">{{ s2TagText[t] ?? t }}</el-tag>
           </div>
@@ -280,7 +287,7 @@ const openGroups = ref<string[]>([]);
         <section>
           <h4>发生了什么</h4>
           <p v-for="l in lines(card.body.happened)" :key="l.id" class="line">
-            {{ l.text }}
+            {{ zhList(l.text) }}
             <el-popover v-for="c in l.cites" :key="c" placement="bottom" :width="420" trigger="click">
               <template #reference>
                 <el-link type="primary" underline="never">[{{ c }}]</el-link>
@@ -292,7 +299,7 @@ const openGroups = ref<string[]>([]);
                     原文：官方栏目页（没有单条网址）
                   </el-link>
                 </div>
-                <pre class="source">{{ s2Material(card, c)!.text }}</pre>
+                <pre class="source">{{ zhList(s2Material(card, c)!.text) }}</pre>
               </template>
               <span v-else class="muted">没有找到材料 {{ c }}</span>
             </el-popover>
@@ -301,23 +308,23 @@ const openGroups = ref<string[]>([]);
         <section>
           <h4>为什么值得看</h4>
           <ul>
-            <li v-for="(w, i) in card.body.why" :key="i">{{ w }}</li>
+            <li v-for="(w, i) in card.body.why" :key="i">{{ zhList(w) }}</li>
           </ul>
         </section>
         <section>
           <h4>反面和缺口</h4>
           <h5>反面</h5>
           <ul>
-            <li v-for="(w, i) in card.body.counter" :key="i">{{ w }}</li>
+            <li v-for="(w, i) in card.body.counter" :key="i">{{ zhList(w) }}</li>
           </ul>
           <h5>缺口</h5>
           <ul>
-            <li v-for="(w, i) in card.body.gaps" :key="i">{{ w }}</li>
+            <li v-for="(w, i) in card.body.gaps" :key="i">{{ zhList(w) }}</li>
           </ul>
         </section>
         <section>
           <h4>可以往哪写</h4>
-          <p>{{ card.body.direction }}</p>
+          <p>{{ zhList(card.body.direction) }}</p>
         </section>
         <div class="foot muted">
           规则版本 {{ card.rules_version }}<template v-if="card.model"> · 模型 {{ card.model }}</template>
@@ -328,9 +335,13 @@ const openGroups = ref<string[]>([]);
       <p v-if="!brief.s2_listed.length" class="muted">暂无</p>
       <el-table v-else :data="brief.s2_listed" size="small">
         <el-table-column prop="list_zh" label="名单" width="130" />
-        <el-table-column prop="text" label="内容" min-width="320" />
+        <el-table-column label="内容" min-width="320">
+          <template #default="{ row }">{{ zhList(row.text) }}</template>
+        </el-table-column>
         <el-table-column prop="event_date" label="日期" width="110" />
-        <el-table-column prop="reason" label="没出卡的原因" min-width="160" />
+        <el-table-column label="没出卡的原因" min-width="160">
+          <template #default="{ row }">{{ zhList(row.reason) }}</template>
+        </el-table-column>
       </el-table>
 
       <h2>偏离未过门（{{ brief.listed.length }}）</h2>
