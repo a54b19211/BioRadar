@@ -190,7 +190,7 @@ def test_the_count_is_the_nightly_count_plus_what_arrived_and_is_marked_collecti
     first = page["columns"][0]
     assert (
         first["count"] == "112 项"
-        and first["status"]["text"] == "还在补，差 18 条"
+        and first["status"]["text"] == "正在采"  # being written comes first
         and first["collecting"]
         and page["collecting"]
     )
@@ -682,3 +682,43 @@ def test_a_category_of_only_latest_segment_entries_is_not_held_back_by_one_not_s
     assert text(row("pa", 0), row("pb", 0)) == "还没开始采"
     other = {**category, "columns": [cols[0], {"id": "c", "name": "c", "plans": ["pc"]}]}
     assert text(row("pa", 5), row("pc", 0), cat=other) == "还在补"
+
+
+def test_a_plan_being_written_makes_its_column_and_its_category_collecting_before_any_other_state():
+    """12-01 evening: Fabric names a collecting plan: the column and the category card say 正在采 (kind live),
+    whatever the plan would otherwise be (still short, complete, ...); with no plan in collecting_plan they do not."""
+    catalog = data.load_catalog()
+    cat = {
+        "id": "x",
+        "name": "x",
+        "what": "w",
+        "columns": [
+            {"id": "a", "name": "a", "plans": ["pa"]},
+            {"id": "b", "name": "b", "plans": ["pb"]},
+        ],
+    }
+
+    def view(live):
+        rows = build.plan_rows(snapshot(row("pa", 5), row("pb", 7, verdict="short", gap=3)), live)
+        columns = build.category_columns(cat, rows, {}, NOW, catalog["ui"])
+        return columns, build.category_summary(cat, columns, {}, NOW)
+
+    columns, card = view(live_for("pb", 1))
+    assert card["status"] == {"kind": "live", "text": "正在采"} and card["collecting"] is True
+    assert [c["status"]["text"] for c in columns] == ["已采齐", "正在采"] and columns[1]["collecting"] is True
+    columns, card = view(live_for("pa", 1))  # the plan that is complete: still 正在采
+    assert card["status"]["text"] == "正在采" and columns[0]["status"]["text"] == "正在采"
+    columns, card = view(None)
+    assert card["status"]["text"] == "还在补" and columns[1]["status"]["text"].startswith("还在补")
+
+
+def test_an_added_count_from_before_this_snapshot_is_not_added_again():
+    """12-01 17:06: the snapshot was rerun; a count of arrivals made from the old snapshot's start (older than
+    the new snapshot) already sits inside the new stored and must not be added; one made after it is."""
+    snap = snapshot(row("p", 100))
+    older = live_for("p", 40, added_as_of="2026-11-30T20:59:00+00:00")  # before SNAP_AT (21:00)
+    got = build.plan_rows(snap, older)["p"]
+    assert got["stored"] == 100 and got["stale"] is True and got["as_of"] == SNAP_AT
+    newer = live_for("p", 40, added_as_of="2026-11-30T21:00:30+00:00")
+    got = build.plan_rows(snap, newer)["p"]
+    assert got["stored"] == 140 and got["as_of"] == "2026-11-30T21:00:30+00:00"

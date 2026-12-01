@@ -292,7 +292,7 @@ const sampleOf = (s: InvSample) => s;
               <div v-if="c.site_note" class="s">{{ c.site_note }}</div>
             </div>
             <div class="right">
-              <div class="num cnum" :class="{ off: c.status.kind === 'none' }">{{ c.count }}</div>
+              <div class="num cnum" :class="{ off: c.status.kind === 'none' || (c.collecting && !c.table) }">{{ c.count }}</div>
               <div v-if="where(c)" class="s">{{ where(c) }}</div>
             </div>
             <div>{{ c.span }}</div>

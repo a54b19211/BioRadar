@@ -100,10 +100,17 @@ def plan_rows(snapshot: dict, live: dict | None) -> dict:
     asked = (live or {}).get("asked_at")
     for source in ((live or {}).get("sources") or {}).values():
         added = source.get("added")
+        # "added" is counted from the start of the snapshot that was newest when it was counted. One counted
+        # before this snapshot (an older read of the light layer, or a remembered one) starts from the old
+        # snapshot and already sits inside this one's stored: it is not added again.
+        before = seconds_between(snapshot.get("snapshot_at"), source.get("added_as_of"))
+        old_count = before is not None and before < 0
         for plan, n in (added or {}).items():
             row = rows.get(plan)
             if row is None:
                 continue
+            if old_count:
+                n = None
             if n is not None:
                 row["stored"] += n
                 if isinstance(row.get("gap"), int) and row["gap"] > 0:
@@ -135,6 +142,12 @@ def column_times(own: list[dict]) -> tuple:
     return firsts, lasts, done, stale, site
 
 
+def live_status(collecting: bool, status: dict, ui: dict) -> dict:
+    """Being read now comes before every other state: 正在采 (kind live) for a column or a category with a plan
+    that Fabric says is being written. The state it would otherwise have goes on inside (_state)."""
+    return {"kind": "live", "text": ui["collecting"]} if collecting else status
+
+
 def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
     """One column row of a fabric category: counts added over its plans, the state over its plans."""
     own = [rows[p] for p in plans_of(column) if p in rows]
@@ -158,7 +171,7 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
         "stored": stored,
         "table": stored > 0,
         "count": st.count_text(stored, column.get("unit", "条")),
-        "status": st.status(kind, gap),
+        "status": live_status(any(r["collecting"] for r in own), st.status(kind, gap), ui),
         "span": st.span_text(
             min(firsts, default=None), max(lasts, default=None), column.get("since_text", ""), now.date()
         ),
@@ -216,7 +229,9 @@ def category_columns(category: dict, rows: dict, numbers: dict, now: datetime, u
     return out
 
 
-def category_summary(category: dict, columns: list[dict], numbers: dict, now: datetime) -> dict:
+def category_summary(
+    category: dict, columns: list[dict], numbers: dict, now: datetime, ui: dict | None = None
+) -> dict:
     """The card of one category on the overview page (and the numbers at the top of its own page). All columns
     alike: that state;
     any mix: 还在补 only. A category of only latest-segment entries ignores the ones not started."""
@@ -245,7 +260,9 @@ def category_summary(category: dict, columns: list[dict], numbers: dict, now: da
         "id": category["id"],
         "name": category["name"],
         "what": category["what"],
-        "status": st.status(kind, gap),
+        "status": live_status(
+            any(c["collecting"] for c in columns), st.status(kind, gap), ui or load_catalog()["ui"]
+        ),
         "count": count,
         "span": span,
         "fresh": st.clock(max(done, default=None), category.get("fresh_text", "计划中")),
