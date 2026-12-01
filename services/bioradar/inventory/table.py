@@ -14,6 +14,7 @@ import json
 from bioradar.inventory import build, source
 from bioradar.inventory import status as st
 from bioradar.inventory.data import load_catalog, load_fields, translate
+from bioradar.inventory.privacy import strip_contacts
 
 PAGE = 50
 
@@ -69,7 +70,7 @@ def fabric_cells(field: dict, cells: dict, catalog: dict) -> dict:
         if cells.get(key) is not None:
             cell = cells[key]
             return {
-                "text": say(cell, field.get("vocab"), catalog),
+                "text": strip_contacts(say(cell, field.get("vocab"), catalog)),
                 "long": cell["long"] and not field.get("vocab"),
                 "key": key,
             }
@@ -178,6 +179,7 @@ def atlas_cell(spec: dict, row: dict, catalog: dict) -> dict:
             for p in spec["parts"]
         ]
         text = "，".join(p for p in parts if p)
+    text = strip_contacts(text)
     return {"text": text[:300], "long": len(text) > 300, "key": None}
 
 

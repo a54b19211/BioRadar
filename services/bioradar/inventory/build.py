@@ -24,6 +24,7 @@ from datetime import datetime
 
 from bioradar.inventory import status as st
 from bioradar.inventory.data import load_catalog, load_fields
+from bioradar.inventory.privacy import strip_contacts
 
 EMPTY_SNAPSHOT = {"snapshot_at": None, "watches": [], "samples": []}
 SAMPLES = 20
@@ -294,7 +295,7 @@ def sample_dict(
         "arrived": st.clock(s.get("received_at"), ""),
         "url": own or spec.get("official_url"),
         "url_is_page": bool(not own and spec.get("official_url")),
-        "body": s.get("body_head") or "",
+        "body": strip_contacts(s.get("body_head")),
         "attachments": s.get("attachments") or [],
         "_sort": s.get("received_at") or s.get("dated") or "",
         "_version": s["version_id"],

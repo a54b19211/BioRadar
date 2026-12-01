@@ -763,3 +763,57 @@ def test_the_overview_cards_say_whether_the_category_holds_anything():
     got = build.overview(snapshot(row("ct-drug-trials", 5)), None, None, NOW)["categories"]
     held = {c["id"]: c["has_data"] for c in got}
     assert held["trials"] is True and held["cde"] is False
+
+
+CONTACT_BODY = (
+    "# 某某试验题目\n\n## 基本信息\n\n**登记号**: CTR20260001\n**试验状态**: 进行中\n"
+    "**申请人联系人**: 张三丰\n**首次公示信息日期**: 2026-07-07\n**申请人名称**: 某某医药有限公司\n"
+)
+
+
+def test_contact_details_are_taken_out_of_shown_text_and_the_rest_is_kept():
+    from bioradar.inventory.privacy import strip_contacts
+
+    out = strip_contacts(CONTACT_BODY)
+    assert "张三丰" not in out and "联系人" not in out
+    assert "**登记号**: CTR20260001" in out and "**申请人名称**: 某某医药有限公司" in out
+    assert "**试验状态**: 进行中\n**首次公示信息日期**" in out  # only the contact line left
+    note = "您的反馈意见请发到以下联系人的邮箱：\n联系人：李四\n联系方式：lisi@example.org\n附件 1 ："
+    assert strip_contacts(note) == "附件 1 ："
+    assert "@" not in strip_contacts("如有意见，请反馈至联系人电子邮箱：a.b@example.org。谢谢")
+    assert strip_contacts("咨询电话：010-12345678 或 13812345678 。") == ""
+    assert strip_contacts("办理请拨 13812345678。") == "办理请拨 。"
+    english = "Contact: Jane Doe\nPhone: +86 13812345678\nE-mail: j@x.com\nTitle ok"
+    assert strip_contacts(english) == "Title ok"
+    plain = "电话会议纪要：药品审评的原则。联系药监部门办理。"
+    assert strip_contacts(plain) == plain and strip_contacts("") == "" and strip_contacts(None) == ""
+
+
+def test_samples_cells_and_values_of_the_page_show_no_contact_details(monkeypatch):
+    snap = snapshot(
+        row("cde-ctr", 10),
+        samples=[
+            {
+                "watch_id": "cde-ctr",
+                "rank": 1,
+                "version_id": "c" * 64,
+                "title": "登记平台的",
+                "dated": "2026-11-01",
+                "url": "u",
+                "body_head": CONTACT_BODY,
+                "attachments": [],
+            }
+        ],
+    )
+    page = build.category_page("trials", snap, None, None, NOW)
+    assert page["samples"] and all("张三丰" not in s["body"] for s in page["samples"])
+    assert "登记号" in page["samples"][0]["body"]
+    cde = table.find(data.load_catalog(), "cde", "accept")
+    field = next(f for f in table.column_fields(*cde, data.load_fields()) if f["name"] == "企业")
+    cell = {"text": "某某制药，联系电话：13812345678", "long": False}
+    shown = table.fabric_cells(field, {"facts.structured.fields.企业名称": cell}, data.load_catalog())
+    assert "1381" not in shown["text"]
+    monkeypatch.setattr(source, "read_value", lambda v, k: "全文\n联系人：王五\n结尾")
+    c = client(monkeypatch)
+    got = c.get("/api/inventory/trials/ct/value", params={"version": "v", "key": "facts.official_title"})
+    assert got.status_code == 200 and "王五" not in got.json()["text"] and "结尾" in got.json()["text"]

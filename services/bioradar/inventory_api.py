@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from bioradar.inventory import build, source, table
 from bioradar.inventory.data import load_catalog, load_fields
+from bioradar.inventory.privacy import strip_contacts
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -66,7 +67,7 @@ def inventory_value(category_id: str, column_id: str, version: str, key: str):
     if column is None or key not in allowed:
         raise HTTPException(404, "没有这个键")
     text = source.read_value(version, key)
-    return {"text": text if text is not None else "暂时读不到"}
+    return {"text": strip_contacts(text) if text is not None else "暂时读不到"}
 
 
 @router.get("/{category_id}")
