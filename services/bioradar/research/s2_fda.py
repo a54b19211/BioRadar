@@ -84,9 +84,11 @@ def norm_org(name: str) -> str:
 
 
 class CountryBook:
-    """The company -> country answers of Atlas (GET /api/census/company-countries). CN / HK / MO is China (the
-    answer is not held back for review), TW is Taiwan, any other country is "other"; "unknown" and a name Atlas
-    did not answer are "pending": no card, the weekly table says 国别待核."""
+    """The company -> country answers of Atlas (GET /api/census/company-countries). A China answer (CN / HK / MO)
+    counts as China only when a person has confirmed it: method reviewed, or review_state confirmed; the model's
+    own "China" that no one has confirmed is "pending" (国别待核（模型判为中国）), and one a person rejected is
+    not China. The sponsor table's answer stands as it is. TW is Taiwan, any other country is "other"; "unknown"
+    and a name Atlas did not answer are "pending": no card, the weekly table says 国别待核."""
 
     METHODS = {"reviewed": "人复核", "model": "模型判定", "sponsor_table": "申办方表"}
 
@@ -102,11 +104,17 @@ class CountryBook:
                 "method": None,
                 "why": "Atlas 没有判过这家公司的国别",
             }
-        country = row.get("country")
+        country, state = row.get("country"), row.get("review_state")
         method = self.METHODS.get(row.get("method"), row.get("method") or "")
+        if state == "confirmed":
+            method = self.METHODS["reviewed"]
         if not country or country == "unknown":
             return {"verdict": "pending", "country": None, "method": method, "why": "国家判不出"}
         if country in CN_CODES:
+            if state == "rejected":
+                return {"verdict": "other", "country": country, "method": method, "why": ""}
+            if row.get("method") == "model" and state != "confirmed":
+                return {"verdict": "pending", "country": country, "method": method, "why": "模型判为中国"}
             verdict = "china"
         elif country == "TW":
             verdict = "taiwan"

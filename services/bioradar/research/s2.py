@@ -481,9 +481,8 @@ def _fda_reason(kinds: set, p: dict) -> str | None:
         letter = (p.get("crl") or {}).get("letter_date")
         return "信函日期比我们首次采到早两年以上，只进周表" if letter else "信函日期缺失，不判新旧，只进周表"
     if "fda_crl_unverified" in kinds:
-        return "国别待核：" + (
-            next(e for e in p["events"] if e["kind"] == "fda_crl_unverified").get("why") or ""
-        )
+        why = next(e for e in p["events"] if e["kind"] == "fda_crl_unverified").get("why") or ""
+        return f"国别待核（{why}）"
     if "fda_recall_taiwan" in kinds:
         return "台湾地区的企业单列，不出卡"
     if "fda_crl_taiwan" in kinds:

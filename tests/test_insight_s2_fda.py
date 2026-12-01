@@ -30,7 +30,7 @@ REASON_1 = (
 REASON_2 = "We cannot approve it in its present form."
 
 
-def sponsor(name, country, method="model", reason=""):
+def sponsor(name, country, method="model", reason="", state=None):
     """One answer of Atlas's company-countries."""
     return {
         "name": name,
@@ -38,19 +38,23 @@ def sponsor(name, country, method="model", reason=""):
         "country": country,
         "method": method,
         "reason": reason,
+        "review_state": state,
     }
 
 
 BOOK = s2_fda.CountryBook(
     [
-        sponsor("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "CN"),
-        sponsor("Zhejiang Novus Pharma Co., Ltd.", "CN"),
+        sponsor("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "CN", "model", state="confirmed"),
+        sponsor("Zhejiang Novus Pharma Co., Ltd.", "CN", "reviewed"),
         sponsor("Suzhou Zelgen Biopharma", "CN", "sponsor_table"),
         sponsor("Pfizer Inc.", "US"),
         sponsor("Taiwan Liposome Co., Ltd.", "TW"),
         sponsor("Mystery Bio Ltd", "unknown"),
         sponsor("Reviewed Bio Inc.", "CN", "reviewed"),
-        sponsor("Hong Kong Bio Ltd", "HK"),
+        sponsor("Hong Kong Bio Ltd", "HK", "sponsor_table"),
+        sponsor("Model Only Bio Ltd", "CN", "model", state="pending"),
+        sponsor("Model Unreviewed Bio Ltd", "CN"),
+        sponsor("Rejected Bio Ltd", "CN", "model", state="rejected"),
     ]
 )
 
@@ -300,7 +304,7 @@ def test_the_sponsor_table_is_read_from_atlas_only_when_a_letter_needs_it():
         def company_countries(self, names):
             self.asked += 1
             self.names = list(names)
-            return [sponsor("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "CN")]
+            return [sponsor("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "CN", "model", state="confirmed")]
 
     atlas = Atlas()
     s2.s2_round(FakeFabric([recall(cls="Class I")]), after={}, now=NOW, atlas=atlas)
@@ -366,7 +370,7 @@ def test_letter_card_quotes_only_the_letters_own_words(model, monkeypatch):  # n
     assert m2["text"] == LETTER_TEXT
     why = card["body"]["why"][0]
     assert why.startswith(
-        "进范围：美国药监局完整回应函；有份量：收信公司判为中国企业（模型判定）、公司名或地址在江苏（按名称判，不是注册地核实）；"
+        "进范围：美国药监局完整回应函；有份量：收信公司判为中国企业（人复核）、公司名或地址在江苏（按名称判，不是注册地核实）；"
         "事件：新公开的完整回应函（我们 2026-12-02 首次采到，信函日期 2026-07-09）"
     )
     assert "申办方" not in why and "CN" not in why
@@ -477,7 +481,7 @@ def test_week_has_fda_cards_in_the_order_of_the_rules_and_the_rest_in_the_weekly
     reasons = sorted(r["reason"] for r in listed)
     assert reasons == sorted([
         "信函日期比我们首次采到早两年以上，只进周表",
-        "国别待核：国家判不出",
+        "国别待核（国家判不出）",
         "台湾单列，不触发出卡",
         "台湾地区的企业单列，不出卡",
         "不是一级召回，企业也没判出在江苏，只进周表",
@@ -589,14 +593,14 @@ def test_atlas_company_countries_goes_in_batches_of_100_and_joins_the_answers():
 
 def test_the_book_follows_atlas_china_taiwan_other_and_pending_without_a_review_hold():
     book = s2_fda.CountryBook([
-        sponsor("A Bio", "MO"), sponsor("B Bio", "TW"), sponsor("C Bio", "DE"), sponsor("D Bio", "unknown", "sponsor_table"),
+        sponsor("A Bio", "MO", "sponsor_table"), sponsor("B Bio", "TW"), sponsor("C Bio", "DE"), sponsor("D Bio", "unknown", "sponsor_table"),
         sponsor("E Bio", "CN", "reviewed"),
     ])  # fmt: skip
     assert [book.judge(n)["verdict"] for n in ("A Bio", "B Bio", "C Bio", "D Bio", "E Bio", "Never Asked")] == [
         "china", "taiwan", "other", "pending", "china", "pending"
     ]  # fmt: skip
     assert [book.judge(n)["method"] for n in ("A Bio", "D Bio", "E Bio")] == [
-        "模型判定",
+        "申办方表",
         "申办方表",
         "人复核",
     ]
@@ -605,7 +609,7 @@ def test_the_book_follows_atlas_china_taiwan_other_and_pending_without_a_review_
 
 def test_the_card_says_china_company_with_how_it_was_judged(model, monkeypatch):  # noqa: F811
     for company, word in (
-        ("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "中国企业（模型判定）"),
+        ("Jiangsu Hengrui Pharmaceuticals Co., Ltd.", "中国企业（人复核）"),
         ("Suzhou Zelgen Biopharma", "中国企业（申办方表）"),
         ("Reviewed Bio Inc.", "中国企业（人复核）"),
     ):
@@ -613,3 +617,25 @@ def test_the_card_says_china_company_with_how_it_was_judged(model, monkeypatch):
         sig = crl_signal(v)
         with_reasons(monkeypatch, [])
         assert word in s2_fda_cards.gate_sentence(sig)
+
+
+def test_a_model_answer_of_china_waits_for_a_person_before_it_gets_a_card():
+    for name in ("Model Only Bio Ltd", "Model Unreviewed Bio Ltd"):  # pending, or no review_state at all
+        sig = crl_signal(crl(name, rid=name, vid=name))
+        assert kinds(sig) == ["fda_crl_unverified"] and sig["disposition"] == "listed"
+        assert sig["events"][0]["why"] == "模型判为中国" and sig["crl"]["country"] == "CN"
+        assert sig["tags"] == ["fda_crl"]
+    # a person confirmed it (Hengrui in BOOK): a card, the method on the card is the person's
+    sig = crl_signal(crl())
+    assert kinds(sig) == ["fda_crl"] and sig["crl"]["country_method"] == "人复核"
+    assert crl_signal(crl("Rejected Bio Ltd", rid="rj", vid="rj")) is None  # a person said no: not China
+    # the sponsor table and a review as the method stand without review_state
+    assert kinds(crl_signal(crl("Hong Kong Bio Ltd", rid="hk", vid="hk"))) == ["fda_crl"]
+    assert kinds(crl_signal(crl("Zhejiang Novus Pharma Co., Ltd.", rid="zn", vid="zn"))) == ["fda_crl"]
+
+
+def test_the_weekly_row_of_a_model_china_answer_says_what_is_waiting(model, monkeypatch):  # noqa: F811
+    rows = remember(crl("Model Only Bio Ltd", rid="m#1", vid="m1"))
+    stored_fda(*rows)
+    made, listed = s2.week_sections(WEEK)
+    assert made == [] and [r["reason"] for r in listed] == ["国别待核（模型判为中国）"]
