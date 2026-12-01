@@ -722,3 +722,25 @@ def test_an_added_count_from_before_this_snapshot_is_not_added_again():
     newer = live_for("p", 40, added_as_of="2026-11-30T21:00:30+00:00")
     got = build.plan_rows(snap, newer)["p"]
     assert got["stored"] == 140 and got["as_of"] == "2026-11-30T21:00:30+00:00"
+
+
+def test_category_says_complete_when_entries_are_complete_or_latest_only_and_made_says_ongoing():
+    """12-01 evening: complete + latest-only entries (nobody reading): 已采齐; a not-started one or a short one
+    keeps 还在补; the made-by-us category says 持续整理中."""
+    catalog = data.load_catalog()
+
+    def card(columns_spec, *rows, cat_extra=None):
+        cat = {"id": "x", "name": "x", "what": "w", "columns": columns_spec, **(cat_extra or {})}
+        r = build.plan_rows(snapshot(*rows), None)
+        cols = build.category_columns(cat, r, {}, NOW, catalog["ui"])
+        return build.category_summary(cat, cols, {}, NOW)["status"]["text"]
+
+    done = {"id": "a", "name": "a", "plans": ["pa"]}
+    latest = {"id": "b", "name": "b", "plans": ["pb"], "fixed_status": "只看最新"}
+    other = {"id": "c", "name": "c", "plans": ["pc"]}
+    assert card([done, latest], row("pa", 5), row("pb", 5)) == "已采齐"
+    assert card([done, latest, other], row("pa", 5), row("pb", 5), row("pc", 0)) == "还在补"
+    assert card([done, latest], row("pa", 5, verdict="short", gap=2), row("pb", 5)) == "还在补"
+    assert card([done, latest], row("pa", 5), row("pb", 0)) == "还在补"
+    real = next(c for c in catalog["categories"] if c["id"] == "made")
+    assert card(real["columns"]) == "持续整理中"

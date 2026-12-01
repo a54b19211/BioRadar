@@ -9,13 +9,14 @@ The status words are fixed, five of them:
   latest  只采最近一段 (only a column the list marks so, i.e. no site total and a read that stops at the segment
           limit, and only while the database has data for it; before that 还没开始采, while reading 正在采)
   paused  已暂停 (the plan is not scheduled any more but has data: the real count is shown)
-A category that mixes several states shows only 还在补."""
+A category that mixes several states shows only 还在补 (complete + latest-only entries: 已采齐)."""
 
 from datetime import date, datetime, timedelta, timezone
 
 OK, SHORT, NONE, LATEST, PAUSED = "ok", "short", "none", "latest", "paused"
 LATEST_MARK = "只看最新"  # what catalog.json writes in fixed_status for such a column
 WORDS = {OK: "已采齐", SHORT: "还在补", NONE: "还没开始采", LATEST: "只采最近一段", PAUSED: "已暂停"}
+ONGOING = "持续整理中"  # the category of what we put together ourselves: no site total to reconcile against
 NOT_COUNTED = "还没统计"  # only for the numbers of the "我们整理出来的" category
 BEIJING = timezone(timedelta(hours=8))
 

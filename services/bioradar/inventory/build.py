@@ -246,6 +246,9 @@ def category_summary(
         # a category of only "latest segment" entries: one not started yet does not hold the others back
         states = [x for x in states if x[0] != st.NONE] or states
     kind, gap = st.combine(states, mixed_gap=False)
+    if {k for k, _ in states} == {st.OK, st.LATEST}:
+        kind, gap = st.OK, None  # every entry complete or "latest segment only": nothing is missing
+    made = any(c.get("kind") == "atlas" for c in category["columns"])
     count = st.count_text(stored, category.get("unit", "条"))
     if category.get("count_template") and stored:
         count = fill(category["count_template"], numbers)
@@ -261,7 +264,9 @@ def category_summary(
         "name": category["name"],
         "what": category["what"],
         "status": live_status(
-            any(c["collecting"] for c in columns), st.status(kind, gap), ui or load_catalog()["ui"]
+            any(c["collecting"] for c in columns),
+            {"kind": st.OK, "text": st.ONGOING} if made else st.status(kind, gap),  # no reconciliation to say more
+            ui or load_catalog()["ui"],
         ),
         "count": count,
         "span": span,
