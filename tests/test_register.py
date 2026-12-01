@@ -18,7 +18,10 @@ def test_invite_rule_is_the_first_three_characters(invite, ok):
     assert invite_ok(invite) is ok
 
 
-def test_register_makes_a_viewer_who_is_signed_in_and_can_read_but_not_write():
+def test_register_makes_a_viewer_who_is_signed_in_and_can_read_but_not_write(monkeypatch):
+    from bioradar.inventory import build, source  # this test is about access, not about Fabric being readable
+
+    monkeypatch.setattr(source, "snapshot", lambda: dict(build.EMPTY_SNAPSHOT))
     c = TestClient(app)
     r = c.post("/api/register", json=GOOD)
     assert r.status_code == 200 and r.json() == {"signed_in": True, "name": "reader.one", "role": "viewer"}
