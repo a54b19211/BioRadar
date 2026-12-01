@@ -4,16 +4,16 @@
     "status": "草稿。标签是产品草标，专家还没确认；题目和标签照《设计-回放评测.md》第 2 节，一道没改。",
     "written": "2026-11-30，设计会话；同日按产品裁定改了 rule_basis、加了 tags",
     "counts": {
-      "total": 39,
-      "scored": 29,
-      "scored_expect_true": 14,
-      "scored_expect_false": 15,
-      "disputed": 10,
-      "pending_empty": 30,
+      "total": 54,
+      "scored": 43,
+      "scored_expect_true": 21,
+      "scored_expect_false": 22,
+      "disputed": 11,
+      "pending_empty": 45,
       "pending_first_hand": 5,
       "pending_fixture": 4,
       "pending_cde": 0,
-      "replay_now": 14,
+      "replay_now": 29,
       "replay_fixture": 8,
       "replay_needs_cde": 6,
       "replay_needs_filings": 10,
@@ -41,7 +41,10 @@
       "cde_approval_date": "CDE 附条件批准名单上的批准日期",
       "cde_publish_date": "CDE 名单公示日期",
       "filing_date_hk": "香港日期（港交所公告日，或美国新闻稿对应的香港日期）",
-      "press_release_date": "公司新闻稿日期"
+      "press_release_date": "公司新闻稿日期",
+      "ctr_first_public_date": "国内登记平台（药物临床试验登记与信息公示平台）的首次公示信息日期",
+      "cde_accept_date": "药审中心受理品种信息的承办日期",
+      "nmpa_publish_date": "国家药监局网站（含挂在其下的省级公告）的发布日期，取原件正文"
     },
     "notes": [
       "比 M33-R1 多两栏：tags（产品 11-30 裁定加的）和 note（交专家时要带的话、开工要留意的事，程序可以不读）。",
@@ -1298,6 +1301,504 @@
       "labeled_at": null,
       "frozen_after": null,
       "note": "企业启动召回是 2025-02-12。 靠哪条规则：M23-R3：二级召回只有江苏城市的才出卡。模块未做；这条规则待重看。"
+    },
+    {
+      "id": "H1",
+      "signal": "S2",
+      "event": "注射用YL201 突破性治疗品种首次“已纳入”公示，申请人苏州宜联（江苏企业）",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CXSL2200217"
+        ],
+        "drug_name": [
+          "注射用YL201"
+        ],
+        "holder": [
+          "苏州宜联生物医药有限公司"
+        ]
+      },
+      "event_date": "2024-10-24",
+      "date_kind": "cde_publish_date",
+      "expect_card": true,
+      "why": "突破性治疗新纳入，申请人是江苏企业。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/da6efd086c099b7fc949121166f0130c"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_gs 记录 0a311b68-3ea3-5200-bd62-5a06c37edbc2（版本 84d0484fa7c0）。同一受理号后面还有 2025-01-08、2026-01-29、2026-05-28 三条已纳入，本条是第一次。所需资料：D,O。把握：有把握。 靠哪条规则：M21：突破性治疗名单新纳入出卡。"
+    },
+    {
+      "id": "H2",
+      "signal": "S2",
+      "event": "注射用硼[10B]法仑 突破性治疗品种首次“已纳入”公示，申请人海南普利（江苏以外的中国企业）",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CXHL2401266"
+        ],
+        "drug_name": [
+          "注射用硼[10B]法仑"
+        ],
+        "holder": [
+          "海南普利制药股份有限公司"
+        ]
+      },
+      "event_date": "2026-11-12",
+      "date_kind": "cde_publish_date",
+      "expect_card": true,
+      "why": "突破性治疗新纳入，申请人是江苏以外的中国企业。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/da6efd086c099b7fc949121166f0130c"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_gs 记录 2be2d4d8-8f27-569f-a5a6-ec46b3ca6c08（版本 d76802fdc0f1），申请日期 2026-10-12。同一受理号库里只有这一条突破性治疗记录。所需资料：D,O。把握：有把握。 靠哪条规则：M21：突破性治疗名单新纳入出卡。"
+    },
+    {
+      "id": "H3",
+      "signal": "S2",
+      "event": "纬利妥米单抗注射液（重庆智翔金泰）附条件批准上市，用于既往三线治疗后复发或难治性多发性骨髓瘤",
+      "strong_ids": {
+        "cde_acceptance": [],
+        "drug_name": [
+          "纬利妥米单抗注射液"
+        ],
+        "holder": [
+          "重庆智翔金泰生物制药股份有限公司"
+        ]
+      },
+      "event_date": "2026-08-25",
+      "date_kind": "cde_approval_date",
+      "expect_card": true,
+      "why": "附条件批准名单里第一次出现的新药（不是已有的药加适应症）。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_ftjpz 记录 9cee067d-5dd0-5e8b-81a6-a39c82417370（版本 01f7818c9074）。同日数据保护记录见 cde_gs 39522d65-7035-534e-bffa-945853002adf。附条件名单里这个药只有这一条。所需资料：D,O。把握：有把握。 靠哪条规则：M21：附条件批准名单新纳入出卡。"
+    },
+    {
+      "id": "H4",
+      "signal": "S2",
+      "event": "注射用伦康依隆妥单抗 优先审评品种首次“已纳入”公示，申请人成都百利多特",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CXSS2600168"
+        ],
+        "drug_name": [
+          "注射用伦康依隆妥单抗"
+        ],
+        "holder": [
+          "成都百利多特生物药业有限责任公司"
+        ]
+      },
+      "event_date": "2026-09-28",
+      "date_kind": "cde_publish_date",
+      "expect_card": true,
+      "why": "优先审评新纳入，中国企业的创新药。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/2f78f372d351c6851af7431c7710a731"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_gs 记录 f8385d6d-3ae4-5a77-8785-91fd06ddecf7（版本 32167ecd15ee），申请日期 2026-09-21。所需资料：D,O。把握：有把握。 靠哪条规则：M21：优先审评名单新纳入出卡。"
+    },
+    {
+      "id": "H5",
+      "signal": "S1",
+      "event": "注射用QLC5508（齐鲁制药）III期随机对照研究，登记号 CTR20262237 在国内登记平台首次公示",
+      "strong_ids": {
+        "ctr": [
+          "CTR20262237"
+        ],
+        "drug_name": [
+          "注射用QLC5508"
+        ],
+        "holder": [
+          "齐鲁制药有限公司"
+        ]
+      },
+      "event_date": "2026-06-08",
+      "date_kind": "ctr_first_public_date",
+      "expect_card": true,
+      "why": "国内登记平台上，中国企业创新药的三期试验首次公示。",
+      "rule_basis": [
+        "待定:国内登记平台首次公示"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml?id=727a6a1cd98542e9bef600d96e1a2a9f"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_ctr，登记号 CTR20262237（登记平台详情页，fabric 首次采到 2026-12-01）。日期取登记平台的“首次公示信息日期”字段。所需资料：E,O。把握：有把握。 靠哪条规则：国内登记平台首次公示的规则还没有对应模块，记规则未接入。"
+    },
+    {
+      "id": "H6",
+      "signal": "S2",
+      "event": "普美昔替尼鼻喷雾剂上市申请受理，受理号 CXHS2600146（新药类，化药）",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CXHS2600146"
+        ],
+        "drug_name": [
+          "普美昔替尼鼻喷雾剂"
+        ],
+        "holder": [
+          "北京普祺医药科技股份有限公司",
+          "赤峰赛林泰药业有限公司"
+        ]
+      },
+      "event_date": "2026-11-03",
+      "date_kind": "cde_accept_date",
+      "expect_card": true,
+      "why": "药审中心第一次受理这个创新药的上市申请。",
+      "rule_basis": [
+        "M45"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/9f9c74c73e0f8f56a8bfbc646055026d"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_xxgk 记录 de28a1f5-42b7-5bb7-8452-6db491962215（版本 ab6848fb3a0a），申请类型“新药”，承办日期 2026-11-03。“此前没有上市申请”：12-02 把 cde_xxgk 全部记录（约 20 万条）逐条按药名扫过，药名里带“普美昔”的只有这一条；cde、cde_gs、cde_ftjpz、cde_zdyz、cde_hymlj、cde_ctr 按药名查也没有。CXHS 前缀判上市类是按受理号规律推断。所需资料：C,O。 靠哪条规则：药审受理的规则按 M45（注册申请对象）算，模块未接入时记规则未接入。"
+    },
+    {
+      "id": "H7",
+      "signal": "S2",
+      "event": "珠海亿邦制药股份有限公司飞行检查和处理结果通报：停产整改，广东省局监督召回，收回药品 GMP 证书",
+      "strong_ids": {
+        "nmpa_url": [
+          "https://www.nmpa.gov.cn/xxgk/fxjzh/ypfxjch/20190118165801978.html"
+        ],
+        "holder": [
+          "珠海亿邦制药股份有限公司"
+        ]
+      },
+      "event_date": "2019-01-18",
+      "date_kind": "nmpa_publish_date",
+      "expect_card": true,
+      "why": "药监局通告：飞行检查后对药企采取了措施。",
+      "rule_basis": [
+        "待定:药监局公告"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.nmpa.gov.cn/xxgk/fxjzh/ypfxjch/20190118165801978.html"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric nmpa 记录（版本 d26c807c22，正文“处理措施”段）。这是 2019 年的旧通报，我们 2026-12-01 才首次采到；事件日期照原件写 2019-01-18。通报正文含法定代表人等个人姓名，不抄进题库。所需资料：F（药监局公告）。把握：有把握。 靠哪条规则：药监局公告的规则还没有对应模块，记规则未接入。"
+    },
+    {
+      "id": "H9",
+      "signal": "S2",
+      "event": "纳基奥仑赛注射液（合源生物）进入药品试验数据保护名单，批准日期 2026-11-25",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CXSS2600081"
+        ],
+        "drug_name": [
+          "纳基奥仑赛注射液"
+        ],
+        "holder": [
+          "合源生物科技股份有限公司"
+        ]
+      },
+      "event_date": "2026-11-25",
+      "date_kind": "cde_approval_date",
+      "expect_card": false,
+      "why": "数据保护名单新增一条，只进表，不出卡。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/940f6cce8604a8bb54b2ed4a24929c50"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_gs 记录 72ea2cca-5d7f-500d-867d-217049d0e74c（版本 f84600a2f768）；同一受理号优先审评 2026-05-07 已在名单（cde_gs 258a53dd-c107-5a1d-b6de-777ca445b4e4）。所需资料：D,O。把握：有把握。 靠哪条规则：M21：数据保护名单只进表。"
+    },
+    {
+      "id": "H10",
+      "signal": "S2",
+      "event": "同一个受理号先已纳入、两个多月后又拟纳入：注射用YL202（CXSL2200455）突破性治疗，2026-09-01 已纳入，2026-11-23 拟纳入",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CXSL2200455"
+        ],
+        "drug_name": [
+          "注射用YL202"
+        ],
+        "holder": [
+          "苏州宜联生物医药有限公司"
+        ]
+      },
+      "event_date": "2026-11-23",
+      "date_kind": "cde_publish_date",
+      "expect_card": "disputed",
+      "why": "拿不准：多半是同一个药的另一个适应症（两条的申请日期不同：2026-07-31、2026-10-21），算不算新事要专家看。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/da6efd086c099b7fc949121166f0130c"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_gs 两条记录 84c7ce98-018f-5474-a3f8-38ad15787313（已纳入，2026-09-01，版本 02446de035）和 85b8f27f-9a96-5ade-ad79-75c0df23a89f（拟纳入，2026-11-23，版本 31a01c38fd）。原想挑的“拟纳入变已纳入”标准两步库里没有，这是库里唯一的同号两条，顺序与原题面相反。图谱里两条都在（12-02 查过）。所需资料：D,O。把握：拿不准。 靠哪条规则：M21：同一受理号第二条记录算不算新事，规则没定。"
+    },
+    {
+      "id": "H11",
+      "signal": "S2",
+      "event": "塞伐艾替尼片（拜耳）附条件批准名单新增一个适应症：HER2 激活突变的晚期非小细胞肺癌（既有 2026-04-14 的适应症保留）",
+      "strong_ids": {
+        "cde_acceptance": [],
+        "drug_name": [
+          "塞伐艾替尼片"
+        ],
+        "holder": [
+          "拜耳"
+        ]
+      },
+      "event_date": "2026-11-03",
+      "date_kind": "cde_approval_date",
+      "expect_card": false,
+      "why": "附条件批准名单里已有的药新增一个适应症，进周表不出卡。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_ftjpz 记录 3caa7579-bcc9-5c0e-aacd-8f71655c73c0（版本 ba45660818cc，公示 2026-11-03）；同日数据保护 cde_gs 2d6b9834-3cd0-591c-9f7e-a5d30154478f。所需资料：D,O。把握：有把握。注意：和 X1b 是同一件事（同药同日），X1b 标“有争议”（外企品种要不要看），这里标“不出卡”（已有的药加适应症），两题问的不是同一个点，专家看标签时要一并看。 靠哪条规则：M21：已有的药新增适应症只进周表。"
+    },
+    {
+      "id": "H12",
+      "signal": "S2",
+      "event": "多替诺雷片（江西迪赛诺）仿制药上市申请受理，受理号 CYHS2602936",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CYHS2602936"
+        ],
+        "drug_name": [
+          "多替诺雷片"
+        ],
+        "holder": [
+          "江西迪赛诺医药集团有限公司"
+        ]
+      },
+      "event_date": "2026-11-27",
+      "date_kind": "cde_accept_date",
+      "expect_card": false,
+      "why": "仿制药的上市申请受理，不出卡。",
+      "rule_basis": [
+        "M45"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/9f9c74c73e0f8f56a8bfbc646055026d"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_xxgk 记录 71d6a0e8-1458-5f7c-8edc-8e3d15f7c01c（版本 e3457ba001b3），申请类型“仿制”，承办日期 2026-11-27。所需资料：C。把握：有把握。 靠哪条规则：药审受理的规则按 M45（注册申请对象）算，模块未接入时记规则未接入。"
+    },
+    {
+      "id": "H13",
+      "signal": "S2",
+      "event": "恩格列净片（烟台鲁银）补充申请受理，受理号 CYHB2602146",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CYHB2602146"
+        ],
+        "drug_name": [
+          "恩格列净片"
+        ],
+        "holder": [
+          "烟台鲁银药业有限公司"
+        ]
+      },
+      "event_date": "2026-11-26",
+      "date_kind": "cde_accept_date",
+      "expect_card": false,
+      "why": "补充申请的受理，不出卡。",
+      "rule_basis": [
+        "M45"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/9f9c74c73e0f8f56a8bfbc646055026d"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_xxgk 记录 b4829970-382d-5031-8c8d-efd8ea385d32（版本 1b1793adaf34），申请类型“补充申请”，承办日期 2026-11-26。所需资料：C。把握：有把握。 靠哪条规则：药审受理的规则按 M45（注册申请对象）算，模块未接入时记规则未接入。"
+    },
+    {
+      "id": "H14",
+      "signal": "S1",
+      "event": "硝苯地平控释片（河北山姆士）生物等效性试验 CTR20262256 在国内登记平台首次公示",
+      "strong_ids": {
+        "ctr": [
+          "CTR20262256"
+        ],
+        "drug_name": [
+          "硝苯地平控释片"
+        ],
+        "holder": [
+          "河北山姆士药业有限公司"
+        ]
+      },
+      "event_date": "2026-06-08",
+      "date_kind": "ctr_first_public_date",
+      "expect_card": false,
+      "why": "国内登记平台上的生物等效性试验首次公示，不出卡。",
+      "rule_basis": [
+        "待定:国内登记平台首次公示"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml?id=ed74d974095a40e2a9192371722e971e"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_ctr，登记号 CTR20262256（fabric 首次采到 2026-12-01）。日期取登记平台的“首次公示信息日期”字段。所需资料：E。把握：有把握。 靠哪条规则：国内登记平台首次公示的规则还没有对应模块，记规则未接入。"
+    },
+    {
+      "id": "H15",
+      "signal": "S2",
+      "event": "新疆维吾尔自治区化妆品质量公告（2019 年第 3 号）：省级化妆品质量公告",
+      "strong_ids": {
+        "nmpa_url": [
+          "https://www.nmpa.gov.cn/xxgk/ggtg/ypggtg/ypchj/ypdfgg/xjss/20190228000001827.html"
+        ]
+      },
+      "event_date": "2019-02-28",
+      "date_kind": "nmpa_publish_date",
+      "expect_card": false,
+      "why": "药监局关于医疗器械或化妆品的通告，不出卡。注意这是省级公告，不是国家局通告。",
+      "rule_basis": [
+        "待定:药监局公告"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.nmpa.gov.cn/xxgk/ggtg/ypggtg/ypchj/ypdfgg/xjss/20190228000001827.html"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric nmpa 记录（挂在 nmpa.gov.cn 下的自治区公告，2019 年第 3 号），发布日期按原件正文。库里没有国家药监局层面的医疗器械或化妆品通告，产品 12-02 裁定用这条省级的并照实写“省级”。企业未核。所需资料：F（药监局公告）。把握：拿不准算不算“药监局”的通告，专家看标签时定。 靠哪条规则：药监局公告的规则还没有对应模块，记规则未接入。"
+    },
+    {
+      "id": "H16",
+      "signal": "S2",
+      "event": "注射用LCAR-B38M（南京传奇）突破性治疗公示，公示日期 2020-08-05，我们 2026-11-28 才首次采到（一次性灌进来的历史名单记录）",
+      "strong_ids": {
+        "cde_acceptance": [
+          "CXSL1700201"
+        ],
+        "drug_name": [
+          "LCAR-B38M CAR-T细胞自体回输制剂"
+        ],
+        "holder": [
+          "南京传奇生物科技有限公司"
+        ]
+      },
+      "event_date": "2020-08-05",
+      "date_kind": "cde_publish_date",
+      "expect_card": false,
+      "why": "一次性灌进来的历史名单记录：公示日期在我们首次采到之前很久，不出卡。",
+      "rule_basis": [
+        "M21"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://www.cde.org.cn/main/xxgk/listpage/da6efd086c099b7fc949121166f0130c"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": "产品草标，专家未确认",
+      "labeled_at": "2026-12-02",
+      "frozen_after": null,
+      "note": "出处：fabric cde_gs 记录 bfd9e3bd-0d2c-546b-85a6-366db756c41f（版本 6a3fb2f81be3，first_seen 2026-11-28）。所需资料：D,O。把握：有把握。 靠哪条规则：M21：公示日期早于首次采到一个窗口以上的不出卡。"
     }
   ]
 }
