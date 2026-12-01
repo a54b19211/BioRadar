@@ -406,3 +406,25 @@ def test_no_older_version_before_the_event_or_no_country_for_a_country_case_is_u
     cn["sponsor_country"] = {"country": "CN", "source": "owner ruling"}
     rec = evaluate.judge(cn, Src(versions=now, history=hist))
     assert rec["verdict"] == "pushed" and rec["used_model_country"] is False
+
+
+def test_with_atlas_the_first_phase_3_upgrade_is_produced_and_the_trial_can_become_a_card():
+    class FirstAtlas:
+        def first_phase3(self, nct):
+            return {"nct": nct, "applicable": True, "suspected_first": True, "first_posted": "2026-11-24", "checks": []}
+
+    now = {
+        "NCT9": {
+            "version_id": "v",
+            "source_record_id": "NCT9",
+            "facts": facts(),
+            "source_updated_at": {"value": "2026-12-20"},
+        }
+    }
+    src = Src(trials={"NCT9": atlas()}, versions=now, first="2026-11-24")
+    c = case("A1", "NCT9", expect=True, replay="now")
+    plain = evaluate.judge(c, src)
+    assert plain["verdict"] == "not_pushed" and plain["events"] == ["new_registration"]  # no atlas: ledger
+    src.atlas = FirstAtlas()
+    rec = evaluate.judge(c, src)
+    assert "first_phase3" in rec.get("events", [])  # the upgrade now exists (pushed or listed by the gate)

@@ -565,20 +565,21 @@ def _gate_gaps(gate: dict) -> list[str]:
     return gaps + ([] if gate.get("weights") else ["weights"])
 
 
-def decide(c, m, as_of: date, rule, mnc) -> dict:
+def decide(c, m, as_of: date, rule, mnc, atlas=None) -> dict:
     """Would the S1 rules have put this event in the brief of the week it happened in, looking from as_of?"""
     if m["trial"] is None:
         return {"pushed": False, "miss": "identity"}
     if not detectors.in_scope(m["trial"], (m["version"] or {}).get("facts") or {}, rule):
         return {"pushed": False, "miss": "out_of_scope"}
     res = detectors.evaluate(
-        trial=m["trial"],
+        trial={"nct": (_ncts(c) or [None])[0], **m["trial"]},
         version=m["version"],
         diff=m["diff"],
         first_posted=m["first_posted"],
         rule=rule,
         mnc_rule=mnc,
         now=_at(as_of),
+        atlas=atlas,  # as online: Atlas answers first_phase3 (M12); no signal table is read, so first_done is None
     )
     if (
         res is not None
@@ -606,14 +607,15 @@ def run_s1(c, as_of, src, root) -> dict:
     m = load_material(c, as_of, src, root)
     if m["state"] != "ok":
         return {"unjudged": m["reason"]}
-    d = decide(c, m, as_of, rule, mnc)
+    atlas = getattr(src, "atlas", None)
+    d = decide(c, m, as_of, rule, mnc, atlas)
     if "unjudged" in d:
         return d
     d.update(via=m["via"], used_model_country=m["used_model_country"], event_day=m["event_day"].isoformat())
     if m.get("fixture_source"):
         d["fixture_source"] = m["fixture_source"]
     if not d["pushed"] and c["expect_card"] is True:
-        later = decide(c, m, as_of + timedelta(days=7), rule, mnc)
+        later = decide(c, m, as_of + timedelta(days=7), rule, mnc, atlas)
         d["late"] = bool(later.get("pushed"))
     return d
 
