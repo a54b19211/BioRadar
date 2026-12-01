@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // 一次判断的对话框（M60）：等人核清单和对象页都用它。备注必填；写成功后发 done，页面刷新清单。
+// 学生模式（submit）：不直接写，只提交给老师；先在框里选"是/不是"，提交后发 submitted。
 import { computed, ref, watch } from "vue";
-import { postJudgment, revokeJudgment, type PendingRow, type JudgmentResult } from "../api";
+import { postJudgment, revokeJudgment, submitJudgment, type PendingRow, type JudgmentResult, type SubmitBody } from "../api";
 
-const props = defineProps<{ row: PendingRow | null; action: string; revokeId?: number | null }>();
-const emit = defineEmits<{ (e: "done", r: JudgmentResult): void; (e: "close"): void }>();
+const props = defineProps<{ row: PendingRow | null; action: string; revokeId?: number | null; asStudent?: boolean }>();
+const emit = defineEmits<{ (e: "done", r: JudgmentResult): void; (e: "submitted"): void; (e: "close"): void }>();
 
 const note = ref("");
 const country = ref("CN");
 const keep = ref("");
+const act = ref("");
 const busy = ref(false);
 const error = ref("");
 
@@ -18,9 +20,29 @@ watch(open, (v) => {
     note.value = "";
     error.value = "";
     keep.value = props.row?.object.id ?? "";
+    act.value = props.action;
     country.value = props.action === "country_other" ? "" : "CN";
   }
 });
+watch(act, (a) => {
+  if (a.startsWith("country")) country.value = a === "country_other" ? "" : "CN";
+});
+
+const OPTIONS: Record<string, { v: string; t: string }[]> = {
+  country: [
+    { v: "country_cn", t: "是中国企业" },
+    { v: "country_other", t: "不是（改成别的国家）" },
+  ],
+  same_drug: [
+    { v: "same", t: "是同一个" },
+    { v: "different", t: "不是同一个" },
+  ],
+  same_company: [
+    { v: "same", t: "同一家" },
+    { v: "different", t: "不是同一家" },
+    { v: "subsidiary", t: "是子公司" },
+  ],
+};
 
 const title = computed(
   () =>
@@ -31,10 +53,29 @@ const title = computed(
       different: "确认不是同一个",
       subsidiary: "确认是子公司",
       revoke: "撤销这次判断",
-    })[props.revokeId ? "revoke" : props.action] ?? "判断",
+    })[props.revokeId ? "revoke" : act.value] ?? "判断",
 );
 
+function submitBody(r: PendingRow, n: string): SubmitBody {
+  if (r.kind === "country") return { kind: "country", org_id: r.object.id, country: country.value.trim().toUpperCase(), note: n };
+  if (r.kind === "same_drug")
+    return { kind: "same_drug", drug_a: r.object.id, drug_b: r.other!.id, verdict: act.value, keep: act.value === "same" ? keep.value : undefined, note: n };
+  return {
+    kind: "same_company",
+    org_a: r.object.id,
+    org_b: r.other!.id,
+    verdict: act.value,
+    keep: act.value === "same" ? keep.value : undefined,
+    parent: act.value === "subsidiary" ? keep.value : undefined,
+    note: n,
+  };
+}
+
 async function submit() {
+  if (!act.value) {
+    error.value = "先选一个判断";
+    return;
+  }
   if (!note.value.trim()) {
     error.value = "备注必填：写一句为什么这样判";
     return;
@@ -43,25 +84,30 @@ async function submit() {
   error.value = "";
   try {
     const r = props.row;
+    if (props.asStudent) {
+      await submitJudgment(submitBody(r!, note.value.trim()));
+      emit("submitted");
+      return;
+    }
     let out: JudgmentResult;
     if (props.revokeId) out = await revokeJudgment(props.revokeId, note.value.trim());
-    else if (props.action.startsWith("country"))
+    else if (act.value.startsWith("country"))
       out = await postJudgment("country", { org_id: r!.object.id, country: country.value.trim().toUpperCase(), note: note.value.trim() });
     else if (r!.kind === "same_drug")
       out = await postJudgment("same-drug", {
         drug_a: r!.object.id,
         drug_b: r!.other!.id,
-        verdict: props.action,
-        keep: props.action === "same" ? keep.value : undefined,
+        verdict: act.value,
+        keep: act.value === "same" ? keep.value : undefined,
         note: note.value.trim(),
       });
     else
       out = await postJudgment("same-company", {
         org_a: r!.object.id,
         org_b: r!.other!.id,
-        verdict: props.action,
-        keep: props.action === "same" ? keep.value : undefined,
-        parent: props.action === "subsidiary" ? keep.value : undefined,
+        verdict: act.value,
+        keep: act.value === "same" ? keep.value : undefined,
+        parent: act.value === "subsidiary" ? keep.value : undefined,
         note: note.value.trim(),
       });
     emit("done", out);
@@ -74,24 +120,30 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog :model-value="open" :title="title" width="480px" @close="emit('close')">
+  <el-dialog :model-value="open" :title="asStudent ? '提交判断' : title" width="480px" @close="emit('close')">
     <template v-if="row && !revokeId">
       <p>
         <strong>{{ row.object.name }}</strong>
         <template v-if="row.other"> ／ <strong>{{ row.other.name }}</strong></template>
       </p>
+      <p v-if="asStudent" class="muted">你的判断先交给老师，老师通过后才生效；通过之前对象不会变。</p>
       <el-form label-position="top">
-        <el-form-item v-if="action === 'country_other'" label="改成哪个国家（两位代码，如 US）">
+        <el-form-item v-if="asStudent" label="你的判断">
+          <el-radio-group v-model="act">
+            <el-radio v-for="o in OPTIONS[row.kind] ?? []" :key="o.v" :value="o.v">{{ o.t }}</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="act === 'country_other'" label="改成哪个国家（两位代码，如 US）">
           <el-input v-model="country" maxlength="2" style="width: 100px" />
         </el-form-item>
-        <el-form-item v-if="action === 'same' && row.other" label="留哪一个当主对象">
+        <el-form-item v-if="act === 'same' && row.other" label="留哪一个当主对象">
           <el-radio-group v-model="keep">
             <el-radio :value="row.object.id">{{ row.object.name }}</el-radio>
             <el-radio :value="row.other.id">{{ row.other.name }}</el-radio>
           </el-radio-group>
           <div class="muted">不选就按默认：中文名的、试验多的、名字短的</div>
         </el-form-item>
-        <el-form-item v-if="action === 'subsidiary' && row.other" label="哪一家是集团（母公司）">
+        <el-form-item v-if="act === 'subsidiary' && row.other" label="哪一家是集团（母公司）">
           <el-radio-group v-model="keep">
             <el-radio :value="row.object.id">{{ row.object.name }}</el-radio>
             <el-radio :value="row.other.id">{{ row.other.name }}</el-radio>
@@ -104,7 +156,7 @@ async function submit() {
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" style="margin-top: 8px" />
     <template #footer>
       <el-button @click="emit('close')">取消</el-button>
-      <el-button type="primary" :loading="busy" @click="submit">确定</el-button>
+      <el-button type="primary" :loading="busy" @click="submit">{{ asStudent ? "提交给老师" : "确定" }}</el-button>
     </template>
   </el-dialog>
 </template>

@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
-import { auth, checkSession } from "./api";
+import { auth, canSee, checkSession } from "./api";
 import { PUBLIC, publicPath } from "./public";
 
 const router = createRouter({
@@ -22,6 +22,9 @@ const router = createRouter({
     { path: "/object", component: () => import("./pages/ObjectSearchPage.vue") },
     { path: "/object/:ref", component: () => import("./pages/ObjectPage.vue") },
     { path: "/judgments", component: () => import("./pages/JudgmentsPage.vue") },
+    { path: "/label", component: () => import("./pages/LabelPage.vue") },
+    { path: "/review", component: () => import("./pages/ReviewPage.vue") },
+    { path: "/change-password", component: () => import("./pages/ChangePasswordPage.vue") },
     { path: "/inventory", component: () => import("./pages/InventoryPage.vue") },
     { path: "/inventory/:id", component: () => import("./pages/InventoryPage.vue") },
     { path: "/:rest(.*)*", redirect: "/" },
@@ -33,7 +36,10 @@ router.beforeEach(async (to) => {
   if (PUBLIC && !publicPath(to.path)) return "/";
   if (to.path === "/login" || to.path === "/register") return true;
   if (auth.signedIn === null) await checkSession().catch(() => {}); // backend down: show the login page
-  return auth.signedIn ? true : "/login";
+  if (!auth.signedIn) return "/login";
+  // 首次登录：改完密码才能去别的页面
+  if (auth.mustChange) return to.path === "/change-password" ? true : "/change-password";
+  return canSee(to.path) ? true : "/";
 });
 
 export default router;

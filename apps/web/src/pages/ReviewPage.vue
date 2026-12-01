@@ -1,0 +1,243 @@
+<script setup lang="ts">
+// 审核台（老师看本组，管理员看全部）：待过队列一条一屏，通过/驳回（理由必填），不批量；标注分歧由老师定；左边每人一行。
+import { computed, onMounted, ref, watch } from "vue";
+import {
+  approveSubmission,
+  decideLabel,
+  getDisputes,
+  getGroupLabels,
+  getGroupSubmissions,
+  getPeople,
+  rejectSubmission,
+  type GroupSubmission,
+  type LabelAnswer,
+  type LabelRow,
+  type PersonRow,
+} from "../api";
+
+const tab = ref<"queue" | "disputes">("queue");
+const person = ref<PersonRow | null>(null);
+const people = ref<PersonRow[]>([]);
+const queue = ref<GroupSubmission[]>([]);
+const disputes = ref<LabelRow[]>([]);
+const theirSubs = ref<GroupSubmission[]>([]);
+const theirLabels = ref<LabelRow[]>([]);
+const loading = ref(true);
+const busy = ref(false);
+const error = ref("");
+const notice = ref("");
+const rejecting = ref(false);
+const reason = ref("");
+
+const cur = computed(() => queue.value[0] ?? null);
+
+const STATUS: Record<string, string> = { pending_teacher: "等老师", approved: "已通过", rejected: "被驳回" };
+const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
+const ANSWER: Record<string, string> = { same: "是同一个", different: "不是", unsure: "拿不准" };
+const KIND: Record<string, string> = { country: "公司国别", same_drug: "两个药是不是同一个", same_company: "两家公司是不是同一家" };
+const verdictText = (m: GroupSubmission) => (m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是中国企业（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
+const object = (id: string) => `/object/${encodeURIComponent(id)}`;
+const fail = (e: unknown) => (error.value = e instanceof Error ? e.message : "出错了");
+
+async function loadAll() {
+  loading.value = true;
+  error.value = "";
+  try {
+    const [q, d, p] = await Promise.all([getGroupSubmissions({ status: "pending_teacher" }), getDisputes(), getPeople()]);
+    queue.value = q.rows;
+    disputes.value = d.rows;
+    people.value = p.rows;
+  } catch (e) {
+    fail(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function act(fn: () => Promise<unknown>, ok: string) {
+  busy.value = true;
+  error.value = "";
+  try {
+    await fn();
+    notice.value = ok;
+    await loadAll();
+    if (person.value) await openPerson(person.value);
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy.value = false;
+  }
+}
+
+const approve = () => cur.value && act(() => approveSubmission(cur.value!.id), "已通过，对象已按这条判断更新。");
+function askReject() {
+  reason.value = "";
+  error.value = "";
+  rejecting.value = true;
+}
+async function reject() {
+  if (!reason.value.trim()) {
+    error.value = "驳回理由必填";
+    return;
+  }
+  const id = cur.value!.id;
+  rejecting.value = false;
+  await act(() => rejectSubmission(id, reason.value.trim()), "已驳回，学生能看到你的理由。");
+}
+const decide = (r: LabelRow, a: LabelAnswer) => act(() => decideLabel(r.item_id, a), "已定。");
+
+async function openPerson(p: PersonRow) {
+  person.value = p;
+  try {
+    const [s, l] = await Promise.all([getGroupSubmissions({ by: p.public_id }), getGroupLabels({ labeler: p.public_id })]);
+    theirSubs.value = s.rows;
+    theirLabels.value = l.rows;
+  } catch (e) {
+    fail(e);
+  }
+}
+watch(tab, () => (person.value = null));
+onMounted(loadAll);
+</script>
+
+<template>
+  <div v-loading="loading">
+    <h2>审核台</h2>
+    <el-alert v-if="error && !rejecting" :title="error" type="error" show-icon :closable="false" style="margin-bottom: 8px" />
+    <el-alert v-if="notice" :title="notice" type="success" show-icon style="margin-bottom: 8px" @close="notice = ''" />
+    <div class="layout">
+      <aside>
+        <div class="muted" style="margin-bottom: 6px">本组每人</div>
+        <div
+          v-for="p in people"
+          :key="p.public_id"
+          class="person"
+          :class="{ on: person?.public_id === p.public_id }"
+          @click="openPerson(p)"
+        >
+          <strong>{{ p.name }}</strong>
+          <div class="muted">提交 {{ p.submitted }}　通过 {{ p.approved }}　驳回 {{ p.rejected }}　标注 {{ p.labeled }}</div>
+        </div>
+        <div v-if="!people.length" class="muted">还没有人</div>
+      </aside>
+
+      <section>
+        <template v-if="person">
+          <p>
+            <strong>{{ person.name }}</strong> 的逐条　<a href="#" @click.prevent="person = null">回审核台</a>
+          </p>
+          <h3>提交的判断</h3>
+          <el-table :data="theirSubs" size="small" empty-text="没有提交">
+            <el-table-column label="哪天" width="100"><template #default="{ row }">{{ row.submitted_at.slice(0, 10) }}</template></el-table-column>
+            <el-table-column label="选了什么">
+              <template #default="{ row }">
+                {{ verdictText(row) }}：{{ row.object.name }}<template v-if="row.other"> ／ {{ row.other.name }}</template>
+                <div class="muted">{{ row.note }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="200">
+              <template #default="{ row }">
+                {{ STATUS[row.status] }}<span v-if="row.status === 'rejected'">：{{ row.reject_reason }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <h3>标注</h3>
+          <el-table :data="theirLabels" size="small" empty-text="没有标注">
+            <el-table-column label="两个写法">
+              <template #default="{ row }">{{ row.a.name }} ／ {{ row.b.name }}</template>
+            </el-table-column>
+            <el-table-column label="他选的" width="120">
+              <template #default="{ row }">{{ ANSWER[row.answers.find((a: LabelRow['answers'][number]) => a.public_id === person!.public_id)?.answer ?? ""] ?? "" }}</template>
+            </el-table-column>
+            <el-table-column label="两人一致" width="90">
+              <template #default="{ row }">{{ row.agree == null ? "等另一人" : row.agree ? "一致" : "不一致" }}</template>
+            </el-table-column>
+            <el-table-column label="已知答案" width="90">
+              <template #default="{ row }">{{ row.correct == null ? "—" : row.correct ? "对" : "错" }}</template>
+            </el-table-column>
+          </el-table>
+        </template>
+
+        <template v-else>
+          <el-tabs v-model="tab">
+            <el-tab-pane :label="`待过（${queue.length}）`" name="queue" />
+            <el-tab-pane :label="`标注分歧（${disputes.length}）`" name="disputes" />
+          </el-tabs>
+
+          <template v-if="tab === 'queue'">
+            <el-empty v-if="!cur && !loading" description="没有待过的了" />
+            <el-card v-else-if="cur" shadow="never">
+              <p class="muted">还有 {{ queue.length }} 条　{{ KIND[cur.kind] }}</p>
+              <p>
+                <strong>{{ cur.submitter.name }}</strong>　{{ cur.submitted_at.slice(0, 10) }}　判了：
+                <el-tag>{{ verdictText(cur) }}</el-tag>
+              </p>
+              <p class="pair">
+                <router-link :to="object(cur.object.id)" target="_blank">{{ cur.object.name }}</router-link>
+                <template v-if="cur.other"> ／ <router-link :to="object(cur.other.id)" target="_blank">{{ cur.other.name }}</router-link></template>
+              </p>
+              <p>备注：{{ cur.note }}</p>
+              <p v-if="cur.object_state" class="muted">对象现状：{{ cur.object_state }}</p>
+              <p class="muted">影响 {{ cur.impact.trials }} 个试验<span v-if="cur.impact.cards != null">，{{ cur.impact.cards }} 张卡</span></p>
+              <el-alert v-if="cur.stale" type="warning" show-icon :closable="false" title="对象已被别人改过，通过会失败，请驳回让学生重提。" style="margin-bottom: 12px" />
+              <el-button type="primary" :loading="busy" :disabled="cur.stale" @click="approve">通过</el-button>
+              <el-button :disabled="busy" @click="askReject">驳回</el-button>
+            </el-card>
+          </template>
+
+          <template v-else>
+            <el-empty v-if="!disputes.length && !loading" description="没有待定的分歧" />
+            <el-card v-for="r in disputes" :key="r.item_id" shadow="never" style="margin-bottom: 12px">
+              <p class="pair">{{ r.a.name }} ／ {{ r.b.name }}</p>
+              <p v-for="a in r.answers" :key="a.public_id" class="muted">
+                {{ a.name }}：{{ ANSWER[a.answer] }}<span v-if="a.note">（{{ a.note }}）</span>
+              </p>
+              <el-button type="primary" size="small" :disabled="busy" @click="decide(r, 'same')">定为：是同一个</el-button>
+              <el-button size="small" :disabled="busy" @click="decide(r, 'different')">定为：不是</el-button>
+              <el-button size="small" :disabled="busy" @click="decide(r, 'unsure')">定为：拿不准</el-button>
+            </el-card>
+          </template>
+        </template>
+      </section>
+    </div>
+
+    <el-dialog v-model="rejecting" title="驳回" width="440px">
+      <el-input v-model="reason" type="textarea" :rows="3" maxlength="300" placeholder="驳回理由（必填）：学生会看到" />
+      <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" style="margin-top: 8px" />
+      <template #footer>
+        <el-button @click="rejecting = false">取消</el-button>
+        <el-button type="primary" @click="reject">确定驳回</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.layout {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+aside {
+  width: 260px;
+  flex: none;
+}
+section {
+  flex: 1;
+  min-width: 0;
+}
+.person {
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-bottom: 4px;
+}
+.person:hover,
+.person.on {
+  background: #e3efea;
+}
+.pair {
+  font-size: 18px;
+  font-weight: 600;
+}
+</style>

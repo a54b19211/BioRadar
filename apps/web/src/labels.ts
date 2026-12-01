@@ -98,7 +98,7 @@ const maps = {
     series: "指标序列变化",
     alert: "人工调整情报等级",
   },
-  role: { viewer: "只读", analyst: "分析员", reviewer: "复核员", admin: "管理员" },
+  role: { viewer: "只读", analyst: "分析员", reviewer: "复核员", admin: "管理员", student: "学生", teacher: "老师" },
   reviewAction: { confirm: "确认", reject: "驳回", flag_source: "标记材料有误", set_alert: "调整情报等级" },
   trigger: { manual: "手动提问", followup: "追问", topic: "专题触发" },
   reason: {

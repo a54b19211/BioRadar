@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// 等人核（M60）：待人判断的清单，按影响大小排；和留痕。只有内网版有这一页；写只有复核员和管理员的按钮可点。
+// 等人核（M60）：待人判断的清单，按影响大小排；和留痕。写只有复核员和管理员的按钮可点。
+// 公网审核：学生在这里"提交判断"（老师通过才生效），顶部和"我提交的"页签看自己交了什么、老师怎么回。
 import { onMounted, ref, watch } from "vue";
-import { canJudge, getPending, getTrail, type JudgmentResult, type PendingRow, type TrailRow } from "../api";
+import { canJudge, getMine, getPending, getTrail, isStudent, type JudgmentResult, type MineRow, type PendingRow, type TrailRow } from "../api";
 import JudgeDialog from "../components/JudgeDialog.vue";
 
-const tab = ref<"pending" | "trail">("pending");
+const tab = ref<"pending" | "mine" | "trail">("pending");
+const mine = ref<MineRow[]>([]);
 const kind = ref("");
 const rows = ref<PendingRow[]>([]);
 const counts = ref<Record<string, number>>({});
@@ -47,6 +49,26 @@ async function load(more = false) {
   }
 }
 
+async function loadMine() {
+  try {
+    mine.value = (await getMine()).rows;
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "加载失败";
+  }
+}
+const waiting = (r: PendingRow) =>
+  mine.value.some((m) => m.status === "pending_teacher" && m.kind === r.kind && m.object.id === r.object.id && (m.other?.id ?? null) === (r.other?.id ?? null));
+const mineCount = (st: string) => mine.value.filter((m) => m.status === st).length;
+const STATUS: Record<string, string> = { pending_teacher: "等老师", approved: "已通过", rejected: "被驳回" };
+const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
+const verdictText = (m: MineRow) => (m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
+function submitted() {
+  close();
+  notice.value = "已交给老师，通过之前对象不会变。";
+  load();
+  loadMine();
+}
+
 async function loadTrail(more = false) {
   loading.value = true;
   try {
@@ -79,8 +101,14 @@ const followText = (t: TrailRow) =>
   t.follow ? `重判 ${t.follow.signals_rejudged} 个信号，重写 ${t.follow.cards_rewritten} 张卡${t.follow.state === "failed" ? "（没做完）" : t.follow.state === "running" ? "（进行中）" : ""}` : "—";
 
 watch(kind, () => load());
-watch(tab, (t) => (t === "trail" && !trail.value.length ? loadTrail() : null));
-onMounted(() => load());
+watch(tab, (t) => {
+  if (t === "trail" && !trail.value.length) loadTrail();
+  if (t === "mine") loadMine();
+});
+onMounted(() => {
+  load();
+  if (isStudent()) loadMine();
+});
 </script>
 
 <template>
@@ -88,12 +116,43 @@ onMounted(() => load());
     <h2>等人核</h2>
     <el-tabs v-model="tab">
       <el-tab-pane label="待判断" name="pending" />
-      <el-tab-pane label="留痕" name="trail" />
+      <el-tab-pane v-if="isStudent()" label="我提交的" name="mine" />
+      <el-tab-pane v-if="!isStudent()" label="留痕" name="trail" />
     </el-tabs>
+    <el-alert v-if="isStudent() && tab === 'pending'" type="info" show-icon :closable="false" style="margin-bottom: 8px">
+      <template #title>
+        我提交的：等老师 {{ mineCount("pending_teacher") }}，已通过 {{ mineCount("approved") }}，被驳回 {{ mineCount("rejected") }}
+        <a href="#" style="margin-left: 8px" @click.prevent="tab = 'mine'">看明细</a>
+      </template>
+    </el-alert>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
     <el-alert v-if="notice" :title="notice" type="success" show-icon @close="notice = ''" />
 
-    <template v-if="tab === 'pending'">
+    <template v-if="tab === 'mine'">
+      <el-table :data="mine" size="small" empty-text="还没有提交过">
+        <el-table-column label="哪天" width="110"><template #default="{ row }">{{ row.submitted_at.slice(0, 10) }}</template></el-table-column>
+        <el-table-column label="我判了什么">
+          <template #default="{ row }">
+            {{ verdictText(row) }}：{{ row.object.name }}<template v-if="row.other"> ／ {{ row.other.name }}</template>
+            <div class="muted">{{ row.note }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 'approved' ? 'success' : row.status === 'rejected' ? 'danger' : 'info'" size="small">{{ STATUS[row.status] }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="老师的回复">
+          <template #default="{ row }">
+            <span v-if="row.status === 'rejected'">驳回理由：{{ row.reject_reason }}</span>
+            <span v-else-if="row.status === 'approved'" class="muted">{{ row.decided_at?.slice(0, 10) }} 通过</span>
+            <span v-else class="muted">等老师看</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </template>
+
+    <template v-else-if="tab === 'pending'">
       <p class="muted">
         共 {{ counts.total ?? 0 }} 条：公司国别 {{ counts.country ?? 0 }}，两个药是不是同一个 {{ counts.same_drug ?? 0 }}，是不是药名
         {{ counts.not_drug_name ?? 0 }}，两家公司是不是同一家 {{ counts.same_company ?? 0 }}。影响大的在最上面。
@@ -101,7 +160,7 @@ onMounted(() => load());
           <el-option v-for="(t, k) in KIND" :key="k" :label="t" :value="k" />
         </el-select>
       </p>
-      <el-table :data="rows" size="small">
+      <el-table :data="rows" size="small" :row-class-name="({ row }: { row: PendingRow }) => (isStudent() && waiting(row) ? 'waiting' : '')">
         <el-table-column label="类型" width="150"><template #default="{ row }">{{ KIND[row.kind] }}</template></el-table-column>
         <el-table-column label="对象">
           <template #default="{ row }">
@@ -117,7 +176,12 @@ onMounted(() => load());
         </el-table-column>
         <el-table-column label="判断" width="330">
           <template #default="{ row }">
-            <template v-if="canJudge()">
+            <template v-if="isStudent()">
+              <el-button v-if="row.kind === 'not_drug_name'" size="small" disabled>只看，不能判</el-button>
+              <el-button v-else-if="waiting(row)" size="small" disabled>等老师</el-button>
+              <el-button v-else size="small" type="primary" @click="ask(row, '')">提交判断</el-button>
+            </template>
+            <template v-else-if="canJudge()">
               <template v-if="row.kind === 'country'">
                 <el-button size="small" type="primary" @click="ask(row, 'country_cn')">是中国企业</el-button>
                 <el-button size="small" @click="ask(row, 'country_other')">不是</el-button>
@@ -160,6 +224,15 @@ onMounted(() => load());
       <el-button v-if="trailNext != null" size="small" style="margin-top: 8px" @click="loadTrail(true)">再看更早的</el-button>
     </template>
 
-    <JudgeDialog :row="dlg.row" :action="dlg.action" :revoke-id="dlg.revokeId" @done="done" @close="close" />
+    <JudgeDialog :row="dlg.row" :action="dlg.action" :revoke-id="dlg.revokeId" :as-student="isStudent()" @done="done" @submitted="submitted" @close="close" />
   </div>
 </template>
+
+<style scoped>
+:deep(.waiting) {
+  color: #9aa8a3;
+}
+:deep(.waiting a) {
+  color: #9aa8a3;
+}
+</style>

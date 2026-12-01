@@ -285,12 +285,24 @@ export class ApiError extends Error {
 }
 
 /** null = not checked yet. The router guard fills it in, login/logout and any 401 update it. */
-export type Role = "viewer" | "analyst" | "reviewer" | "admin";
-export const auth = reactive<{ signedIn: boolean | null; name: string; role: Role | null }>({
+export type Role = "viewer" | "analyst" | "reviewer" | "admin" | "student" | "teacher";
+export const auth = reactive<{ signedIn: boolean | null; name: string; role: Role | null; mustChange: boolean }>({
   signedIn: null,
   name: "",
   role: null,
+  mustChange: false,
 });
+// 公网审核：student labels and submits, teacher approves their group, admin sees everything. The backend refuses the rest.
+export const isStudent = () => auth.role === "student";
+export const isTeacher = () => auth.role === "teacher" || auth.role === "admin";
+export const canSubmit = () => auth.role === "student";
+// 页面入口按角色：注册账号（viewer）一个都看不到；后端另有检查，这里只是不摆出来
+export const PAGE_ROLES: Record<string, Role[]> = {
+  "/judgments": ["student", "teacher", "admin", "reviewer", "analyst"],
+  "/label": ["student"],
+  "/review": ["teacher", "admin"],
+};
+export const canSee = (path: string) => !(path in PAGE_ROLES) || (auth.role != null && PAGE_ROLES[path].includes(auth.role));
 // viewer reads; analyst also asks, follows up and reviews; admin also manages users
 export const canReview = () => auth.role === "analyst" || auth.role === "reviewer" || auth.role === "admin";
 // M60: only a reviewer or an admin judges Atlas objects (a company's country, two drugs or companies being one)
@@ -337,11 +349,13 @@ interface SessionState {
   signed_in: boolean;
   name?: string;
   role?: Role;
+  must_change_password?: boolean;
 }
 function setSession(s: SessionState) {
   auth.signedIn = s.signed_in;
   auth.name = s.name ?? "";
   auth.role = s.role ?? null;
+  auth.mustChange = !!s.must_change_password;
 }
 export async function checkSession() {
   setSession(await request<SessionState>("GET", "/api/session"));
@@ -351,6 +365,10 @@ export async function login(name: string, credential: string) {
 }
 export async function register(name: string, credential: string, invite: string) {
   setSession(await request<SessionState>("POST", "/api/register", { name, credential, invite }));
+}
+export async function changePassword(old_credential: string, new_credential: string) {
+  await request("POST", "/api/session/change-password", { old_credential, new_credential });
+  auth.mustChange = false;
 }
 export async function logout() {
   await request("POST", "/api/session/logout");
@@ -899,3 +917,91 @@ export const postJudgment = (what: "country" | "same-drug" | "same-company", bod
   request<JudgmentResult>("POST", `/api/judgments/${what}`, body);
 export const revokeJudgment = (judgment_id: number, note: string) =>
   request<JudgmentResult>("POST", "/api/judgments/revoke", { judgment_id, note });
+
+// ---- 公网审核：学生提交、老师审核、两人标注 ------------------------------------------------------------------
+export type SubmitKind = "country" | "same_drug" | "same_company";
+export type SubmissionStatus = "pending_teacher" | "approved" | "rejected";
+export interface SubmitBody {
+  kind: SubmitKind;
+  verdict?: string; // same | different | subsidiary
+  org_id?: string;
+  country?: string;
+  drug_a?: string;
+  drug_b?: string;
+  org_a?: string;
+  org_b?: string;
+  keep?: string;
+  parent?: string;
+  note: string;
+}
+export interface MineRow {
+  id: number;
+  kind: SubmitKind;
+  verdict: string;
+  object: ObjRef;
+  other: ObjRef | null;
+  country?: string | null;
+  note: string;
+  status: SubmissionStatus;
+  submitted_at: string;
+  decided_at: string | null;
+  reject_reason: string | null;
+}
+export interface GroupSubmission extends MineRow {
+  submitter: { public_id: string; name: string };
+  decided_by_name?: string | null;
+  object_state?: string; // 对象现状，雷达给的一句话
+  impact: { trials: number; cards?: number };
+  stale?: boolean; // 对象已被别人改过：通过会 409，请驳回让学生重提
+}
+export interface PersonRow {
+  public_id: string;
+  name: string;
+  submitted: number;
+  approved: number;
+  rejected: number;
+  labeled: number;
+  last_at: string | null;
+}
+export const submitJudgment = (body: SubmitBody) =>
+  request<{ id: number; status: SubmissionStatus }>("POST", "/api/judgments/submit", body);
+export const getMine = () => request<{ rows: MineRow[] }>("GET", "/api/judgments/mine");
+const q = (o: Record<string, string | undefined>) => {
+  const p = Object.entries(o).filter(([, v]) => v);
+  return p.length ? "?" + p.map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join("&") : "";
+};
+export const getGroupSubmissions = (o: { status?: string; by?: string; group?: string }) =>
+  request<{ rows: GroupSubmission[] }>("GET", `/api/judgments/group/submissions${q(o)}`);
+export const approveSubmission = (sid: number) => request<{ ok: boolean }>("POST", `/api/judgments/group/${sid}/approve`, {});
+export const rejectSubmission = (sid: number, reason: string) =>
+  request<{ ok: boolean }>("POST", `/api/judgments/group/${sid}/reject`, { reason });
+export const getPeople = (group?: string) => request<{ rows: PersonRow[] }>("GET", `/api/judgments/group/people${q({ group })}`);
+
+export type LabelAnswer = "same" | "different" | "unsure";
+export interface LabelSide {
+  name: string;
+  sub?: string | null; // 一句补充：类型、别名、所属等，雷达给什么显示什么
+}
+export interface LabelItem {
+  item_id: number | null; // null = 没有题了
+  a?: LabelSide;
+  b?: LabelSide;
+  today?: number; // 今天已标几道
+}
+export interface LabelRow {
+  item_id: number;
+  a: LabelSide;
+  b: LabelSide;
+  answers: { public_id: string; name: string; answer: LabelAnswer; note: string; at: string }[];
+  agree: boolean | null;
+  decided: LabelAnswer | null;
+  correct?: boolean | null;
+}
+export const getNextLabel = () => request<LabelItem>("GET", "/api/labels/next");
+export const postLabel = (item_id: number, answer: LabelAnswer, note: string) =>
+  request<{ ok: boolean; today?: number }>("POST", `/api/labels/${item_id}`, { answer, note });
+export const getGroupLabels = (o: { labeler?: string; group?: string }) =>
+  request<{ rows: LabelRow[] }>("GET", `/api/labels/group${q(o)}`);
+export const getDisputes = (group?: string) => request<{ rows: LabelRow[] }>("GET", `/api/labels/disputes${q({ group })}`);
+export const decideLabel = (item_id: number, answer: LabelAnswer) =>
+  request<{ ok: boolean }>("POST", `/api/labels/${item_id}/decide`, { answer });
