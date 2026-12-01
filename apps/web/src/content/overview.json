@@ -96,26 +96,6 @@
         { "key": "sites", "label": "试验点", "unit": "个" },
         { "key": "primary_outcome", "label": "主要终点（登记原文）" }
       ],
-      "phase_names": {
-        "EARLY_PHASE1": "早期一期",
-        "PHASE1": "一期",
-        "PHASE2": "二期",
-        "PHASE3": "三期",
-        "PHASE4": "四期",
-        "NA": "不分期"
-      },
-      "status_names": {
-        "NOT_YET_RECRUITING": "尚未招募",
-        "RECRUITING": "招募中",
-        "ENROLLING_BY_INVITATION": "邀请入组",
-        "ACTIVE_NOT_RECRUITING": "入组完成，未结束",
-        "COMPLETED": "已完成",
-        "SUSPENDED": "暂停",
-        "TERMINATED": "提前终止",
-        "WITHDRAWN": "撤回",
-        "UNKNOWN": "状态未知"
-      },
-      "type_names": { "ACTUAL": "实际", "ESTIMATED": "预计" },
       "compare_order": ["primary_completion_date", "status", "enrollment"],
       "previous_seen": "上一版是 {date} 采到的",
       "note": "现在只存了一版，下次采集有了第二版才能比。"

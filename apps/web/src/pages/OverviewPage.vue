@@ -7,7 +7,8 @@ import {
   getBrief,
   getInventory,
   getInventoryNumbers,
-  getOverdueStock,
+  getOverdue,
+  getVocab,
   getTrial,
   type Brief,
   type BriefDueRow,
@@ -15,6 +16,7 @@ import {
   type InvNumbers,
   type OverdueStockRow,
   type TrialView,
+  type Vocab,
 } from "../api";
 import { thisMonday } from "../weeks";
 import content from "../content/overview.json";
@@ -38,20 +40,23 @@ const home = ref<InvHome | null>(null);
 const nums = ref<InvNumbers | null>(null);
 const brief = ref<Brief | null>(null);
 const stock = ref<OverdueStockRow[] | null>(null);
+const vocab = ref<Vocab | null>(null);
 const trial = ref<TrialView | null>(null);
 const failed = reactive({ home: false, nums: false, brief: false });
 const loaded = ref(false);
 
 onMounted(async () => {
-  const [h, n, b, s, t] = await Promise.allSettled([
+  const [h, n, b, s, t, v] = await Promise.allSettled([
     getInventory(),
     getInventoryNumbers(),
     getBrief(thisMonday()),
-    getOverdueStock(),
+    getOverdue(),
     getTrial(c.s4.part1.nct),
+    getVocab(),
   ]);
   if (t.status === "fulfilled") trial.value = t.value;
   if (s.status === "fulfilled") stock.value = s.value;
+  if (v.status === "fulfilled") vocab.value = v.value;
   if (h.status === "fulfilled") home.value = h.value;
   else failed.home = true;
   if (n.status === "fulfilled") nums.value = n.value;
@@ -100,7 +105,8 @@ const graphBase = computed(() => {
 });
 
 const cards = computed(() => (nums.value ? nums.value.cards_ready : null));
-const overdueCount = computed(() => (brief.value?.overdue_stock ? brief.value.overdue_stock.count : brief.value ? 0 : null));
+// the standing list of silent trials as of today (GET /api/overdue, the same list the weekly brief counts)
+const overdueCount = computed(() => (stock.value ? stock.value.length : null));
 
 // 4 part 2: the example comes from the standing list of silent trials (the brief gives only its counts): a trial
 // of a company (not a university or hospital) whose primary completion date is nearest today. Nothing in the
@@ -128,19 +134,17 @@ const example = computed<BriefDueRow | null>(() => {
 
 // 4 part 1: the trial as the registry has it now, and against its earlier version when there is one
 const p1 = c.s4.part1;
-const phaseText = (v: string) =>
-  v
-    .split("/")
-    .map((x) => (p1.phase_names as Record<string, string>)[x] ?? x)
-    .join("/");
+// words from the site's table (GET /api/vocab); a code it does not have is shown as it is
+const word = (kind: keyof Vocab, code: string): string => vocab.value?.[kind]?.[code] ?? code;
+const phaseText = (v: string) => (vocab.value?.phase?.[v] ? word("phase", v) : v.split("/").map((x) => word("phase", x)).join("/"));
 // 预计/实际 after a value: from the registry's own type of that value. The type fields that exist today are the
 // two of the current version; a type the interface does not give is simply not shown.
 const TYPE_FIELD: Record<string, string> = { primary_completion_date: "primary_completion_type", enrollment: "enrollment_type" };
-const typeText = (t: unknown): string => (typeof t === "string" ? ((p1.type_names as Record<string, string>)[t.toUpperCase()] ?? "") : "");
+const typeText = (t: unknown): string => (typeof t === "string" && vocab.value?.value_type?.[t] ? word("value_type", t) : "");
 const shown = (key: string, v: string | null | undefined, unit?: string, type?: unknown): string => {
   if (!v) return p1.empty_value;
   if (key === "phase") return phaseText(v);
-  if (key === "status") return (p1.status_names as Record<string, string>)[v] ?? v;
+  if (key === "status") return word("status", v);
   const t = typeText(type);
   const text = unit ? `${v} ${unit}` : v;
   return t ? `${text}（${t}）` : text;
@@ -173,7 +177,7 @@ const trialChanges = computed(() => {
     .sort((a, b) => rank(a.field) - rank(b.field));
 });
 const previousLine = computed(() => {
-  const v = (trial.value?.compare as { previous_seen_at?: string | null } | null | undefined)?.previous_seen_at;
+  const v = (trial.value?.compare as { previous_first_seen_at?: string | null } | null | undefined)?.previous_first_seen_at;
   const at = v ? new Date(v) : null;
   if (!at || isNaN(at.getTime())) return "";
   return p1.previous_seen.replace("{date}", new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(at));

@@ -537,8 +537,10 @@ export interface OverdueStockRow {
   jiangsu_site: boolean | null;
   lead_class: string | null;
 }
-export const getOverdueStock = (limit = 500) =>
-  request<OverdueStockRow[]>("GET", `/api/overdue?stock=true&limit=${limit}`);
+export const getOverdue = (limit = 5000) => request<OverdueStockRow[]>("GET", `/api/overdue?limit=${limit}`);
+// The one Chinese word table of the site: {phase, status, sponsor_class, value_type}, each {code: Chinese}.
+export type Vocab = Record<"phase" | "status" | "sponsor_class" | "value_type", Record<string, string>>;
+export const getVocab = () => request<Vocab>("GET", "/api/vocab");
 // One trial as the registry holds it now, and what changed against its earlier version (GET /api/trials/{nct}).
 export interface TrialView {
   nct: string;
