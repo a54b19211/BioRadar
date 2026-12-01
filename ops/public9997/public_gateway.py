@@ -25,7 +25,7 @@ SECURITY = [
     ("X-Frame-Options", "DENY"),
     ("Referrer-Policy", "no-referrer"),
 ]
-PAGES = ("brief", "inventory", "object", "calendar", "login", "register")  # the front end routes the public build has
+PAGES = ("brief", "inventory", "object", "calendar", "login", "register", "judgments", "label", "review", "change-password")  # the front end routes the public build has
 # An object page link carries the object's number (drug:dev_code:YL202, sent percent-encoded): it never names a file,
 # it only gets the front end's index.html back, so it may hold ':' and '%' that file paths may not.
 OBJECT_PAGE = re.compile(r"^/object/[A-Za-z0-9_.:%-]{1,300}$")

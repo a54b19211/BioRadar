@@ -35,8 +35,39 @@ ALLOWED = [
     ("GET", "/api/trials/NCT06387069"),
     ("GET", "/api/vocab"),
     ("GET", "/api/trials/NCT06387069/card"),
+    # public review: students, teachers, the password change
+    ("POST", "/api/session/change-password"),
+    ("GET", "/api/judgments/pending?kind=country&offset=0&limit=50"),
+    ("GET", "/api/judgments/mine?status=approved"),
+    ("POST", "/api/judgments/submit"),
+    ("GET", "/api/judgments/group/submissions?status=pending_teacher&by=u7f3a21&group=2"),
+    ("GET", "/api/judgments/group/people?group=2"),
+    ("POST", "/api/judgments/group/12/approve"),
+    ("POST", "/api/judgments/group/12/reject"),
+    ("GET", "/api/labels/next"),
+    ("POST", "/api/labels/31"),
+    ("GET", "/api/labels/group?group=2&labeler=u7f3a21"),
+    ("GET", "/api/labels/disputes?group=2"),
+    ("POST", "/api/labels/31/decide"),
 ]
 DENIED = [
+    # public review: what stays inside (account management, direct judging, revoking, the trail, refreshing labels)
+    ("POST", "/api/groups"),
+    ("GET", "/api/groups"),
+    ("POST", "/api/users/wang/change"),
+    ("POST", "/api/judgments/country"),
+    ("POST", "/api/judgments/same-drug"),
+    ("POST", "/api/judgments/same-company"),
+    ("POST", "/api/judgments/revoke"),
+    ("GET", "/api/judgments/trail"),
+    ("POST", "/api/labels/items/refresh"),
+    ("PATCH", "/api/judgments/group/12/approve"),
+    ("DELETE", "/api/labels/31"),
+    ("GET", "/api/judgments/group/12/approve"),
+    ("GET", "/api/judgments/pending?admin=1"),
+    ("GET", "/api/judgments/mine?by=u7f3a21"),
+    ("GET", "/api/labels/next?labeler=u7f3a21"),
+    ("POST", "/api/labels/31/other"),
     # methods
     ("DELETE", "/api/session"),
     ("POST", "/api/users"),
@@ -275,9 +306,21 @@ def test_a_post_must_be_small_json_and_only_where_listed(upstream, dev, tmp_path
     assert Upstream.seen == []
 
 
-def test_the_only_posts_in_the_shipped_list_are_sign_in_sign_up_and_sign_out():
+def test_the_only_posts_in_the_shipped_list_are_the_named_ones():
     posts = sorted("/" + "/".join(e["parts"]) for e in ENTRIES if "POST" in e["methods"])
-    assert posts == ["/api/register", "/api/session", "/api/session/logout"]
+    assert posts == sorted(
+        [
+            "/api/register",
+            "/api/session",
+            "/api/session/logout",
+            "/api/session/change-password",
+            "/api/judgments/submit",
+            "/api/judgments/group/{sid}/approve",
+            "/api/judgments/group/{sid}/reject",
+            "/api/labels/{item_id}",
+            "/api/labels/{item_id}/decide",
+        ]
+    )
     assert all(e["methods"] <= {"GET", "HEAD", "POST"} for e in ENTRIES)
 
 

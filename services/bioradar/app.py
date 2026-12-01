@@ -7,7 +7,7 @@ import logging
 import re
 import secrets
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 import httpx
@@ -30,7 +30,11 @@ app = FastAPI(title="BioRadar", version="1.0.0")
 app.include_router(service_api.router)  # what the professional services call, not the people's API
 COOKIE = "bioradar_session"
 SESSION_SECONDS = 12 * 3600
-ROLES = {"viewer": 0, "analyst": 1, "reviewer": 2, "admin": 3}
+ROLES = {"viewer": 0, "analyst": 1, "reviewer": 2, "admin": 3, "student": 0, "teacher": 0}
+LOCK_AFTER, LOCK_MINUTES = 5, 10  # this many wrong credentials in a row lock the account for this long
+# student and teacher (public review) read like a viewer (rank 0) and nothing more on the ladder; what they may
+# write is a set of roles named on the route (require_any), not a rank: viewer and self-registered accounts
+# are never in such a set
 # viewer reads; analyst asks and reviews; reviewer (M60) also judges Atlas objects (a company's country, two drugs
 # being one); admin also manages users
 
@@ -103,12 +107,31 @@ def current_user(request: Request) -> db.User | None:
     return user
 
 
+def _signed_in(request: Request) -> db.User:
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(401, "请先登录")
+    if user.must_change_password:
+        raise HTTPException(403, "请先修改初始口令")
+    return user
+
+
 def require(role: str):
     def check(request: Request) -> db.User:
-        user = current_user(request)
-        if user is None:
-            raise HTTPException(401, "请先登录")
+        user = _signed_in(request)
         if ROLES[user.role] < ROLES[role]:
+            raise HTTPException(403, "当前账号没有这项权限")
+        return user
+
+    return check
+
+
+def require_any(*roles: str):
+    """Allowed only for the roles listed (a set, not a rank). The check is made here, in the back end."""
+
+    def check(request: Request) -> db.User:
+        user = _signed_in(request)
+        if user.role not in roles:
             raise HTTPException(403, "当前账号没有这项权限")
         return user
 
@@ -133,6 +156,7 @@ def login(body: Login, response: Response):
     that admin. From then on only the users table counts."""
     if not settings().session_secret:
         raise HTTPException(503, "BIORADAR_SESSION_SECRET 未配置，不能登录")
+    failure = None
     with db.session() as s:
         user = s.scalar(select(db.User).where(db.User.name == body.name))
         dev = settings().dev_credential
@@ -146,10 +170,26 @@ def login(body: Login, response: Response):
             user = db.User(name="admin", role="admin", credential_hash=hash_credential(dev))
             s.add(user)
             s.flush()
-        if user is None or not user.active or not credential_ok(body.credential, user.credential_hash):
-            raise HTTPException(401, "用户名或登录凭据不正确")
+        locked = user is not None and user.active and _aware(user.locked_until)
+        if locked and locked > datetime.now(UTC):
+            failure = (429, f"登录失败次数过多，账号已锁定，请 {LOCK_MINUTES} 分钟后再试")
+        elif user is None or not user.active or not credential_ok(body.credential, user.credential_hash):
+            failure = (401, "用户名或登录凭据不正确")
+            if user is not None and user.active:
+                user.failed_logins = (user.failed_logins or 0) + 1
+                if user.failed_logins >= LOCK_AFTER:
+                    user.failed_logins = 0
+                    user.locked_until = datetime.now(UTC) + timedelta(minutes=LOCK_MINUTES)
+        else:
+            user.failed_logins, user.locked_until = 0, None
+    if failure:  # raised outside the transaction, so the failed count is kept
+        raise HTTPException(*failure)
     response.set_cookie(COOKIE, session_token(user), httponly=True, samesite="lax", max_age=SESSION_SECONDS)
-    return {"signed_in": True, "name": user.name, "role": user.role}
+    return {"signed_in": True, "name": user.name, "role": user.role, "must_change_password": user.must_change_password}
+
+
+def _aware(moment):
+    return moment if moment is None or moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 @app.delete("/api/session")
@@ -161,7 +201,36 @@ def logout(response: Response):
 @app.get("/api/session")
 def session_state(request: Request):
     user = current_user(request)
-    return {"signed_in": True, "name": user.name, "role": user.role} if user else {"signed_in": False}
+    if not user:
+        return {"signed_in": False}
+    return {"signed_in": True, "name": user.name, "role": user.role, "must_change_password": user.must_change_password}
+
+
+class ChangePassword(BaseModel):
+    old_credential: str = Field(max_length=200)
+    new_credential: str = Field(min_length=8, max_length=200)
+
+
+@app.post("/api/session/change-password")
+def change_password(request: Request, body: ChangePassword, response: Response):
+    """The person's own new credential (the one-time initial one must be replaced before anything else works).
+    Older sessions end; this one is signed in again with the new version."""
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(401, "请先登录")
+    if body.new_credential == body.old_credential:
+        raise HTTPException(422, "新口令不能和旧口令相同")
+    with db.session() as s:
+        row = s.get(db.User, user.id)
+        if not credential_ok(body.old_credential, row.credential_hash):
+            raise HTTPException(403, "旧口令不对")
+        row.credential_hash = hash_credential(body.new_credential)
+        row.must_change_password = False
+        row.session_version += 1
+        s.flush()
+        token = session_token(row)
+    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", max_age=SESSION_SECONDS)
+    return {"signed_in": True, "name": user.name, "role": user.role, "must_change_password": False}
 
 
 class Register(BaseModel):
@@ -213,16 +282,19 @@ from bioradar import judgments_api  # noqa: E402  M60: people's judgments on Atl
 
 app.include_router(judgments_api.read_router, dependencies=api)
 app.include_router(judgments_api.write_router)  # each write route asks for the reviewer role itself (it needs the person)
+from bioradar import review_api  # noqa: E402  public review: students submit, teachers decide, names from the session
+
+app.include_router(review_api.router)  # each route names the roles it allows
 
 
 class NewUser(BaseModel):
     name: str = Field(min_length=1, max_length=80, pattern=r"^[\w.-]+$")
-    role: Literal["viewer", "analyst", "reviewer", "admin"]
+    role: Literal["viewer", "analyst", "reviewer", "admin", "student", "teacher"]
     credential: str = Field(min_length=8, max_length=200)
 
 
 class UserChange(BaseModel):
-    role: Literal["viewer", "analyst", "reviewer", "admin"] | None = None
+    role: Literal["viewer", "analyst", "reviewer", "admin", "student", "teacher"] | None = None
     credential: str | None = Field(default=None, min_length=8, max_length=200)
     active: bool | None = Field(default=None, description="false 停用：立即结束他所有的会话")
 

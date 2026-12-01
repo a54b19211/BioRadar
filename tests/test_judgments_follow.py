@@ -270,7 +270,6 @@ def test_a_reviewer_can_be_made_and_has_the_analysts_rights(people):
         ("POST", "/api/judgments/country"),
         ("POST", "/api/judgments/same-drug"),
         ("POST", "/api/judgments/revoke"),
-        ("GET", "/api/judgments/pending"),
         ("GET", "/api/judgments/trail"),
         ("GET", "/api/judgments/object/drug%3Ax"),
         ("GET", "/api/judgments/object/drug:a:b"),
@@ -278,7 +277,7 @@ def test_a_reviewer_can_be_made_and_has_the_analysts_rights(people):
         ("DELETE", "/api/judgments/country"),
     ],
 )
-def test_the_public_gateway_refuses_every_judgment_route(method, path):
+def test_the_public_gateway_refuses_every_direct_judgment_route(method, path):
     with pytest.raises(allowlist.Denied):
         allowlist.forward_target(method, path, allowlist.load(OPS / "allowlist.json"))
 

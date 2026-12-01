@@ -1,5 +1,6 @@
 """PostgreSQL tables. Evidence text is stored once in `evidence`; model calls once in `llm_calls`."""
 
+import secrets
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
@@ -41,6 +42,11 @@ def artifact_key(processor_version, text_sha256) -> str:
 
 def now() -> datetime:
     return datetime.now(UTC)
+
+
+def new_public_id() -> str:
+    """The account number Atlas keeps instead of a person's name: u + 6 hex digits, set when the account is made."""
+    return "u" + secrets.token_hex(3)
 
 
 class Base(DeclarativeBase):
@@ -760,18 +766,33 @@ class Cursor(Base):
     last_new_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ReviewGroup(Base):
+    """A group of students under a teacher (public review). The name is a label such as "第 1 组", never a person."""
+
+    __tablename__ = "groups"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class User(Base):
-    """Who may sign in: viewer reads; analyst asks and reviews; admin also manages users."""
+    """Who may sign in: viewer reads; analyst asks and reviews; admin also manages users. student and teacher
+    (public review) are not steps on that ladder: each is allowed exactly the routes that name it."""
 
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(80), unique=True)
-    role: Mapped[str] = mapped_column(String(20))  # viewer | analyst | admin
+    role: Mapped[str] = mapped_column(String(20))  # viewer | analyst | reviewer | admin | student | teacher
     credential_hash: Mapped[str] = mapped_column(String(200))  # scrypt$salt$hash
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # in every session token; a new credential or deactivation bumps it, so older sessions stop working
     session_version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("groups.id"))  # a student's or a teacher's group
+    public_id: Mapped[str] = mapped_column(String(12), unique=True, default=new_public_id)  # what Atlas stores
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Review(Base):

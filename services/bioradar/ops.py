@@ -4,6 +4,10 @@ python -m bioradar.ops monitor   live monitoring loop (BIORADAR_MONITOR_ENABLED=
 python -m bioradar.ops select-display --cutoff T1
                                  prints, as JSON, the group the first judgment is about and every group
                                  visible at T1 (research/groups.select_display); reads, writes nothing
+python -m bioradar.ops import-accounts LIST.csv [--out-dir DIR]
+                                 makes the groups and accounts of a list (account, role, group), gives each new
+                                 account a one-time credential into a mode 600 file (default ~/bioradar-accounts/),
+                                 prints only counts; an account that exists is left alone
 python -m bioradar.ops retriage [--source S] [--since T] [--until T] [--limit N]
                                  asks the triage model about the observations no model judged (relevance
                                  null) and writes the answer to them (research/triage.retriage); real data"""
@@ -91,6 +95,25 @@ def select_display(argv) -> None:
     sys.stdout.write(json.dumps(found, ensure_ascii=False, sort_keys=True) + "\n")
 
 
+def import_accounts(argv) -> None:
+    from pathlib import Path
+
+    from bioradar import accounts_import
+
+    parser = argparse.ArgumentParser(prog="bioradar.ops import-accounts")
+    parser.add_argument("list", help="CSV: account name, role (student|teacher|admin), group name")
+    parser.add_argument("--out-dir", default=str(accounts_import.DEFAULT_DIR))
+    arguments = parser.parse_args(argv)
+    try:
+        done = accounts_import.import_accounts(arguments.list, Path(arguments.out_dir))
+    except accounts_import.BadList as exc:
+        sys.exit(f"名单有问题，没有建任何账号：{exc}")
+    sys.stdout.write(
+        f"新建账号 {done['made']} 个、新建组 {done['groups_made']} 个，已有账号 {done['kept']} 个未动。"
+        + (f"初始口令在 {done['file']}（权限 600）。\n" if done["file"] else "没有新账号，没写口令文件。\n")
+    )
+
+
 def retriage(argv) -> None:
     """Judge again, with the triage model, the observations of real data that no model judged (the old leads
     of a database from before leads were triaged among them), and print the counts as JSON. A call does at
@@ -119,6 +142,8 @@ if __name__ == "__main__":
     command, *arguments = sys.argv[1:]
     if command == "select-display":
         select_display(arguments)
+    elif command == "import-accounts":
+        import_accounts(arguments)
     elif command == "retriage":
         retriage(arguments)
     else:

@@ -1,5 +1,5 @@
 {
-  "note": "Only these. GET/HEAD read; the only POSTs are sign-in, sign-up and sign-out. Nothing that edits data, asks an outside site, or manages/debugs is listed. {x} is one path segment.",
+  "note": "Only these. GET/HEAD read; the POSTs are sign-in, sign-up, sign-out, change-password and the review ones (students submit and label, teachers approve, reject and decide; the back end checks role and group). Nothing that manages accounts, edits data otherwise, asks an outside site, or debugs is listed. {x} is one path segment.",
   "allow": [
     {
       "path": "/health"
@@ -82,6 +82,86 @@
     },
     {
       "path": "/api/trials/{nct}"
+    },
+    {
+      "path": "/api/judgments/pending",
+      "query": [
+        "kind",
+        "offset",
+        "limit"
+      ]
+    },
+    {
+      "path": "/api/judgments/mine",
+      "query": [
+        "status"
+      ]
+    },
+    {
+      "path": "/api/judgments/submit",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/judgments/group/submissions",
+      "query": [
+        "status",
+        "by",
+        "group"
+      ]
+    },
+    {
+      "path": "/api/judgments/group/people",
+      "query": [
+        "group"
+      ]
+    },
+    {
+      "path": "/api/judgments/group/{sid}/approve",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/judgments/group/{sid}/reject",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/labels/next"
+    },
+    {
+      "path": "/api/labels/{item_id}",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/labels/group",
+      "query": [
+        "group",
+        "labeler"
+      ]
+    },
+    {
+      "path": "/api/labels/disputes",
+      "query": [
+        "group"
+      ]
+    },
+    {
+      "path": "/api/labels/{item_id}/decide",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/session/change-password",
+      "methods": [
+        "POST"
+      ]
     }
   ]
 }

@@ -127,3 +127,36 @@ class Atlas:
         """M59: GET /api/object-page/object?ref=: one object's page, or None when Atlas does not know it."""
         params = {"ref": ref, **({"block": block} if block else {}), **({"group": group} if group else {}), **({"cursor": cursor} if cursor else {})}
         return self._call("GET", "/api/object-page/object", params=params, timeout=8)
+
+    # ---- public review (Atlas keeps submissions and labels; people are only ever account numbers, public_id) ----
+
+    def _by(self, who):
+        return {"X-Admin-User": who}
+
+    def submission_create(self, body, by):
+        return self._call("POST", "/api/judgments/submissions", json=body, headers=self._by(by))
+
+    def submissions(self, **params):
+        """GET /api/judgments/submissions?group_id=&submitter=&status=: {rows: [...]} or a bare list."""
+        got = self._call("GET", "/api/judgments/submissions", params={k: v for k, v in params.items() if v is not None})
+        return got.get("rows", []) if isinstance(got, dict) else (got or [])
+
+    def submission_decide(self, sid, verdict, body, by):
+        return self._call("POST", f"/api/judgments/submissions/{int(sid)}/{verdict}", json=body, headers=self._by(by))
+
+    def label_next(self, labeler, group_id):
+        return self._call("GET", "/api/labels/next", params={"labeler": labeler, "group_id": group_id})
+
+    def label_answer(self, item_id, body, by):
+        return self._call("POST", f"/api/labels/{int(item_id)}", json=body, headers=self._by(by))
+
+    def labels(self, **params):
+        got = self._call("GET", "/api/labels", params={k: v for k, v in params.items() if v is not None})
+        return got.get("rows", []) if isinstance(got, dict) else (got or [])
+
+    def label_disputes(self, group_id):
+        got = self._call("GET", "/api/labels/disputes", params={"group_id": group_id} if group_id is not None else None)
+        return got.get("rows", []) if isinstance(got, dict) else (got or [])
+
+    def label_decide(self, item_id, body, by):
+        return self._call("POST", f"/api/labels/{int(item_id)}/decide", json=body, headers=self._by(by))

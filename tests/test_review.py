@@ -1,0 +1,514 @@
+"""Public review: roles as sets, groups, names kept out of Atlas, the sign-in lock, the forced first password change,
+and the owner's account import. SQLite, a fake Atlas that remembers; no network."""
+
+import csv
+import json
+import os
+import stat
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from bioradar import accounts_import, db, judgments_api, ops
+from bioradar.app import app, hash_credential
+
+PASSWORD = "pw-of-{}-1"
+COUNTRY = {
+    "kind": "country",
+    "payload": {"org_id": "org:registry_name:x", "country": "CN"},
+    "note": "官网在苏州",
+}
+SAME_DRUG = {
+    "kind": "same_drug",
+    "payload": {"drug_a": "drug:inn:aaaa", "drug_b": "drug:inn:bbbb", "verdict": "same"},
+    "note": "同一个活性成分",
+}
+
+
+class FakeAtlas:
+    """What the review part of Atlas does, in memory: rows are kept as given, ids are account numbers."""
+
+    def __init__(self):
+        self.calls, self.subs, self.disputes, self.answers = [], [], [], []
+
+    def _note(self, what, body, by):
+        self.calls.append((what, body, by))
+
+    def submission_create(self, body, by):
+        self._note("create", body, by)
+        row = {
+            **body,
+            "id": len(self.subs) + 1,
+            "status": "pending_teacher",
+            "submitted_at": "2026-12-02T09:00:00Z",
+            "decided_by": None,
+            "reject_reason": None,
+        }
+        self.subs.append(row)
+        return {"id": row["id"], "status": "pending_teacher"}
+
+    def submissions(self, **p):
+        self.calls.append(("list", p, None))
+        return [
+            dict(r)
+            for r in self.subs
+            if all(p.get(k) in (None, r.get(k)) for k in ("group_id", "submitter", "status"))
+        ]
+
+    def submission_decide(self, sid, verdict, body, by):
+        self._note(verdict, body, by)
+        row = next(r for r in self.subs if r["id"] == sid)
+        row["status"] = "approved" if verdict == "approve" else "rejected"
+        row["decided_by"], row["reject_reason"] = body["decided_by"], body.get("reason")
+        return {
+            "id": sid,
+            "status": row["status"],
+            "judgment_id": 100 + sid if verdict == "approve" else None,
+        }
+
+    def label_next(self, labeler, group_id):
+        self._note("next", {"labeler": labeler, "group_id": group_id}, None)
+        return {"item_id": 7, "a": {"name": "阿司匹林"}, "b": {"name": "乙酰水杨酸"}}
+
+    def label_answer(self, item_id, body, by):
+        self._note("answer", body, by)
+        self.answers.append({"item_id": item_id, **body})
+        return {"ok": True}
+
+    def labels(self, **p):
+        self.calls.append(("labels", p, None))
+        return [r for r in self.answers if p.get("labeler") in (None, r["labeler"])]
+
+    def label_disputes(self, group_id):
+        self.calls.append(("disputes", {"group_id": group_id}, None))
+        return [r for r in self.disputes if group_id in (None, r["group_id"])]
+
+    def label_decide(self, item_id, body, by):
+        self._note("decide", {"item_id": item_id, **body}, by)
+        return {"item_id": item_id, "answer": body["answer"], "decided_by": body["decided_by"]}
+
+
+def make_user(name, role, group=None, **fields):
+    with db.session() as s:
+        gid = None
+        if group:
+            g = s.scalar(select(db.ReviewGroup).where(db.ReviewGroup.name == group))
+            if g is None:
+                g = db.ReviewGroup(name=group)
+                s.add(g)
+                s.flush()
+            gid = g.id
+        u = db.User(
+            name=name,
+            role=role,
+            group_id=gid,
+            credential_hash=hash_credential(PASSWORD.format(name)),
+            **fields,
+        )
+        s.add(u)
+        s.flush()
+        return u.public_id, gid
+
+
+def sign_in(name, password=None):
+    client = TestClient(app)
+    got = client.post("/api/session", json={"name": name, "credential": password or PASSWORD.format(name)})
+    assert got.status_code == 200, got.text
+    return client
+
+
+@pytest.fixture
+def world(monkeypatch):
+    atlas = FakeAtlas()
+    monkeypatch.setattr(judgments_api, "atlas", lambda: atlas)
+    ids = {}
+    for name, role, group in (
+        ("甲同学", "student", "第1组"),
+        ("乙同学", "student", "第1组"),
+        ("丙同学", "student", "第2组"),
+        ("张老师", "teacher", "第1组"),
+        ("李老师", "teacher", "第2组"),
+        ("registered", "viewer", None),
+        ("analyst1", "analyst", None),
+        ("reviewer1", "reviewer", None),
+        ("admin", "admin", None),
+    ):
+        ids[name] = make_user(name, role, group)
+    people = {name: sign_in(name) for name in ids}
+    return atlas, ids, people
+
+
+# ---- roles are sets, checked in the back end ---------------------------------------------------
+
+
+def test_only_students_submit_and_label(world):
+    atlas, ids, people = world
+    assert TestClient(app).post("/api/judgments/submit", json=COUNTRY).status_code == 401
+    assert TestClient(app).get("/api/labels/next").status_code == 401
+    for who in ("registered", "analyst1", "reviewer1", "admin", "张老师"):  # no rank is enough; viewer never
+        assert people[who].post("/api/judgments/submit", json=COUNTRY).status_code == 403, who
+        assert people[who].get("/api/labels/next").status_code == 403, who
+        assert people[who].post("/api/labels/7", json={"answer": "same"}).status_code == 403, who
+    assert atlas.subs == [] and atlas.answers == []
+    assert people["甲同学"].post("/api/judgments/submit", json=COUNTRY).json() == {
+        "id": 1,
+        "status": "pending_teacher",
+    }
+    assert people["甲同学"].post("/api/judgments/submit", json=SAME_DRUG).status_code == 200
+    assert people["甲同学"].post("/api/labels/7", json={"answer": "unsure"}).status_code == 200
+    assert people["甲同学"].post("/api/labels/7", json={"answer": "maybe"}).status_code == 422
+
+
+def test_students_and_teachers_only_read_elsewhere(world):
+    atlas, ids, people = world
+    for who in ("甲同学", "张老师"):
+        c = people[who]
+        assert c.get("/api/users").status_code == 403
+        assert (
+            c.post(
+                "/api/judgments/country", json={"org_id": "org:registry_name:x", "country": "CN", "note": "n"}
+            ).status_code
+            == 403
+        )
+        assert c.post("/api/judgments/revoke", json={"judgment_id": 1, "note": "n"}).status_code == 403
+        assert c.post("/api/reviews", json={"action": "set_alert"}).status_code == 403
+        assert c.post("/api/monitor/tick", json={}).status_code == 403
+        assert c.get("/api/options").status_code == 200  # reads like a viewer
+    assert people["甲同学"].get("/api/judgments/group/people").status_code == 403
+    for who in ("registered", "analyst1", "reviewer1"):
+        assert people[who].get("/api/judgments/group/submissions").status_code == 403
+        assert people[who].get("/api/labels/disputes").status_code == 403
+        assert people[who].post("/api/judgments/group/1/approve").status_code == 403
+        assert people[who].post("/api/labels/7/decide", json={"answer": "same"}).status_code == 403
+
+
+def test_a_student_without_a_group_cannot_submit(world):
+    make_user("独行", "student")
+    c = sign_in("独行")
+    assert c.post("/api/judgments/submit", json=COUNTRY).status_code == 403
+
+
+def test_submit_checks_the_content_like_a_direct_judgment(world):
+    atlas, ids, people = world
+    c = people["甲同学"]
+    assert (
+        c.post(
+            "/api/judgments/submit", json={**COUNTRY, "payload": {"org_id": "x", "country": "CN"}}
+        ).status_code
+        == 422
+    )
+    assert c.post("/api/judgments/submit", json={**COUNTRY, "note": ""}).status_code == 422
+    assert (
+        c.post("/api/judgments/submit", json={**COUNTRY, "object_id": "org:registry_name:other"}).status_code
+        == 422
+    )
+    assert c.post("/api/judgments/submit", json={**COUNTRY, "kind": "revoke"}).status_code == 422
+    assert atlas.subs == []
+
+
+# ---- the name never reaches Atlas -----------------------------------------------------------------
+
+
+def test_atlas_gets_account_numbers_never_names_whatever_the_request_says(world):
+    atlas, ids, people = world
+    pid, gid = ids["甲同学"]
+    c = people["甲同学"]
+    c.post(
+        "/api/judgments/submit",
+        json={**COUNTRY, "submitter": "乙同学", "group_id": 2, "by": "张老师", "decided_by": "张老师"},
+    )
+    c.post("/api/labels/7", json={"answer": "same", "labeler": "乙同学", "group_id": 2})
+    c.get("/api/labels/next?labeler=乙同学&group_id=2")
+    c.get("/api/judgments/mine?submitter=乙同学")
+    t = people["张老师"]
+    t.post("/api/judgments/group/1/approve", json={"decided_by": "李老师"})
+    atlas.disputes.append({"item_id": 7, "group_id": ids["张老师"][1]})
+    t.post("/api/labels/7/decide", json={"answer": "different", "decided_by": "李老师"})
+    t.get("/api/judgments/group/submissions")
+    t.get("/api/judgments/group/people")
+    t.get("/api/labels/group")
+    seen = json.dumps(atlas.calls, ensure_ascii=False)
+    for name in ids:
+        assert name not in seen, name
+    create = next(c for c in atlas.calls if c[0] == "create")
+    assert (create[1]["submitter"], create[1]["group_id"], create[2]) == (pid, gid, pid)
+    assert next(c for c in atlas.calls if c[0] == "approve")[1] == {"decided_by": ids["张老师"][0]}
+    assert next(c for c in atlas.calls if c[0] == "decide")[1]["decided_by"] == ids["张老师"][0]
+    assert next(c for c in atlas.calls if c[0] == "answer")[1]["labeler"] == pid
+    assert pid.startswith("u") and len(pid) == 7
+
+
+def test_the_teacher_sees_names_put_back_from_the_account_table(world):
+    atlas, ids, people = world
+    people["甲同学"].post("/api/judgments/submit", json=COUNTRY)
+    rows = people["张老师"].get("/api/judgments/group/submissions").json()["rows"]
+    assert [(r["submitter"], r["submitter_name"], r["note"], r["submitted_at"][:10]) for r in rows] == [
+        (ids["甲同学"][0], "甲同学", "官网在苏州", "2026-12-02")
+    ]
+    mine = people["甲同学"].get("/api/judgments/mine").json()["rows"]
+    assert [r["id"] for r in mine] == [1]
+    assert people["乙同学"].get("/api/judgments/mine").json()["rows"] == []
+
+
+# ---- teachers only their group, admins all -----------------------------------------------------------
+
+
+def test_a_teacher_sees_and_decides_only_the_own_group(world):
+    atlas, ids, people = world
+    people["甲同学"].post("/api/judgments/submit", json=COUNTRY)  # group 1, id 1
+    people["丙同学"].post("/api/judgments/submit", json=SAME_DRUG)  # group 2, id 2
+    g1, g2 = ids["张老师"][1], ids["李老师"][1]
+    assert [r["id"] for r in people["张老师"].get("/api/judgments/group/submissions").json()["rows"]] == [1]
+    assert [r["id"] for r in people["李老师"].get("/api/judgments/group/submissions").json()["rows"]] == [2]
+    assert people["张老师"].get(f"/api/judgments/group/submissions?group={g2}").status_code == 403
+    assert people["张老师"].get(f"/api/judgments/group/people?group={g2}").status_code == 403
+    assert people["张老师"].post("/api/judgments/group/2/approve").status_code == 404
+    assert people["张老师"].post("/api/judgments/group/2/reject", json={"reason": "不对"}).status_code == 404
+    assert people["张老师"].post("/api/labels/9/decide", json={"answer": "same"}).status_code == 404
+    assert all(r["status"] == "pending_teacher" for r in atlas.subs)
+    allrows = people["admin"].get("/api/judgments/group/submissions").json()["rows"]
+    assert sorted(r["id"] for r in allrows) == [1, 2]
+    assert [
+        r["id"] for r in people["admin"].get(f"/api/judgments/group/submissions?group={g1}").json()["rows"]
+    ] == [1]
+    assert people["admin"].post("/api/judgments/group/2/approve").status_code == 200
+    assert atlas.subs[1]["status"] == "approved"
+
+
+def test_approve_and_reject_one_by_one_with_a_reason_and_only_once(world):
+    atlas, ids, people = world
+    for _ in range(2):
+        people["甲同学"].post(
+            "/api/judgments/submit",
+            json=COUNTRY | {"payload": {**COUNTRY["payload"], "org_id": f"org:registry_name:{_}x"}},
+        )
+    t = people["张老师"]
+    assert people["甲同学"].post("/api/judgments/group/1/approve").status_code == 403
+    assert t.post("/api/judgments/group/1/reject", json={}).status_code == 422
+    assert t.post("/api/judgments/group/1/reject", json={"reason": "理由不足"}).json()["status"] == "rejected"
+    assert t.post("/api/judgments/group/1/approve").status_code == 409  # already decided
+    done = t.post("/api/judgments/group/2/approve").json()
+    assert done["status"] == "approved" and done["follow"]["state"] == "none"
+    assert atlas.subs[0]["reject_reason"] == "理由不足"
+    assert atlas.subs[1]["decided_by"] == ids["张老师"][0]
+
+
+def test_people_numbers_per_student(world):
+    atlas, ids, people = world
+    a = people["甲同学"]
+    for i in range(3):
+        a.post(
+            "/api/judgments/submit",
+            json={**COUNTRY, "payload": {**COUNTRY["payload"], "org_id": f"org:registry_name:n{i}"}},
+        )
+    a.post("/api/labels/7", json={"answer": "same"})
+    t = people["张老师"]
+    t.post("/api/judgments/group/1/approve")
+    t.post("/api/judgments/group/2/reject", json={"reason": "r"})
+    got = {p["name"]: p for p in t.get("/api/judgments/group/people").json()["people"]}
+    assert set(got) == {"甲同学", "乙同学"}
+    assert (
+        got["甲同学"]["submitted"],
+        got["甲同学"]["approved"],
+        got["甲同学"]["rejected"],
+        got["甲同学"]["pending"],
+    ) == (3, 1, 1, 1)
+    assert got["甲同学"]["labeled"] == 1 and got["甲同学"]["last_at"] == "2026-12-02T09:00:00Z"
+    assert got["乙同学"]["submitted"] == 0 and got["乙同学"]["last_at"] is None
+    assert {p["name"] for p in people["admin"].get("/api/judgments/group/people").json()["people"]} == {
+        "甲同学",
+        "乙同学",
+        "丙同学",
+    }
+
+
+def test_label_disputes_and_decisions_stay_in_the_group(world):
+    atlas, ids, people = world
+    g1, g2 = ids["张老师"][1], ids["李老师"][1]
+    atlas.disputes += [
+        {"item_id": 7, "group_id": g1, "labeler": ids["甲同学"][0]},
+        {"item_id": 8, "group_id": g2},
+    ]
+    assert [r["item_id"] for r in people["张老师"].get("/api/labels/disputes").json()["rows"]] == [7]
+    assert people["张老师"].get(f"/api/labels/disputes?group={g2}").status_code == 403
+    assert len(people["admin"].get("/api/labels/disputes").json()["rows"]) == 2
+    assert people["张老师"].post("/api/labels/8/decide", json={"answer": "same"}).status_code == 404
+    assert people["张老师"].post("/api/labels/7/decide", json={"answer": "same"}).status_code == 200
+    assert people["admin"].post("/api/labels/8/decide", json={"answer": "same"}).status_code == 200
+    assert people["甲同学"].post("/api/labels/7/decide", json={"answer": "same"}).status_code == 403
+    assert people["甲同学"].get("/api/labels/next").json()["item_id"] == 7
+
+
+# ---- sign-in lock --------------------------------------------------------------------------------------
+
+
+def test_five_wrong_credentials_lock_the_account_for_ten_minutes(world):
+    name = "甲同学"
+    other = TestClient(app)
+    for _ in range(4):
+        assert other.post("/api/session", json={"name": name, "credential": "wrong-wrong"}).status_code == 401
+    assert sign_in(name)  # the right one before the fifth still works and clears the count
+    for _ in range(5):
+        assert other.post("/api/session", json={"name": name, "credential": "wrong-wrong"}).status_code == 401
+    right = {"name": name, "credential": PASSWORD.format(name)}
+    assert other.post("/api/session", json=right).status_code == 429  # locked, even for the right one
+    assert sign_in("乙同学")  # another account is not touched
+    with db.session() as s:
+        u = s.scalar(select(db.User).where(db.User.name == name))
+        assert (
+            timedelta(minutes=9)
+            < u.locked_until.replace(tzinfo=UTC) - datetime.now(UTC)
+            <= timedelta(minutes=10)
+        )
+        u.locked_until = datetime.now(UTC) - timedelta(seconds=1)
+    assert other.post("/api/session", json=right).status_code == 200
+    with db.session() as s:
+        u = s.scalar(select(db.User).where(db.User.name == name))
+        assert (u.failed_logins, u.locked_until) == (0, None)
+
+
+# ---- first sign-in: the initial credential must be changed ----------------------------------------------------
+
+
+def test_the_initial_credential_must_be_changed_before_anything_else(world):
+    make_user("新生", "student", "第1组", must_change_password=True)
+    c = sign_in("新生")
+    me = c.get("/api/session").json()
+    assert (me["role"], me["must_change_password"]) == ("student", True)
+    assert "public_id" not in me and "id" not in me
+    for method, path in (
+        ("get", "/api/options"),
+        ("get", "/api/judgments/mine"),
+        ("get", "/api/labels/next"),
+    ):
+        assert getattr(c, method)(path).status_code == 403, path
+    assert c.post("/api/judgments/submit", json=COUNTRY).status_code == 403
+    old = PASSWORD.format("新生")
+    assert (
+        c.post(
+            "/api/session/change-password",
+            json={"old_credential": "not-it-at-all", "new_credential": "brand-new-pass-9"},
+        ).status_code
+        == 403
+    )
+    assert (
+        c.post(
+            "/api/session/change-password", json={"old_credential": old, "new_credential": old}
+        ).status_code
+        == 422
+    )
+    assert (
+        c.post(
+            "/api/session/change-password", json={"old_credential": old, "new_credential": "short"}
+        ).status_code
+        == 422
+    )
+    assert (
+        c.post(
+            "/api/session/change-password", json={"old_credential": old, "new_credential": "brand-new-pass-9"}
+        ).status_code
+        == 200
+    )
+    assert c.get("/api/session").json()["must_change_password"] is False
+    assert c.get("/api/judgments/mine").status_code == 200
+    assert TestClient(app).post("/api/session", json={"name": "新生", "credential": old}).status_code == 401
+    assert sign_in("新生", "brand-new-pass-9")
+    assert (
+        TestClient(app)
+        .post("/api/session/change-password", json={"old_credential": old, "new_credential": "x" * 9})
+        .status_code
+        == 401
+    )
+
+
+# ---- the owner's import ------------------------------------------------------------------------------------------
+
+
+def write_list(tmp_path, rows, header=True):
+    path = tmp_path / "名单.csv"
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        if header:
+            w.writerow(["账号名", "角色", "组名"])
+        w.writerows(rows)
+    return path
+
+
+ROWS = [
+    ("s1", "student", "第一组"),
+    ("s2", "student", "第一组"),
+    ("t1", "teacher", "第一组"),
+    ("adm2", "admin", ""),
+]
+
+
+def test_import_makes_groups_and_accounts_with_one_time_credentials_in_a_private_file(tmp_path, capsys):
+    out = tmp_path / "vault"
+    ops.import_accounts([str(write_list(tmp_path, ROWS)), "--out-dir", str(out)])
+    shown = capsys.readouterr().out
+    (file,) = list(out.iterdir())
+    assert file.name.startswith("初始口令-") and file.name.endswith(".csv")
+    assert stat.S_IMODE(os.stat(file).st_mode) == 0o600 and stat.S_IMODE(os.stat(out).st_mode) == 0o700
+    got = {r["账号名"]: r for r in csv.DictReader(open(file, encoding="utf-8"))}
+    assert set(got) == {"s1", "s2", "t1", "adm2"} and len({r["初始口令"] for r in got.values()}) == 4
+    assert all(len(r["初始口令"]) >= 12 for r in got.values())
+    assert not any(r["初始口令"] in shown for r in got.values())  # never on the screen
+    assert "新建账号 4 个" in shown
+    with db.session() as s:
+        users = {u.name: u for u in s.scalars(select(db.User))}
+        group = s.scalar(select(db.ReviewGroup))
+        assert group.name == "第一组"
+        assert (users["s1"].role, users["s1"].group_id, users["t1"].group_id, users["adm2"].group_id) == (
+            "student",
+            group.id,
+            group.id,
+            None,
+        )
+        assert all(users[n].must_change_password and users[n].public_id.startswith("u") for n in got)
+        assert len({u.public_id for u in users.values()}) == len(users)
+    c = TestClient(app)
+    assert (
+        c.post("/api/session", json={"name": "s1", "credential": got["s1"]["初始口令"]}).json()[
+            "must_change_password"
+        ]
+        is True
+    )
+    assert c.get("/api/judgments/mine").status_code == 403  # until the credential is changed
+
+
+def test_import_run_twice_changes_nothing_and_a_bad_list_makes_nothing(tmp_path, capsys):
+    out = tmp_path / "vault"
+    listing = str(write_list(tmp_path, ROWS))
+    ops.import_accounts([listing, "--out-dir", str(out)])
+    (file,) = list(out.iterdir())
+    before = file.read_text(encoding="utf-8")
+    with db.session() as s:
+        hashes = {u.name: u.credential_hash for u in s.scalars(select(db.User))}
+    ops.import_accounts([listing, "--out-dir", str(out)])
+    assert "新建账号 0 个" in capsys.readouterr().out.splitlines()[-1]
+    assert file.read_text(encoding="utf-8") == before and list(out.iterdir()) == [file]
+    with db.session() as s:
+        assert {u.name: u.credential_hash for u in s.scalars(select(db.User))} == hashes
+        assert s.scalar(select(func.count()).select_from(db.ReviewGroup)) == 1
+    # one more row: only that one is new, and it is appended to the same file
+    more = str(write_list(tmp_path, [*ROWS, ("s3", "student", "第二组")]))
+    ops.import_accounts([more, "--out-dir", str(out)])
+    assert [r["账号名"] for r in csv.DictReader(open(file, encoding="utf-8"))][-1] == "s3"
+    assert len(file.read_text(encoding="utf-8").splitlines()) == 6
+    bad = str(
+        write_list(
+            tmp_path, [("ok1", "student", "第三组"), ("bad", "boss", "第三组"), ("ok1", "teacher", "")]
+        )
+    )
+    with pytest.raises(SystemExit):
+        ops.import_accounts([bad, "--out-dir", str(out)])
+    with db.session() as s:
+        assert s.scalar(select(db.User).where(db.User.name == "ok1")) is None
+        assert s.scalar(select(db.ReviewGroup).where(db.ReviewGroup.name == "第三组")) is None
+
+
+def test_import_accepts_a_list_without_a_header_line(tmp_path):
+    done = accounts_import.import_accounts(write_list(tmp_path, ROWS[:2], header=False), tmp_path / "v")
+    assert (done["made"], done["kept"], done["groups_made"]) == (2, 0, 1)

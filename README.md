@@ -51,7 +51,7 @@ BioRadar 是覆盖全领域的生物医药情报雷达：产业、融资、监�
 | `bioradar-planner`、`-biocheck`、`-mechevidence` | 三个专业服务 |
 | `bioradar-dev-gateway` | 开发机侧网关，只监听内网（tailscale）地址 8771，把放行清单内的请求转给 18100 |
 
-公网：`http://118.195.140.111:9997` 由公网机 `nj-derp-tencent`（服务 `bioradar-public9997`，文件在 `/opt/bioradar-public9997`，配置 `/etc/bioradar-public9997.json`）提供。它自己托管前端静态文件，只把放行清单内的 GET/HEAD `/api/...` 和 `/health`（以及登录、注册、退出三个 POST）经 dev gateway 转到雷达。公网机上没有库、密钥和写接口。同机的 9998、9999 是别人的，不要动。网关代码和样例配置在 `ops/public9997/`（`dev_gateway.py`、`public_gateway.py`、`relay.py`、`allowlist.py`、`*.example.json`、两个 `.service`）。
+公网：`http://118.195.140.111:9997` 由公网机 `nj-derp-tencent`（服务 `bioradar-public9997`，文件在 `/opt/bioradar-public9997`，配置 `/etc/bioradar-public9997.json`）提供。它自己托管前端静态文件，只把放行清单内的 GET/HEAD `/api/...` 和 `/health`（以及登录、注册、退出、改口令和公网审核的提交/审批 POST，见上节）经 dev gateway 转到雷达。公网机上没有库、密钥和写接口。同机的 9998、9999 是别人的，不要动。网关代码和样例配置在 `ops/public9997/`（`dev_gateway.py`、`public_gateway.py`、`relay.py`、`allowlist.py`、`*.example.json`、两个 `.service`）。
 
 `scripts/radar.sh` 是运维辅助，会读 `~/.config/bioradar/radar.env`，凭据不上命令行也不打印：
 
@@ -63,6 +63,23 @@ scripts/radar.sh biocheck <文件>                 # 把文件 POST 给 BioCheck
 ```
 
 本地从零起一套（Docker）：`make bootstrap`（`.venv`，只按 `uv.lock` 装，需要 uv 0.13.0 和 Python 3.12）→ `make init`（生成 `ops/.env`）→ 编辑 `ops/.env` → `make dev`，网页在 `http://127.0.0.1:15176`。第一次用用户名 `admin` 加 `ops/.env` 里的 `BIORADAR_DEV_CREDENTIAL` 登录，会建出第一个管理员；之后 `POST /api/users` 加人，`PATCH /api/users/admin` 换掉管理员凭据。
+
+## 公网审核：账号、分组与导入
+
+角色：`student`（学生）、`teacher`（老师）、`admin` 之外还有原来的 viewer/analyst/reviewer。学生和老师不在 viewer→admin 那条线上，只读权限同 viewer；能写什么由每个接口自己列出允许的角色（`require_any`），viewer 和自助注册账号永远不能提交。检查全在后端。
+
+- 学生：提交判断（`POST /api/judgments/submit`，只进 Atlas 待审，不改对象）、标注（`/api/labels/next`、`POST /api/labels/{item_id}`）。
+- 老师：只看、只批本组（`/api/judgments/group/...`、`/api/labels/group`、`/api/labels/disputes`）；管理员看全部，可带 `group=`。
+- 转给 Atlas 的提交人、批准人、标注人一律是账号编号 `public_id`（`u` + 6 位十六进制），名字取自登录态，不信请求体；页面上的名字由雷达查账号表换回。
+- 登录连错 5 次锁该账号 10 分钟；初始口令登录后 `must_change_password` 为真，改口令（`POST /api/session/change-password`）之前其他接口都返回 403。
+
+主人建账号（只在内网服务器上跑，测试和开发不替主人建真实账号）：
+
+```
+scripts/radar.sh run bioradar.ops import-accounts 名单.csv [--out-dir 目录]
+```
+
+名单三列（第一行是表头也行）：账号名、角色（student/teacher/admin）、组名（学生和老师填；admin 留空）。程序自动建组、建号，每个新号生成一次性初始口令，标记首次登录必须改。口令只写进 `~/bioradar-accounts/初始口令-日期.csv`（目录 700、文件 600，不进仓库），屏幕上只打印个数。已有的账号不动，重复跑不会重建；名单有错就整份不建。老师所属组就是名单里他那一行的组。账号管理接口不在公网放行清单里。
 
 ## 公网放行清单与换前端包
 

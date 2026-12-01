@@ -26,7 +26,12 @@ def signed_in(name, credential):
 
 def test_the_dev_credential_creates_the_first_admin_and_roles_limit_what_each_person_can_do():
     admin = admin_client()
-    assert admin.get("/api/session").json() == {"signed_in": True, "name": "admin", "role": "admin"}
+    assert admin.get("/api/session").json() == {
+        "signed_in": True,
+        "name": "admin",
+        "role": "admin",
+        "must_change_password": False,
+    }
     for name, role in (("wang", "viewer"), ("li", "analyst")):
         made = admin.post("/api/users", json={"name": name, "role": role, "credential": f"{name}-secret-1"})
         assert made.status_code == 200
