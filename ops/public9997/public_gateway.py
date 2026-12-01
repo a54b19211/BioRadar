@@ -12,6 +12,7 @@ import json
 import logging
 import mimetypes
 import os
+import re
 import sys
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -25,6 +26,9 @@ SECURITY = [
     ("Referrer-Policy", "no-referrer"),
 ]
 PAGES = ("brief", "inventory", "object", "calendar", "login", "register")  # the front end routes the public build has
+# An object page link carries the object's number (drug:dev_code:YL202, sent percent-encoded): it never names a file,
+# it only gets the front end's index.html back, so it may hold ':' and '%' that file paths may not.
+OBJECT_PAGE = re.compile(r"^/object/[A-Za-z0-9_.:%-]{1,300}$")
 
 
 class Handler(relay.Base):
@@ -43,6 +47,11 @@ class Handler(relay.Base):
             return self.send_bytes(200, b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8")
         if self.has_body():
             return self.refuse(400)
+        if OBJECT_PAGE.match(path) and ".." not in path and "%2e" not in path.lower() and "%2f" not in path.lower():
+            file = self.dist.resolve() / "index.html"  # the front end draws the object page itself
+            if not file.is_file():
+                return self.refuse(404)
+            return self.send_bytes(200, file.read_bytes(), "text/html; charset=utf-8", [("Cache-Control", "no-cache"), *SECURITY])
         # /docs, /openapi.json, /redoc and the like are the interface's own pages: never served here.
         if path in ("/docs", "/openapi.json", "/redoc") or not allowlist.RAW_PATH.match(path) or ".." in path:
             return self.refuse(403 if path in ("/docs", "/openapi.json", "/redoc") else 404)

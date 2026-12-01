@@ -305,6 +305,9 @@ def test_public_serves_pages_and_falls_back_to_index(public):
     assert ask(public, "GET", "/brief/2026-11-30")[1] == b"<html>home</html>"
     assert ask(public, "GET", "/object")[1] == b"<html>home</html>"  # M59: a refreshed or shared object page link
     assert ask(public, "GET", "/object/drug:dev_code:YL202")[1] == b"<html>home</html>"
+    assert ask(public, "GET", "/object/drug%3Adev_code%3AYL202")[1] == b"<html>home</html>"
+    for bad in ("/object/%2e%2e/secret.txt", "/object/..%2fsecret.txt", "/object/a/b", "/object/x?y"):
+        assert b"secret" not in ask(public, "GET", bad)[1]
     status, body, r = ask(public, "GET", "/assets/app.js")
     assert status == 200 and body == b"console.log(1)" and "javascript" in r.getheader("Content-Type")
     assert ask(public, "GET", "/assets/missing.js")[0] == 404
