@@ -83,3 +83,12 @@ class Atlas:
         """{track_id, track_version, pull_id, measure, points: [{period, value}]} of the latest snapshot,
         or None (M14)."""
         return self._call("GET", f"/api/tracks/{track_id}/series", params={"measure": measure, "from": start})
+
+    def object_search(self, q):
+        """M59: GET /api/object-page/search?q=: {query, exact, candidates} (read only; 5 second limit)."""
+        return self._call("GET", "/api/object-page/search", params={"q": q}, timeout=5)
+
+    def object_page(self, ref, group=None, cursor=None):
+        """M59: GET /api/object-page/object?ref=: one object's page, or None when Atlas does not know it."""
+        params = {"ref": ref, **({"group": group} if group else {}), **({"cursor": cursor} if cursor else {})}
+        return self._call("GET", "/api/object-page/object", params=params, timeout=8)

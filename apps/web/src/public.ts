@@ -2,7 +2,7 @@
 export const PUBLIC = import.meta.env.VITE_PUBLIC === "1";
 
 // The paths a public build serves (a path and what is under it); sign-in and sign-up stay.
-const PUBLIC_ROOTS = ["/brief", "/inventory", "/calendar", "/login", "/register"];
+const PUBLIC_ROOTS = ["/brief", "/inventory", "/object", "/calendar", "/login", "/register"];
 
 export function publicPath(path: string): boolean {
   return path === "/" || PUBLIC_ROOTS.some((r) => path === r || path.startsWith(`${r}/`));

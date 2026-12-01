@@ -1,0 +1,230 @@
+<script setup lang="ts">
+// 对象页 (M59): one object on one page, read only. Header, all claims (each with its source, dates and how we got
+// it; model-judged ones marked; conflicting ones side by side), timeline, what it is connected to, the cards and
+// lists it is in, and what is not yet matched (the entrance to M60). Nothing on this page edits anything.
+import { computed, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+import { getObjectPage, type ObjClaim, type ObjPage, type ObjSource } from "../api";
+
+const route = useRoute();
+const page = ref<ObjPage | null>(null);
+const items = ref<ObjClaim[]>([]);
+const loading = ref(true);
+const more = ref(false);
+const error = ref("");
+const group = ref<string | null>(null);
+
+const ref_ = computed(() => String(route.params.ref ?? ""));
+const to = (target: string) => `/object/${encodeURIComponent(target)}`;
+const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : "—");
+
+async function load(g: string | null = null) {
+  loading.value = true;
+  error.value = "";
+  try {
+    const got = await getObjectPage(ref_.value, g);
+    if (g === null || !page.value) page.value = got;
+    else page.value = { ...page.value, claims: got.claims };
+    group.value = got.claims.group;
+    items.value = got.claims.items;
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "打不开";
+    page.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+async function next() {
+  const cursor = page.value?.claims.cursor;
+  if (!cursor) return;
+  more.value = true;
+  try {
+    const got = await getObjectPage(ref_.value, group.value, cursor);
+    items.value = [...items.value, ...got.claims.items];
+    if (page.value) page.value.claims.cursor = got.claims.cursor;
+  } finally {
+    more.value = false;
+  }
+}
+watch(ref_, () => load(), { immediate: true });
+
+const sourceLabel = (s: ObjSource) => s.title || "原件";
+</script>
+
+<template>
+  <div v-loading="loading" class="obj">
+    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
+    <template v-if="page">
+      <!-- 头部 -->
+      <section class="head">
+        <el-tag effect="dark" class="kind">{{ page.kind_label }}</el-tag>
+        <h2>{{ page.name }}</h2>
+        <div class="row">
+          <el-tag v-for="f in page.header.flags" :key="f.text" :type="f.tone === 'warn' ? 'warning' : 'info'" effect="plain">{{ f.text }}</el-tag>
+        </div>
+        <p v-if="page.header.aliases.length" class="muted">别名：{{ page.header.aliases.map((a) => a.text).join("、") }}</p>
+        <p v-if="page.header.ids.length" class="muted">
+          <span v-for="i in page.header.ids" :key="i.label + i.value" class="idpair">{{ i.label }} {{ i.value }}</span>
+        </p>
+        <p class="muted">
+          共 {{ page.claims.total }} 条说法：记在它名下 {{ page.claims.own }} 条，别处说到它 {{ page.claims.about }} 条。
+          <router-link to="/object">查别的对象</router-link>
+        </p>
+      </section>
+
+      <!-- 说法 -->
+      <h3>全部说法</h3>
+      <p v-if="!page.claims.groups.length" class="muted">库里还没有关于它的说法。</p>
+      <template v-else>
+        <el-radio-group v-model="group" size="small" @change="(g: string) => load(g)">
+          <el-radio-button v-for="g in page.claims.groups" :key="g.group" :value="g.group">{{ g.label }}（{{ g.count }}）</el-radio-button>
+        </el-radio-group>
+        <div v-for="c in page.claims.conflicts" :key="c.label" class="conflict">
+          <strong>“{{ c.label }}”前后说法不一样，并排放着，没有挑：</strong>
+          <div class="sidebyside">
+            <div v-for="x in c.items" :key="x.claim_id" class="side">
+              <el-tag v-if="x.latest" size="small" type="success">最新</el-tag>
+              <el-tag v-if="x.model_judged" size="small" type="warning" effect="dark">模型判的</el-tag>
+              <div>{{ x.text }}</div>
+              <div class="muted">
+                {{ x.method_label }}；原件日期 {{ day(x.source?.published_at ?? x.source_date) }}；采到 {{ day(x.collected_at) }}
+                <el-link v-if="x.source?.url" :href="x.source.url" target="_blank" type="primary">{{ sourceLabel(x.source) }}</el-link>
+                <span v-else-if="x.source_missing">原件暂时读不到</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <el-table :data="items" size="small" :row-class-name="({ row }: { row: ObjClaim }) => (row.model_judged ? 'model-row' : '')">
+          <el-table-column label="说的是什么" width="150">
+            <template #default="{ row }">
+              {{ row.label }}
+              <div v-if="!row.own && row.about_name" class="muted">
+                说到它的：
+                <router-link v-if="row.about_ref" :to="to(row.about_ref)">{{ row.about_name }}</router-link>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="值" min-width="260">
+            <template #default="{ row }"><span class="text">{{ row.text }}</span></template>
+          </el-table-column>
+          <el-table-column label="出处" min-width="220">
+            <template #default="{ row }">
+              <el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">{{ sourceLabel(row.source) }}</el-link>
+              <span v-else-if="row.source_missing" class="muted">原件暂时读不到</span>
+              <span v-else class="muted">没有原件（程序或人记的）</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="原件日期" width="110">
+            <template #default="{ row }">{{ day(row.source?.published_at ?? row.source_date) }}</template>
+          </el-table-column>
+          <el-table-column label="采到日期" width="110">
+            <template #default="{ row }">{{ day(row.collected_at) }}</template>
+          </el-table-column>
+          <el-table-column label="怎么来的" width="130">
+            <template #default="{ row }">
+              <el-tag v-if="row.model_judged" type="warning" effect="dark" size="small">模型判的</el-tag>
+              <span v-else>{{ row.method_label }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-if="page.claims.cursor" class="row" style="margin-top: 8px">
+          <el-button :loading="more" size="small" @click="next">再看 50 条</el-button>
+        </div>
+      </template>
+
+      <!-- 时间线 -->
+      <h3>时间线</h3>
+      <p v-if="!page.timeline.length" class="muted">没有带日期的记录。</p>
+      <el-timeline v-else>
+        <el-timeline-item v-for="t in page.timeline" :key="t.claim_id + t.date" :timestamp="t.date" placement="top">
+          {{ t.text }}
+          <el-link v-if="t.source?.url" :href="t.source.url" target="_blank" type="primary" style="margin-left: 8px">{{ sourceLabel(t.source) }}</el-link>
+        </el-timeline-item>
+      </el-timeline>
+
+      <!-- 它连着谁 -->
+      <h3>它连着谁</h3>
+      <p v-if="!page.links.length && !page.graph" class="muted">还没有相连的对象。</p>
+      <div v-for="l in page.links" :key="l.kind" class="linkrow">
+        <strong>{{ l.label }}（{{ l.total }}）</strong>
+        <span v-for="i in l.items" :key="i.ref" class="chip"><router-link :to="to(i.ref)">{{ i.name }}</router-link></span>
+        <span v-if="l.total > l.items.length" class="muted">…另有 {{ l.total - l.items.length }} 个</span>
+      </div>
+      <div v-if="page.graph" class="linkrow">
+        <strong>{{ page.graph.from }}</strong>
+        <span v-if="page.graph.targets.length">靶点：{{ page.graph.targets.join("、") }}</span>
+        <span v-if="page.graph.diseases.length">相连的疾病：{{ page.graph.diseases.join("、") }}</span>
+      </div>
+
+      <!-- 相关的卡和清单 -->
+      <h3>相关的卡和清单</h3>
+      <p v-if="!page.related || page.related.cards === null" class="muted">暂时读不到。</p>
+      <template v-else>
+        <p v-if="!page.related.cards.length" class="muted">还没有出过卡。</p>
+        <div v-for="c in page.related.cards" :key="c.id" class="linkrow">
+          <router-link :to="c.week ? `/brief/${c.week}` : '/brief'">{{ c.title }}</router-link>
+          <span class="muted">{{ c.kind }}，{{ c.day }}</span>
+        </div>
+        <p v-if="page.related.weeks?.length" class="muted">出现在这几周的周简报：{{ page.related.weeks.join("、") }}</p>
+        <p class="muted">{{ page.related.overdue ? "它现在在“到期没有动静”的清单里。" : "它不在“到期没有动静”的清单里。" }}</p>
+      </template>
+
+      <!-- 还没对上的 -->
+      <h3>还没对上的</h3>
+      <p v-if="!page.unmatched.length" class="muted">没有。</p>
+      <div v-for="(u, k) in page.unmatched" :key="k" class="linkrow">
+        <el-tag size="small" type="warning" effect="plain">{{ u.kind }}</el-tag>
+        <router-link v-if="u.ref" :to="to(u.ref)">{{ u.text }}</router-link>
+        <span v-else>{{ u.text }}</span>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.head h2 {
+  display: inline-block;
+  margin: 6px 0;
+}
+.kind {
+  margin-right: 8px;
+}
+.idpair {
+  margin-right: 16px;
+}
+.conflict {
+  margin: 12px 0;
+  padding: 10px 14px;
+  background: #fff8e6;
+  border: 1px solid #f0d9a0;
+  border-radius: 6px;
+}
+.sidebyside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+.side {
+  flex: 1 1 280px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #e5e5e5;
+  border-radius: 4px;
+}
+.linkrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 6px 0;
+}
+.chip {
+  padding: 1px 8px;
+  background: #e9f2ef;
+  border-radius: 10px;
+}
+:deep(.model-row) {
+  background: #fff4e0;
+}
+</style>

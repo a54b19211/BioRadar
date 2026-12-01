@@ -15,6 +15,7 @@ const nav = [
   { to: "/monitor", text: "监测", pub: false },
   { to: "/brief", text: "周简报", pub: true },
   { to: "/inventory", text: "数据家底", pub: true },
+  { to: "/object", text: "查对象", pub: true },
   { to: "/calendar", text: "日历", pub: true },
 ].filter((n) => !PUBLIC || n.pub);
 

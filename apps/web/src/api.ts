@@ -756,3 +756,83 @@ export interface InvNumbers {
   cards_ready: number | null;
 }
 export const getInventoryNumbers = () => request<InvNumbers>("GET", "/api/inventory/numbers");
+
+// ---- M59 object page (read only) ------------------------------------------------------------
+
+export interface ObjSource {
+  title: string;
+  url: string | null;
+  published_at: string | null;
+  first_seen_at: string | null;
+}
+export interface ObjCandidate {
+  ref: string;
+  kind: string;
+  kind_label: string;
+  name: string;
+  matched_by: string;
+  claim_count: number;
+}
+export interface ObjSearch {
+  query: string;
+  exact: { ref: string } | null;
+  candidates: ObjCandidate[];
+}
+export interface ObjClaim {
+  claim_id: number;
+  label: string;
+  text: string;
+  own: boolean;
+  about_name: string | null;
+  about_ref: string | null;
+  method_label: string;
+  model_judged: boolean;
+  event_date: string | null;
+  source_date: string | null;
+  collected_at: string | null;
+  source: ObjSource | null;
+  source_missing: boolean;
+}
+export interface ObjConflict {
+  label: string;
+  items: (Omit<ObjClaim, "own" | "about_name" | "about_ref"> & { latest: boolean })[];
+}
+export interface ObjPage {
+  ref: string;
+  kind: string;
+  kind_label: string;
+  name: string;
+  header: {
+    aliases: { text: string }[];
+    ids: { label: string; value: string }[];
+    flags: { text: string; tone: "warn" | "info" }[];
+    merged: { name: string }[];
+  };
+  claims: {
+    total: number;
+    own: number;
+    about: number;
+    groups: { group: string; label: string; count: number; own: number; about: number }[];
+    group: string | null;
+    items: ObjClaim[];
+    conflicts: ObjConflict[];
+    cursor: number | null;
+  };
+  timeline: { date: string; kind: string; text: string; claim_id: number; source: ObjSource | null; ref: string | null }[];
+  links: { kind: string; label: string; total: number; items: { ref: string; name: string }[] }[];
+  graph: { from: string; targets: string[]; diseases: string[] } | null;
+  unmatched: { kind: string; text: string; ref: string | null }[];
+  related?: {
+    cards: { id: string; day: string; week: string | null; kind: string; title: string }[] | null;
+    weeks: string[] | null;
+    overdue: boolean | null;
+  };
+  took_ms: number;
+}
+export const searchObjects = (q: string) =>
+  request<ObjSearch>("GET", `/api/object-page/search?q=${encodeURIComponent(q)}`);
+export const getObjectPage = (ref: string, group?: string | null, cursor?: number | null) =>
+  request<ObjPage>(
+    "GET",
+    `/api/object-page/page?ref=${encodeURIComponent(ref)}${group ? `&group=${encodeURIComponent(group)}` : ""}${cursor ? `&cursor=${cursor}` : ""}`,
+  );

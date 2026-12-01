@@ -19,6 +19,8 @@ const router = createRouter({
     { path: "/brief", component: () => import("./pages/BriefPage.vue") },
     { path: "/brief/:week", component: () => import("./pages/BriefPage.vue") },
     { path: "/calendar", component: () => import("./pages/CalendarPage.vue") },
+    { path: "/object", component: () => import("./pages/ObjectSearchPage.vue") },
+    { path: "/object/:ref", component: () => import("./pages/ObjectPage.vue") },
     { path: "/inventory", component: () => import("./pages/InventoryPage.vue") },
     { path: "/inventory/:id", component: () => import("./pages/InventoryPage.vue") },
     { path: "/:rest(.*)*", redirect: "/" },
