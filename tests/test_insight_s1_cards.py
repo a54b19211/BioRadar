@@ -400,8 +400,8 @@ def test_why_object_sponsor_events_and_the_fixed_last_line():
     assert out[2] == "申办方：江苏某药（登记库类别 企业）；中国机构（模型判定）"
     assert out[3:] == [cards.WHY_LAST]
     assert (
-        cards.WHY_LAST == "目前只按四条判断份量：关键试验、合作方有跨国药企、江苏有试验点、走出去；"
-        "监管认定、授权交易、企业属地这三条还没接上。"
+        cards.WHY_LAST == "目前只按五条判断份量：关键试验、合作方有跨国药企、江苏有试验点、走出去、监管认定；"
+        "授权交易、企业属地这两条还没接上。"
     )
     reviewed = sig(
         [],

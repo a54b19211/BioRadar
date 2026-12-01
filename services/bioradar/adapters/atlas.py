@@ -53,6 +53,11 @@ class Atlas:
         """M20: every CDE list entry of one acceptance number: {regulatory: [...]} or None."""
         return self._call("GET", f"/api/objects/applications/{accept_no}/regulatory")
 
+    def drug_regulatory(self, object_id):
+        """M22: GET /api/objects/drugs/{object_id}/regulatory: {regulatory: [the CDE list entries naming
+        this drug]}, or None when Atlas does not know the drug."""
+        return self._call("GET", f"/api/objects/drugs/{object_id}/regulatory")
+
     def first_phase3(self, nct):
         """M11: the suspected first phase 3 of the trial's drug x indication pairs (Atlas asks the official
         registry and keeps the answer 30 days); None when Atlas does not know the trial."""

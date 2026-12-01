@@ -95,8 +95,8 @@ DRUG_TEXT = (("DRUG", "药物"), ("BIOLOGICAL", "生物制品"), ("GENETIC", "�
 COUNTRY_METHOD = {"model": "模型判定", "model_sites": "模型判定（带试验点国家）", "reviewed": "已复核"}
 MODEL_METHODS = ("model", "model_sites")
 WHY_LAST = (
-    "目前只按四条判断份量：关键试验、合作方有跨国药企、江苏有试验点、走出去；"
-    "监管认定、授权交易、企业属地这三条还没接上。"
+    "目前只按五条判断份量：关键试验、合作方有跨国药企、江苏有试验点、走出去、监管认定；"
+    "授权交易、企业属地这两条还没接上。"
 )
 GAP_GAP = "两版登记更新相隔 {days} 天，变化具体发生在其间哪一天，登记库接口不提供。"
 GAP_MODEL = "申办方国家是模型判定，未经人工复核。"
@@ -592,6 +592,36 @@ def _abroad_line(facts: dict, trial: dict) -> str:
     return f"走出去：试验点含 {names}{more}"
 
 
+def _reg_words(row: dict) -> str:
+    """One evidence row of the regulatory weight in the site's words: 突破性治疗品种，已纳入."""
+    return f"{zh('reg_list', row.get('list'))}，{zh('reg_stage', row.get('stage'))}"
+
+
+def _reg_text(gate: dict) -> str:
+    seen: list[str] = []
+    for row in (gate or {}).get("regulatory") or []:
+        words = _reg_words(row)
+        if words not in seen:
+            seen.append(words)
+    return f"监管认定（{'；'.join(seen)}）" if seen else "监管认定"
+
+
+def _reg_line(signal: dict) -> str:
+    """The evidence line of the weight, written by the program from the gate's rows (the list entry is in
+    Atlas: regulatory:cde_list:...). The lists are given per indication, not necessarily this trial's."""
+    rows = (signal.get("gate") or {}).get("regulatory") or []
+    parts = [
+        f"{r.get('drug')} {r.get('list_date')} {zh('reg_list', r.get('list'))}"
+        f"（按研发代号对上，{zh('reg_stage', r.get('stage'))}；名单原件 {r.get('regulatory_id')}）"
+        for r in rows
+    ]
+    names = list(dict.fromkeys(zh("reg_list", r.get("list")) for r in rows))
+    return (
+        "监管认定：" + "；".join(parts) + f"。这个药进过{'、'.join(names)}名单"
+        "（名单按适应症给，不一定是这个试验的适应症）。"
+    )
+
+
 def _event_gate_text(e: dict, rule: dict) -> str:
     """One event as the last part of the gate sentence, with the rule's figure."""
     dev = rule["events"]["deviation"]
@@ -625,6 +655,7 @@ def gate_sentence(signal: dict, facts: dict) -> str:
         "mnc_partner": "合作方有跨国药企",
         "jiangsu_site": "江苏有试验点",
         "going_abroad": "走出去（境外有试验点）",
+        "regulatory_designation": _reg_text(signal.get("gate") or {}),
     }
     weights = [weight_text[w] for w in (signal.get("gate") or {}).get("weights") or [] if w in weight_text]
     events = [
@@ -655,6 +686,7 @@ def why(signal: dict, current: dict | None) -> list[str]:
         "mnc_partner": lambda: _mnc_line(facts),
         "jiangsu_site": lambda: _jiangsu_line(facts),
         "going_abroad": lambda: _abroad_line(facts, trial),
+        "regulatory_designation": lambda: _reg_line(signal),
     }
     out += [lines[w]() for w in (signal.get("gate") or {}).get("weights") or [] if w in lines]
     return [*out, WHY_LAST]

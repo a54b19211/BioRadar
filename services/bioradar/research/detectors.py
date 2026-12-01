@@ -312,7 +312,56 @@ def abroad_countries(facts: dict, trial: dict | None, cfg: dict) -> list[str]:
     return [c for c in cfg["countries"] if c in present]
 
 
-def gate(facts: dict, diff: dict, rule: dict, mnc_rule: dict, trial: dict | None = None) -> dict:
+DEV_CODE_PREFIX = "drug:dev_code:"
+
+
+def regulatory_designations(
+    trial: dict | None, event_date, cfg: dict, atlas
+) -> tuple[list[dict], str | None]:
+    """M22-R1: (evidence, check). A test drug of the trial that is a dev_code object and is named by an
+    entry of a CDE list on the rule's lists, at the rule's stage, whose list date is not later than the
+    event date: one evidence row per list (the earliest such entry). Only the dev_code objects count; no
+    name matching. check: "failed" (Atlas could not answer: no weight, and it is not a "no"), else None."""
+    day = str(event_date or "")[:10]
+    test_drugs = (trial or {}).get("test_drugs") or []
+    drugs = [d for d in test_drugs if str(d.get("object_id") or "").startswith(DEV_CODE_PREFIX)]
+    if atlas is None or not drugs or not day:
+        return [], None
+    best: dict[tuple[str, str], dict] = {}
+    for drug in drugs:
+        try:
+            answer = atlas.drug_regulatory(drug["object_id"])
+        except AtlasError:
+            return [], "failed"
+        for item in (answer or {}).get("regulatory") or []:
+            listed = str(item.get("source_date") or "")[:10]
+            if item.get("list") not in cfg["lists"] or item.get("stage") not in cfg["stages"]:
+                continue
+            if not listed or listed > day:  # a list date after the event is not back-written onto it
+                continue
+            row = {
+                "drug": drug.get("name"),
+                "drug_id": drug["object_id"],
+                "list": item["list"],
+                "stage": item["stage"],
+                "list_date": listed,
+                "regulatory_id": item.get("object_id"),
+            }
+            key = (drug["object_id"], item["list"])
+            if key not in best or listed < best[key]["list_date"]:
+                best[key] = row
+    return sorted(best.values(), key=lambda r: (r["list"], r["list_date"], r["drug_id"])), None
+
+
+def gate(
+    facts: dict,
+    diff: dict,
+    rule: dict,
+    mnc_rule: dict,
+    trial: dict | None = None,
+    atlas=None,
+    event_date=None,
+) -> dict:
     """The object gate: a drug, an industry party, and at least one weight."""
     cfg, facts = rule["object_gate"], facts or {}
     w = cfg["weights"]
@@ -325,9 +374,17 @@ def gate(facts: dict, diff: dict, rule: dict, mnc_rule: dict, trial: dict | None
         weights.append("jiangsu_site")
     if abroad_countries(facts, trial, w["going_abroad"]):
         weights.append("going_abroad")
+    reg, reg_check = regulatory_designations(trial, event_date, w["regulatory_designation"], atlas)
+    if reg:
+        weights.append("regulatory_designation")
     is_drug, industry = _is_drug(facts, cfg), _industry(facts, cfg)
     passed = is_drug and industry and bool(weights)
-    return {"is_drug": is_drug, "industry": industry, "weights": weights, "pass": passed}
+    out = {"is_drug": is_drug, "industry": industry, "weights": weights, "pass": passed}
+    if reg:
+        out["regulatory"] = reg
+    if reg_check:
+        out["reg_check"] = reg_check
+    return out
 
 
 def disposition(cls: str, gate_result: dict) -> str:
@@ -435,7 +492,7 @@ def evaluate(
     evts = evts + more
     if not evts:
         return None
-    cls, g = event_class(evts), gate(facts, diff, rule, mnc_rule, trial)
+    cls, g = event_class(evts), gate(facts, diff, rule, mnc_rule, trial, atlas, _event_date(version))
     tags = signal_tags(evts, g)
     return {
         "events": evts,
