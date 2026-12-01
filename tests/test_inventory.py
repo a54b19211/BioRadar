@@ -744,3 +744,15 @@ def test_category_says_complete_when_entries_are_complete_or_latest_only_and_mad
     assert card([done, latest], row("pa", 5), row("pb", 0)) == "还在补"
     real = next(c for c in catalog["categories"] if c["id"] == "made")
     assert card(real["columns"]) == "持续整理中"
+
+
+def test_the_made_by_us_columns_say_ongoing_when_they_hold_a_number_and_not_started_when_not():
+    """12-01 evening: no site total to reconcile against, so 还在补 does not apply to these rows."""
+    catalog = data.load_catalog()
+    real = next(c for c in catalog["categories"] if c["id"] == "made")
+    numbers = {"org": 227, "drug": 5846, "trial": 474, "condition": 370}
+    columns = build.category_columns(real, {}, numbers, NOW, catalog["ui"])
+    assert columns and all(c["status"]["text"] == "持续整理中" for c in columns if c["stored"])
+    assert any(c["stored"] for c in columns)
+    empty = build.category_columns(real, {}, {}, NOW, catalog["ui"])
+    assert all(c["status"]["text"] == "还没开始采" for c in empty)

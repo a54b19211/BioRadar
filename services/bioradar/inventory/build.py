@@ -203,7 +203,7 @@ def atlas_column(column: dict, numbers: dict, ui: dict) -> dict:
         "stored": value if has else 0,
         "table": has,
         "count": st.count_text(value or 0, column.get("unit", "个")),
-        "status": st.status(kind, None),
+        "status": {"kind": st.OK, "text": st.ONGOING} if has else st.status(kind, None),  # no site total to reconcile
         "span": column.get("since_text", ""),
         "fresh": ui["made_fresh"] if has else "计划中",
         "collecting": False,
