@@ -11,7 +11,7 @@ from sqlalchemy import select
 from bioradar import db
 from bioradar.adapters.fabric import Fabric
 from bioradar.config import settings
-from bioradar.research import cards, detectors, overdue
+from bioradar.research import cards, detectors, overdue, s2
 from bioradar.vocab import phase_zh
 
 log = logging.getLogger("bioradar")
@@ -203,6 +203,9 @@ def week_brief(week: date, fabric=None, atlas=None) -> dict:
         ledger = _ledger([s for s in signals if s.disposition == "ledger"])
         withheld = _withheld(sess, [s for s in ordered if s.disposition == "card"])
         ready = _cards(sess, week)
+    s2_cards, s2_listed = s2.week_sections(week)
+    calendar = [*overdue.calendar_of(week, atlas), *s2.calendar_of(week, atlas)]
+    calendar.sort(key=lambda r: (r["due_date"], r.get("nct") or r.get("accept_no") or ""))
     return {
         "week": week.isoformat(),
         "cards": ready,
@@ -213,12 +216,16 @@ def week_brief(week: date, fabric=None, atlas=None) -> dict:
         "coverage": coverage(fabric),
         "overdue_new": overdue.new_of_week(week),
         "overdue_stock": overdue.stock_of(week, atlas),
-        "calendar": overdue.calendar_of(week, atlas),
+        "s2_cards": s2_cards,
+        "s2_listed": s2_listed,
+        "calendar": calendar,
         "counts": {
             "cards": len(ready),
             "listed": len(listed),
             "ledger": sum(len(v) for v in ledger.values()),
             "over_quota": len(over_quota),
             "withheld": len(withheld),
+            "s2_cards": len(s2_cards),
+            "s2_listed": len(s2_listed),
         },
     }

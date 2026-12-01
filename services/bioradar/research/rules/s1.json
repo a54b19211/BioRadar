@@ -1,6 +1,6 @@
 {
   "signal": "S1",
-  "version": "s1.2026-11-30.2",
+  "version": "s1.2026-12-01.1",
   "scope": {"phases": ["PHASE2", "PHASE3"], "jiangsu_site": true},
   "object_gate": {
     "drug_types": ["DRUG", "BIOLOGICAL", "GENETIC"],
@@ -38,5 +38,5 @@
   },
   "reread": {"recent_weeks": 4},
   "order": ["jiangsu", "key_trial", "stopped", "upgrade"],
-  "quota": {"cards_per_week": 8, "urgent_per_day": 2}
+  "quota": {"cards_per_week": 6, "urgent_per_day": 2}
 }

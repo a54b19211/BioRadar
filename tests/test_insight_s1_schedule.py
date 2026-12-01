@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from bioradar import db
-from bioradar.research import brief, cards, overdue, schedule
+from bioradar.research import brief, cards, overdue, s2, schedule
 
 UNITS = Path(__file__).resolve().parents[1] / "ops" / "systemd"
 # Monday 2026-11-30 08:00 Beijing time
@@ -30,9 +30,11 @@ def fakes(monkeypatch):
         cards, "write_urgent", lambda s, now=None: calls.setdefault("urgent", {"ready": 1}), raising=False
     )
 
-    def write_week(s, week, now=None):
+    monkeypatch.setattr(s2, "round_s2", lambda now=None: calls.setdefault("round_s2", {"signals": 1}))
+
+    def write_week(s, week, now=None, signal_type="S1"):
         calls["week"] = week
-        return {"ready": 2}
+        return {"ready": 2} if signal_type == "S1" else {"ready": 1}
 
     monkeypatch.setattr(cards, "write_week", write_week)
     monkeypatch.setattr(overdue, "intake", lambda now=None: calls.setdefault("overdue", {"new": 0}))
@@ -47,7 +49,12 @@ def test_daily_ok(fakes, capsys):
     assert last == {
         "kind": "daily",
         "ok": True,
-        "counts": {"round": {"signals": 3}, "urgent": {"ready": 1}, "overdue": {"new": 0}},
+        "counts": {
+            "round": {"signals": 3},
+            "round_s2": {"signals": 1},
+            "urgent": {"ready": 1},
+            "overdue": {"new": 0},
+        },
     }
     (row,) = runs()
     assert (row.kind, row.ok, row.error) == ("daily", True, None)
@@ -69,7 +76,7 @@ def test_daily_urgent_fails_keeps_round(monkeypatch, fakes, capsys):
     assert row.ok is False
     assert "urgent broke" in row.error
     assert row.finished_at is not None
-    assert row.counts == {"round": {"signals": 3}}
+    assert row.counts == {"round": {"signals": 3}, "round_s2": {"signals": 1}}
 
 
 def test_daily_overdue_fails_keeps_the_s1_steps(monkeypatch, fakes):
@@ -80,7 +87,7 @@ def test_daily_overdue_fails_keeps_the_s1_steps(monkeypatch, fakes):
     out = schedule.run("daily")
     assert out["ok"] is False and "atlas down" in out["error"]
     (row,) = runs()
-    assert row.ok is False and row.counts == {"round": {"signals": 3}, "urgent": {"ready": 1}}
+    assert row.ok is False and row.counts == {"round": {"signals": 3}, "round_s2": {"signals": 1}, "urgent": {"ready": 1}}
 
 
 def test_error_text_is_cut(monkeypatch, fakes):
@@ -93,7 +100,7 @@ def test_error_text_is_cut(monkeypatch, fakes):
 def test_weekly_uses_last_monday(fakes):
     out = schedule.run("weekly", now=MON_8AM)
     assert fakes["week"] == date(2026, 11, 23)
-    assert out["counts"] == {"week": "2026-11-23", "cards": {"ready": 2}}
+    assert out["counts"] == {"week": "2026-11-23", "cards": {"ready": 2}, "cards_s2": {"ready": 1}}
     assert runs()[0].kind == "weekly"
 
 

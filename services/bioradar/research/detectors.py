@@ -365,9 +365,9 @@ def week_of(first_seen_at) -> str:
     return (day - timedelta(days=day.weekday())).isoformat()
 
 
-def _version_params(record_id, cutoff):
+def _version_params(record_id, cutoff, source=SOURCE):
     return {
-        "source_id": SOURCE,
+        "source_id": source,
         "source_record_id": record_id,
         "is_demo": "false",
         "mode": CURRENT,
@@ -375,9 +375,10 @@ def _version_params(record_id, cutoff):
     }
 
 
-def fetch_version(fabric, record_id, version_id, cutoff) -> dict:
-    """The whole version document (facts, source dates, first_seen_at ...)."""
-    return fabric._get(f"/api/fabric/versions/{version_id}", _version_params(record_id, cutoff)) or {}
+def fetch_version(fabric, record_id, version_id, cutoff, source=SOURCE) -> dict:
+    """The whole version document (facts, source dates, first_seen_at ...); `source` is the trials' unless
+    another source's record is asked for (S2 reads the lists of cde_gs and cde_ftjpz)."""
+    return fabric._get(f"/api/fabric/versions/{version_id}", _version_params(record_id, cutoff, source)) or {}
 
 
 def _first_posted(fabric, record_id, version_id, cutoff):

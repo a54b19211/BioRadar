@@ -1,5 +1,5 @@
-"""The one Chinese word table of the site for the registry's codes: phase, trial status, sponsor class and the
-estimated / actual type of a date or a count. The words are written once, in inventory/catalog.json ("vocab",
+"""The one Chinese word table of the site for the registry's codes: phase, trial status, sponsor class, the
+estimated / actual type of a date or a count, and (S2) the CDE list a code stands for and the notice stage. The words are written once, in inventory/catalog.json ("vocab",
 the file the data-holdings page reads); the cards, the weekly brief, the 业务全景 page and /api/vocab all take
 them from here. A code the table does not have is shown as it is."""
 
@@ -7,7 +7,7 @@ from functools import lru_cache
 
 from bioradar.inventory.data import load_catalog, translate
 
-KINDS = ("phase", "status", "sponsor_class", "value_type")
+KINDS = ("phase", "status", "sponsor_class", "value_type", "reg_list", "reg_stage")
 
 
 @lru_cache(maxsize=1)

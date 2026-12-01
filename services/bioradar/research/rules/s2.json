@@ -1,0 +1,22 @@
+{
+  "signal": "S2",
+  "version": "s2.2026-12-01.1",
+  "sources": ["cde_gs", "cde_ftjpz"],
+  "lists": {
+    "突破性治疗品种": "btd",
+    "优先审评品种": "priority",
+    "药品试验数据保护": "data_protection",
+    "附条件批准上市品种": "conditional"
+  },
+  "new_window_days": 30,
+  "stages_new": ["拟纳入（公示中）", "已纳入"],
+  "stage_before": "拟纳入（公示中）",
+  "stage_after": "已纳入",
+  "card_lists": ["btd", "conditional", "priority"],
+  "jiangsu_applicant": {
+    "words": ["江苏", "南京", "无锡", "徐州", "常州", "苏州", "南通", "连云港", "淮安", "盐城", "扬州", "镇江", "泰州", "宿迁"]
+  },
+  "order": ["jiangsu_applicant", "btd", "conditional", "priority"],
+  "quota": {"cards_per_week": 3},
+  "calendar_days": 28
+}

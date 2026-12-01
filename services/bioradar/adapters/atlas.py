@@ -44,6 +44,11 @@ class Atlas:
         """{nct, phase, status, sponsor {object_id, name, country, country_method}, drugs} or None."""
         return self._call("GET", f"/api/objects/trials/{nct}")
 
+    def regulatory(self, list_code, since=None):
+        """M20: GET /api/objects/regulatory?list=&since=: {regulatory: [the CDE list entries]} or None."""
+        params = {"list": list_code, **({"since": since} if since else {})}
+        return self._call("GET", "/api/objects/regulatory", params=params)
+
     def first_phase3(self, nct):
         """M11: the suspected first phase 3 of the trial's drug x indication pairs (Atlas asks the official
         registry and keeps the answer 30 days); None when Atlas does not know the trial."""

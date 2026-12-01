@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { PUBLIC } from "../public";
-import { ApiError, auth, getBrief, markCard, type Brief, type BriefCard, type BriefLine, type MarkValue } from "../api";
+import { ApiError, auth, getBrief, markCard, type Brief, type BriefCard, type S2Card, type BriefLine, type MarkValue } from "../api";
 
 // The marking buttons write to the database: never in the public build, and only for those who may mark.
 const canMark = computed(() => !PUBLIC && (auth.role === "analyst" || auth.role === "admin"));
@@ -25,6 +25,14 @@ const groups: [string, string][] = [
   ["new_registration", "新登记"],
   ["other", "其余"],
 ];
+const listText: Record<string, string> = {
+  btd: "突破性治疗品种",
+  priority: "优先审评品种",
+  data_protection: "药品试验数据保护",
+  conditional: "附条件批准上市品种",
+};
+const s2TagText: Record<string, string> = { jiangsu_applicant: "申请人名称含江苏地名" };
+const calendarText: Record<string, string> = { data_protection_end: "数据保护到期", notice_end: "公示截止" };
 const buttons: [MarkValue, string][] = [
   ["worth", "值得写"],
   ["not_worth", "不值得"],
@@ -105,6 +113,7 @@ const join = (xs: string[] | undefined, sep: string) => (xs && xs.length ? xs.jo
 const weights = (ws: string[]) => (ws.length ? ws.map((w) => weightText[w] ?? w).join("、") : "无");
 const material = (card: BriefCard, id: string) => card.materials.find((m) => m.id === id);
 const lines = (xs: BriefLine[] | undefined) => xs ?? [];
+const s2Material = (card: S2Card, id: string) => card.materials.find((m) => m.id === id);
 
 // Each person's last mark on the card; "none" (withdrawn) is not shown.
 function latestMarks(card: BriefCard) {
@@ -257,6 +266,73 @@ const openGroups = ref<string[]>([]);
         </div>
       </el-card>
 
+      <h2>药审中心名单（{{ brief.s2_cards.length }}）</h2>
+      <el-empty v-if="!brief.s2_cards.length" description="这一周名单上没有出卡的新纳入" />
+      <el-card v-for="card in brief.s2_cards" :key="card.id" class="card" shadow="never">
+        <template #header>
+          <div class="head">
+            <el-tag size="small">{{ listText[card.list] ?? card.list }}</el-tag>
+            <span class="muted">事件日期 {{ card.event_date || "未知" }}</span>
+            <el-tag v-for="t in card.tags" :key="t" size="small" type="warning">{{ s2TagText[t] ?? t }}</el-tag>
+          </div>
+          <div class="muted">初步观点，结论由研究员下</div>
+        </template>
+        <section>
+          <h4>发生了什么</h4>
+          <p v-for="l in lines(card.body.happened)" :key="l.id" class="line">
+            {{ l.text }}
+            <el-popover v-for="c in l.cites" :key="c" placement="bottom" :width="420" trigger="click">
+              <template #reference>
+                <el-link type="primary" underline="never">[{{ c }}]</el-link>
+              </template>
+              <template v-if="s2Material(card, c)">
+                <div class="muted">材料 {{ c }}，版本 {{ s2Material(card, c)!.version_id }}</div>
+                <div v-if="s2Material(card, c)!.url">
+                  <el-link :href="s2Material(card, c)!.url!" target="_blank" type="primary">
+                    原文：官方栏目页（没有单条网址）
+                  </el-link>
+                </div>
+                <pre class="source">{{ s2Material(card, c)!.text }}</pre>
+              </template>
+              <span v-else class="muted">没有找到材料 {{ c }}</span>
+            </el-popover>
+          </p>
+        </section>
+        <section>
+          <h4>为什么值得看</h4>
+          <ul>
+            <li v-for="(w, i) in card.body.why" :key="i">{{ w }}</li>
+          </ul>
+        </section>
+        <section>
+          <h4>反面和缺口</h4>
+          <h5>反面</h5>
+          <ul>
+            <li v-for="(w, i) in card.body.counter" :key="i">{{ w }}</li>
+          </ul>
+          <h5>缺口</h5>
+          <ul>
+            <li v-for="(w, i) in card.body.gaps" :key="i">{{ w }}</li>
+          </ul>
+        </section>
+        <section>
+          <h4>可以往哪写</h4>
+          <p>{{ card.body.direction }}</p>
+        </section>
+        <div class="foot muted">
+          规则版本 {{ card.rules_version }}<template v-if="card.model"> · 模型 {{ card.model }}</template>
+        </div>
+      </el-card>
+
+      <h2>药审中心名单周表（{{ brief.s2_listed.length }}）</h2>
+      <p v-if="!brief.s2_listed.length" class="muted">暂无</p>
+      <el-table v-else :data="brief.s2_listed" size="small">
+        <el-table-column prop="list_zh" label="名单" width="130" />
+        <el-table-column prop="text" label="内容" min-width="320" />
+        <el-table-column prop="event_date" label="日期" width="110" />
+        <el-table-column prop="reason" label="没出卡的原因" min-width="160" />
+      </el-table>
+
       <h2>偏离未过门（{{ brief.listed.length }}）</h2>
       <el-table :data="brief.listed" size="small" empty-text="本周没有">
         <el-table-column label="登记号" width="130">
@@ -385,15 +461,20 @@ const openGroups = ref<string[]>([]);
       <el-table v-else :data="brief.calendar" size="small">
         <el-table-column label="登记号" width="130">
           <template #default="{ row }">
-            <el-link :href="ctgov(row.nct)" target="_blank" type="primary">{{ row.nct }}</el-link>
+            <el-link v-if="row.nct" :href="ctgov(row.nct)" target="_blank" type="primary">{{ row.nct }}</el-link>
+            <span v-else>{{ row.accept_no || "" }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="title" label="标题" min-width="200" />
-        <el-table-column prop="sponsor" label="申办方" min-width="120" />
-        <el-table-column prop="phase" label="阶段" width="90" />
+        <el-table-column label="申办方" min-width="120">
+          <template #default="{ row }">{{ row.sponsor ?? row.holder }}</template>
+        </el-table-column>
+        <el-table-column label="阶段" width="90">
+          <template #default="{ row }">{{ row.phase ?? (row.protection_period ? `保护期 ${row.protection_period}` : "") }}</template>
+        </el-table-column>
         <el-table-column prop="due_date" label="到期日" width="110" />
         <el-table-column label="状态" width="130">
-          <template #default="{ row }">{{ dueKind[row.kind] ?? row.kind }}</template>
+          <template #default="{ row }">{{ row.type ? calendarText[row.type] : (dueKind[row.kind] ?? row.kind) }}</template>
         </el-table-column>
       </el-table>
     </template>

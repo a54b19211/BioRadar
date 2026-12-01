@@ -72,13 +72,15 @@ def current_planner(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def atlas_due_unreachable(monkeypatch):
-    """No test reaches a real Atlas for /api/due (M9); each one that needs it stands in for it itself."""
+    """No test reaches a real Atlas for /api/due (M9) or the CDE lists (M21); each one that needs it stands in for it
+    itself."""
     from bioradar.adapters.atlas import Atlas, AtlasError
 
     def down(self, *args, **kwargs):
         raise AtlasError("unreachable", "tests have no atlas")
 
     monkeypatch.setattr(Atlas, "due", down)
+    monkeypatch.setattr(Atlas, "regulatory", down)  # the S2 calendar (M21) asks Atlas for the CDE lists
 
 
 def record(

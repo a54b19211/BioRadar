@@ -454,6 +454,36 @@ export interface BriefCard {
   nct: string;
   event_date: string | null;
 }
+// S2 (the CDE lists, M21): a card, a row of the weekly table, a calendar row. A card has no registration number: its
+// object is the Atlas regulatory object.
+export interface S2Card extends Omit<BriefCard, "nct"> {
+  object_key: string;
+  list: string;
+}
+export interface S2Row {
+  object_key: string;
+  list: string;
+  list_zh: string;
+  drug_name: string;
+  applicant: string;
+  event_date: string | null;
+  events: string[];
+  text: string;
+  reason: string;
+  tags: string[];
+  url: string | null;
+  same_content_records: number;
+}
+export interface S2CalendarRow {
+  type: "data_protection_end" | "notice_end";
+  due_date: string;
+  title: string;
+  drug_name: string;
+  holder: string;
+  accept_no: string | null;
+  approval_no: string | null;
+  protection_period: string | null;
+}
 export interface BriefTrialRow {
   nct: string;
   title: string;
@@ -516,10 +546,20 @@ export interface Brief {
     last_daily_ok: string | null;
     last_weekly_ok: string | null;
   };
-  counts: { cards: number; listed: number; ledger: number; over_quota: number; withheld: number };
+  counts: {
+    cards: number;
+    listed: number;
+    ledger: number;
+    over_quota: number;
+    withheld: number;
+    s2_cards: number;
+    s2_listed: number;
+  };
+  s2_cards: S2Card[];
+  s2_listed: S2Row[];
   overdue_new: BriefDueRow[];
   overdue_stock: BriefOverdueStock | null;
-  calendar: BriefDueRow[];
+  calendar: (BriefDueRow | S2CalendarRow)[];
 }
 // The stored standing list of silent trials (GET /api/overdue, oldest due date first; a trial the registry has moved
 // on from is cleared and not in it). The weekly brief's count of the current week is read from the same list.

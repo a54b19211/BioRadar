@@ -88,7 +88,10 @@ def test_week_must_be_a_monday_date(client):
     assert get(client, "2026-11-23").status_code == 200
     assert client.get("/api/brief").status_code == 422
     out = get(client, "2026-11-16").json()
-    assert out["counts"] == {"cards": 0, "listed": 0, "ledger": 0, "over_quota": 0, "withheld": 0}
+    assert out["counts"] == {
+        "cards": 0, "listed": 0, "ledger": 0, "over_quota": 0, "withheld": 0, "s2_cards": 0, "s2_listed": 0,
+    }  # fmt: skip
+    assert out["s2_cards"] == [] and out["s2_listed"] == []
     assert out["week"] == "2026-11-16" and set(out["ledger"]) == set(brief.LEDGER_GROUPS)
 
 
@@ -256,6 +259,8 @@ def test_counts_cover_every_section(client):
         "ledger": 1,
         "over_quota": 1,
         "withheld": 1,
+        "s2_cards": 0,
+        "s2_listed": 0,
     }
 
 

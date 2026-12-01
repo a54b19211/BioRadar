@@ -1,7 +1,7 @@
 """Scheduled runs of the insight job (M4): `python -m bioradar.research.schedule daily|weekly`.
 
-daily  = S1 round (intake), then today's urgent cards, then B1 overdue silence (M9).
-weekly = last week's cards (the Monday before this week, Beijing time).
+daily  = S1 round (intake), S2 round (the CDE lists, M21), then today's urgent cards, then B1 overdue silence (M9).
+weekly = last week's cards, S1 and S2 (the Monday before this week, Beijing time).
 Every run leaves one row in insight_runs; a failure sets ok false, keeps the error and exits non-zero."""
 
 import json
@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from bioradar import db
 from bioradar.config import settings
-from bioradar.research import cards, detectors, overdue
+from bioradar.research import cards, detectors, overdue, s2
 
 log = logging.getLogger("bioradar")
 
@@ -24,6 +24,7 @@ def last_monday(now: datetime) -> date:
 
 def _daily(counts: dict, now: datetime) -> None:
     counts["round"] = cards.round_s1()
+    counts["round_s2"] = s2.round_s2(now=now)
     counts["urgent"] = cards.write_urgent(settings(), now=now)
     counts["overdue"] = overdue.intake(now=now)
 
@@ -32,6 +33,7 @@ def _weekly(counts: dict, now: datetime) -> None:
     week = last_monday(now)
     counts["week"] = week.isoformat()
     counts["cards"] = cards.write_week(settings(), week, now=now)
+    counts["cards_s2"] = cards.write_week(settings(), week, now=now, signal_type="S2")
 
 
 JOBS = {"daily": _daily, "weekly": _weekly}

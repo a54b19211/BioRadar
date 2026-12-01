@@ -877,6 +877,17 @@ class Fabric:
         self.complete(items, is_demo=is_demo, mode=CURRENT, cutoff=now)
         return items, max([after] + [item["seq"] or 0 for item in items])
 
+    def changes_raw(self, source, *, is_demo, after=0, limit=100):
+        """The change feed as Fabric gives it: whole version records (facts, source_url, first_seen_at), no
+        cleaning layer attached. For sources whose record is its own structured fields (the CDE lists).
+        Returns (records, the cursor to read from next)."""
+        data = self._get(
+            "/api/fabric/changes",
+            {"source_id": source, "is_demo": str(is_demo).lower(), "after": after, "limit": limit},
+        )
+        items = data["items"]
+        return items, max([after] + [item.get("published_seq") or 0 for item in items])
+
     def head(self, source, *, is_demo):
         """The feed's current last sequence number."""
         data = self._get(

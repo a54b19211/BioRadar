@@ -42,7 +42,12 @@ TRIGGER_TEXT = {
 
 
 def event_text(kind: str) -> str:
-    """An event's Chinese name; a status the table does not know reads as 状态变为 <status in Chinese>."""
+    """An event's Chinese name; a status the table does not know reads as 状态变为 <status in Chinese>. The S2
+    events (a list entry new on a CDE list, a stage change, one more indication) are named by research/s2.py."""
+    if kind.startswith("list_new:") or kind in ("stage_change", "stage_other", "conditional_new_indication"):
+        from bioradar.research import s2
+
+        return s2.event_text(kind)
     return TRIGGER_TEXT.get(kind) or "状态变为 " + zh("status", kind.split(":")[-1])
 
 
@@ -781,8 +786,8 @@ def check(s, draft: CardDraft, mats: list[dict], program: dict | None = None) ->
             "/v4/card",
             {
                 "sentences": sentences,
-                "materials": [{k: v for k, v in m.items() if k != "url"} for m in mats],
-            },  # BioCheck 只收 id、文本等，原文网址留在卡里
+                "materials": [{k: v for k, v in m.items() if k not in ("url", "label")} for m in mats],
+            },  # BioCheck 只收 id、文本等，原文网址和标签留在卡里
             s.service_timeout_seconds,
         )
     result = {**answer, "sentences": [*program.values(), *own.values(), *(answer.get("sentences") or [])]}
@@ -863,7 +868,12 @@ def _versions(s, signal: dict, fabric=None) -> tuple[dict, dict | None]:
 
 
 def _card_for(s, payload: dict, fabric) -> dict:
-    """write_card with the versions fetched; a version Fabric cannot give is a failed card."""
+    """write_card with the versions fetched; a version Fabric cannot give is a failed card. An S2 signal (a
+    CDE list entry) is written by research/s2_cards.py."""
+    if payload.get("signal_type") == "S2":
+        from bioradar.research import s2_cards
+
+        return s2_cards.card_for(s, payload, fabric)
     try:
         current, previous = _versions(s, payload, fabric)
     except Exception as exc:  # any Fabric trouble: this signal's card fails, the week goes on
@@ -972,12 +982,13 @@ def _owed(r: db.InsightSignal, got: list[db.InsightCard]) -> bool:
     return sum(c.status == "failed" for c in got) < MAX_FAILED
 
 
-def _todo(sess, week: date) -> list[db.InsightSignal]:
-    """Card signals up to `week` still owed a card, in rule order: order_key, newer event_date, object_key.
-    An over_quota signal waits for a person (`--only`); it is not picked up here."""
+def _todo(sess, week: date, signal_type: str = "S1") -> list[db.InsightSignal]:
+    """Card signals of one type up to `week` still owed a card, in rule order: order_key, newer event_date,
+    object_key. An over_quota signal waits for a person (`--only`); it is not picked up here."""
     rows = list(
         sess.scalars(
             select(db.InsightSignal).where(
+                db.InsightSignal.signal_type == signal_type,
                 db.InsightSignal.disposition == "card",
                 db.InsightSignal.week <= week,
                 db.InsightSignal.card_state.in_(("queued", "failed")),
@@ -1010,20 +1021,27 @@ def _store(signal_id: str, payload: dict, rules_version: str, card: dict, wk: da
         sess.get(db.InsightSignal, signal_id).card_state = "failed" if card["status"] == "failed" else "done"
 
 
-def _ready_count(sess, wk: date) -> int:
+def _ready_count(sess, wk: date, signal_type: str = "S1") -> int:
+    """The week's ready cards of one signal type (each type has its own quota)."""
     query = select(func.count()).select_from(db.InsightCard)
-    return sess.scalar(query.where(db.InsightCard.week == wk, db.InsightCard.status == "ready")) or 0
+    where = (
+        db.InsightCard.week == wk,
+        db.InsightCard.status == "ready",
+        db.InsightCard.signal_type == signal_type,
+    )
+    return sess.scalar(query.where(*where)) or 0
 
 
-def write_week(s, week, now=None) -> dict:
-    """Cards for the card signals up to `week`, in rule order, until the week holds its quota of ready
-    cards; the signals left over are marked over_quota. No lower bound: zero cards is a normal end."""
+def write_week(s, week, now=None, signal_type: str = "S1") -> dict:
+    """Cards for the card signals of one type up to `week`, in rule order, until the week holds that type's
+    quota of ready cards (rules/<type>.json); the signals left over are marked over_quota. No lower bound:
+    zero cards is a normal end."""
     now = now or datetime.now(UTC)
     wk = date.fromisoformat(week) if isinstance(week, str) else week
-    quota = detectors.rules("s1")["quota"]["cards_per_week"]
+    quota = detectors.rules(signal_type.lower())["quota"]["cards_per_week"]
     with db.session() as sess:
-        made = _ready_count(sess, wk)
-        todo = [(r.id, r.payload, r.rules_version) for r in _todo(sess, wk)]
+        made = _ready_count(sess, wk, signal_type)
+        todo = [(r.id, r.payload, r.rules_version) for r in _todo(sess, wk, signal_type)]
     counts = {"ready": 0, "withheld": 0, "failed": 0, "over_quota": 0}
     fabric = Fabric(s)
     for signal_id, payload, rules_version in todo:
