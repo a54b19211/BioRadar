@@ -552,6 +552,18 @@ export interface TrialView {
     changes: { field: string; old: string | null; new: string | null; old_type?: string | null; new_type?: string | null }[];
   } | null;
 }
+// The newest ready card of one trial (GET /api/trials/{nct}/card); 404 when there is none.
+export interface TrialCard {
+  id: string;
+  nct: string;
+  week: string | null;
+  event_date: string | null;
+  events: string[];
+  tags: string[];
+  body: { happened: BriefLine[] | null; why: string[] | null; counter: string[] | null; gaps: string[] | null; direction: string | null };
+  materials: { id: string; version_id: string; text: string; url?: string | null }[];
+}
+export const getTrialCard = (nct: string) => request<TrialCard>("GET", `/api/trials/${encodeURIComponent(nct)}/card`);
 export const getTrial = (nct: string) => request<TrialView>("GET", `/api/trials/${encodeURIComponent(nct)}`);
 export const getBrief = (week: string) => request<Brief>("GET", `/api/brief?week=${encodeURIComponent(week)}`);
 export const markCard = (id: string, mark: MarkValue) =>

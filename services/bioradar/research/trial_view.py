@@ -145,3 +145,39 @@ def trial_view(nct: str, fabric: Fabric | None = None, now: datetime | None = No
             "previous_first_seen_at": _previous_seen(fabric, nct, diff["from_version_id"], at),
         }
     return out
+
+
+def ready_card(nct: str) -> dict | None:
+    """The newest ready card of this trial (M58): what the 业务全景 page shows under "一张卡是怎么来的". Only what
+    the page needs; None when the trial has no ready card. Read only."""
+    from sqlalchemy import select
+
+    from bioradar import db
+    from bioradar.research import cards
+
+    with db.session() as s:
+        row = s.execute(
+            select(db.InsightCard, db.InsightSignal)
+            .join(db.InsightSignal, db.InsightSignal.id == db.InsightCard.signal_id)
+            .where(
+                db.InsightSignal.object_key == nct,
+                db.InsightCard.status == "ready",
+                db.InsightCard.signal_type == "S1",
+            )
+            .order_by(db.InsightCard.created_at.desc())
+            .limit(1)
+        ).first()
+        if row is None:
+            return None
+        card, sig = row
+        body = card.body or {}
+        return {
+            "id": card.id,
+            "nct": nct,
+            "week": card.week.isoformat() if card.week else None,
+            "event_date": sig.event_date.isoformat() if sig.event_date else None,
+            "events": [cards.event_text(e["kind"]) for e in (sig.payload or {}).get("events") or []],
+            "tags": card.tags,
+            "body": {k: body.get(k) for k in ("happened", "why", "counter", "gaps", "direction")},
+            "materials": card.materials,
+        }

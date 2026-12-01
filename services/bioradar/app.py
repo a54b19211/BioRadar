@@ -1062,6 +1062,21 @@ def vocab_tables():
     return vocab.tables()
 
 
+@app.get("/api/trials/{nct}/card", dependencies=api)
+def trial_card(nct: str):
+    """M58: the newest ready card of one trial, the page's own cut of it (no model, no rules version). 404 when
+    the trial has none. Read only."""
+    from bioradar.research import trial_view
+
+    nct = nct.upper()
+    if not trial_view.NCT.match(nct):
+        raise HTTPException(400, "nct must look like NCT01234567")
+    got = trial_view.ready_card(nct)
+    if got is None:
+        raise HTTPException(404, "no ready card")
+    return got
+
+
 @app.get("/api/overdue", dependencies=api)
 def overdue_list(
     update_kind: str | None = None, stock: bool | None = None, limit: int = 2000, cleared: bool = False

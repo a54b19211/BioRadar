@@ -60,6 +60,9 @@
       ]
     },
     {
+      "path": "/api/trials/{nct}/card"
+    },
+    {
       "path": "/api/vocab"
     },
     {

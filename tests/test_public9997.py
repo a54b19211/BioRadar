@@ -34,6 +34,7 @@ ALLOWED = [
     ("GET", "/api/overdue?stock=true&limit=500"),
     ("GET", "/api/trials/NCT06387069"),
     ("GET", "/api/vocab"),
+    ("GET", "/api/trials/NCT06387069/card"),
 ]
 DENIED = [
     # methods
@@ -66,6 +67,9 @@ DENIED = [
     ("GET", "/api/trials"),
     ("GET", "/api/vocab?kind=status"),
     ("POST", "/api/vocab"),
+    ("POST", "/api/trials/NCT06387069/card"),
+    ("GET", "/api/trials/NCT06387069/card?x=1"),
+    ("GET", "/api/trials/NCT06387069/card/extra"),
     ("GET", "/api/vocab/status"),
     ("GET", "/api/trials/NCT06387069/raw"),
     ("POST", "/api/trials/NCT06387069"),

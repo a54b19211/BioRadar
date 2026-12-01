@@ -10,11 +10,13 @@ import {
   getOverdue,
   getVocab,
   getTrial,
+  getTrialCard,
   type Brief,
   type BriefDueRow,
   type InvHome,
   type InvNumbers,
   type OverdueStockRow,
+  type TrialCard,
   type TrialView,
   type Vocab,
 } from "../api";
@@ -41,22 +43,25 @@ const nums = ref<InvNumbers | null>(null);
 const brief = ref<Brief | null>(null);
 const stock = ref<OverdueStockRow[] | null>(null);
 const vocab = ref<Vocab | null>(null);
+const card = ref<TrialCard | null>(null);
 const trial = ref<TrialView | null>(null);
 const failed = reactive({ home: false, nums: false, brief: false });
 const loaded = ref(false);
 
 onMounted(async () => {
-  const [h, n, b, s, t, v] = await Promise.allSettled([
+  const [h, n, b, s, t, v, k] = await Promise.allSettled([
     getInventory(),
     getInventoryNumbers(),
     getBrief(thisMonday()),
     getOverdue(),
     getTrial(c.s4.part1.nct),
     getVocab(),
+    getTrialCard(c.s4.part1.nct),
   ]);
   if (t.status === "fulfilled") trial.value = t.value;
   if (s.status === "fulfilled") stock.value = s.value;
   if (v.status === "fulfilled") vocab.value = v.value;
+  if (k.status === "fulfilled") card.value = k.value;
   if (h.status === "fulfilled") home.value = h.value;
   else failed.home = true;
   if (n.status === "fulfilled") nums.value = n.value;
@@ -187,6 +192,9 @@ const seenLine = computed(() => {
   if (!at || isNaN(at.getTime())) return "";
   return p1.seen.replace("{date}", new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(at));
 });
+const cd = p1.card;
+const cardFacts = computed(() => (card.value?.body.happened ?? []).filter((l) => l.kind === "fact"));
+const cardTitle = computed(() => (card.value ? cd.title : p1.title));
 const ctgov = (nct: string) => `https://clinicaltrials.gov/study/${nct}`;
 
 const toInventory = () => router.push("/inventory");
@@ -282,7 +290,7 @@ const toInventory = () => router.push("/inventory");
       <h1>{{ c.s4.title }}</h1>
       <div class="two">
         <div v-if="trial" class="panel">
-          <h3>{{ c.s4.part1.title }}</h3>
+          <h3>{{ cardTitle }}</h3>
           <p>
             <strong>{{ trial.nct }}</strong>
           </p>
@@ -310,6 +318,41 @@ const toInventory = () => router.push("/inventory");
           <p>
             <a :href="trial.url" target="_blank" rel="noopener noreferrer">{{ c.s4.part1.link_label }}</a>
           </p>
+          <div v-if="card" class="card">
+            <h4>{{ cd.sub }}</h4>
+            <p class="grey">{{ cd.head }}</p>
+            <p>
+              <strong>{{ card.nct }}</strong
+              ><span v-if="card.event_date" class="grey">　{{ cd.event_date }} {{ card.event_date }}</span>
+              <span v-for="e in card.events" :key="e" class="tag">{{ e }}</span>
+              <span v-for="t in card.tags" :key="t" class="tag">{{ (cd.tags as Record<string, string>)[t] ?? t }}</span>
+            </p>
+            <h5>{{ cd.why }}</h5>
+            <ul>
+              <li v-for="w in card.body.why ?? []" :key="w">{{ w }}</li>
+            </ul>
+            <h5>{{ cd.happened }}</h5>
+            <p v-for="l in cardFacts" :key="l.id" class="line">
+              {{ l.text }}<span v-for="x in l.cites" :key="x" class="grey"> [{{ x }}]</span>
+            </p>
+            <h5>{{ cd.counter }}</h5>
+            <ul>
+              <li v-for="w in card.body.counter ?? []" :key="w">{{ w }}</li>
+            </ul>
+            <h5>{{ cd.gaps }}</h5>
+            <ul>
+              <li v-for="w in card.body.gaps ?? []" :key="w">{{ w }}</li>
+            </ul>
+            <h5 v-if="card.body.direction">{{ cd.direction }}</h5>
+            <p v-if="card.body.direction">{{ card.body.direction }}</p>
+            <h5>{{ cd.materials }}</h5>
+            <ul>
+              <li v-for="m in card.materials" :key="m.id">
+                [{{ m.id }}]
+                <a :href="m.url || ctgov(card.nct)" target="_blank" rel="noopener noreferrer">{{ cd.source_link }}</a>
+              </li>
+            </ul>
+          </div>
         </div>
         <div v-if="example" class="panel">
           <h3>{{ c.s4.part2.title }}</h3>
@@ -530,6 +573,24 @@ h1 {
 }
 .own {
   margin-top: 10px;
+}
+.card {
+  margin-top: 16px;
+  padding-top: 4px;
+  border-top: 1px solid #d6e2dd;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.card h4 {
+  margin: 12px 0 4px;
+}
+.card h5 {
+  margin: 12px 0 2px;
+  color: #113e36;
+}
+.card ul {
+  margin: 0;
+  padding-left: 20px;
 }
 .tag {
   display: inline-block;

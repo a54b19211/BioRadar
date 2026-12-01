@@ -98,6 +98,20 @@
       ],
       "compare_order": ["primary_completion_date", "status", "enrollment"],
       "previous_seen": "上一版是 {date} 采到的",
+      "card": {
+        "title": "一张卡是怎么来的",
+        "sub": "卡上怎么写的",
+        "head": "初步观点，结论由研究员下",
+        "event_date": "事件日期",
+        "tags": { "jiangsu": "涉及江苏", "key_trial": "关键试验", "stopped": "试验停止" },
+        "why": "为什么值得看",
+        "happened": "发生了什么",
+        "counter": "反面",
+        "gaps": "缺口",
+        "direction": "可以往哪写",
+        "materials": "材料原文",
+        "source_link": "官方登记页"
+      },
       "note": "现在只存了一版，下次采集有了第二版才能比。"
     },
     "part2": {
