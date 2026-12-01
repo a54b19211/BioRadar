@@ -151,7 +151,7 @@ def test_all_stores_both_tracks_replaces_the_same_pull_keeps_the_old_and_never_l
 
 
 def test_card_candidates_only_for_the_latest_quarter_and_not_for_the_control():
-    values = [1] * 8 + [10, 12, 3]  # rising is confirmed in the latest judged quarter; the last is provisional
+    values = [1] * 8 + [10, 12, 3]  # rising is confirmed in the latest judged quarter; last is provisional
     out = slow.run_all(
         date(2026, 11, 26), FakeAtlas({"autoimmune_cart": (values, 5), "all_cn_drug": (values, 5)})
     )
