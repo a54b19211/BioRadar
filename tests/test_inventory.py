@@ -100,7 +100,7 @@ def test_unreadable_sources_never_become_errors(monkeypatch):
     monkeypatch.setattr(source.Atlas, "inventory", broken)
     source.CACHE.clear()
     assert (
-        source.read_snapshot()["watches"] == []
+        source.read_snapshot() is None
         and source.read_live() is None
         and source.read_counts() is None
     )
@@ -979,3 +979,31 @@ def test_a_column_of_overlapping_topic_searches_counts_the_shared_source_once():
     got = build.fabric_column(column, rows, NOW, catalog["ui"])
     assert got["stored"] == 10150 and got["count"] == "10,150 篇"
     assert table.totals(column, snap, None) == 10150
+
+# ---- 12-02: fabric unreadable: no cached empty snapshot, no row of zeros ----
+
+
+def test_an_unreadable_fabric_is_not_cached_as_an_empty_snapshot_and_the_page_says_so(monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(source.Fabric, "inventory", broken)
+    assert source.read_snapshot() is None
+    assert source.snapshot().get("unreadable") is True and "snapshot" not in source.CACHE
+    monkeypatch.setattr(source, "live", lambda: None)
+    monkeypatch.setattr(source, "counts", lambda: None)
+    c = TestClient(app)
+    assert c.post("/api/session", json={"credential": settings().dev_credential}).status_code == 200
+    for path in ("/api/inventory", "/api/inventory/trials"):
+        got = c.get(path)
+        assert got.status_code == 503 and got.json()["detail"] == "暂时读不到，稍后刷新"
+
+
+def test_an_empty_answer_is_not_kept_and_the_last_good_snapshot_is_served_when_the_next_read_fails():
+    good = snapshot(row("ct-drug-trials", 5))
+    answers = iter([dict(snapshot()), good, None])
+    assert source.cached("snapshot", lambda: next(answers), None)["watches"] == []
+    assert "snapshot" not in source.CACHE  # an empty answer is not cached
+    assert source.cached("snapshot", lambda: next(answers), None) is good
+    source.CACHE["snapshot"] = (good, 0.0)  # expired; the read now fails
+    assert source.cached("snapshot", lambda: next(answers), None) is good

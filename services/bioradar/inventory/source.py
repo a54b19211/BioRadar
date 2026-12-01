@@ -17,7 +17,7 @@ LIMIT = 5
 logger = logging.getLogger(__name__)
 
 
-def read_snapshot(s: Settings | None = None, client: httpx.Client | None = None) -> dict:
+def read_snapshot(s: Settings | None = None, client: httpx.Client | None = None) -> dict | None:
     s = s or settings()
     try:
         client = client or httpx.Client(base_url=s.fabric_url, timeout=LIMIT)
@@ -30,7 +30,7 @@ def read_snapshot(s: Settings | None = None, client: httpx.Client | None = None)
             return snapshot
     except Exception as exc:  # noqa: BLE001 -- the page opens whatever happened
         logger.warning("inventory snapshot unreadable: %s", type(exc).__name__)
-    return dict(EMPTY_SNAPSHOT)
+    return None  # not readable: never an empty snapshot that looks like a real one (and so never cached as one)
 
 
 def read_live(s: Settings | None = None, client: httpx.Client | None = None) -> dict | None:
@@ -136,14 +136,16 @@ def cached(name: str, read, empty):
     if value is not None and time.monotonic() - at < TTL[name]:
         return value
     fresh = read()
-    if fresh is None or fresh is empty or (name == "snapshot" and not fresh.get("watches") and value):
-        return value if value is not None else fresh
+    if fresh is None or fresh is empty or (name == "snapshot" and not fresh.get("watches")):
+        return value if value is not None else fresh  # an empty or unreadable answer is not kept for a minute
     CACHE[name] = (fresh, time.monotonic())
     return fresh
 
 
 def snapshot() -> dict:
-    return cached("snapshot", read_snapshot, EMPTY_SNAPSHOT) or dict(EMPTY_SNAPSHOT)
+    """The nightly snapshot; when Fabric cannot be read and there is no earlier good one, an empty one marked
+    unreadable (the routes answer 503 for it instead of drawing a row of zeros)."""
+    return cached("snapshot", read_snapshot, EMPTY_SNAPSHOT) or {**EMPTY_SNAPSHOT, "unreadable": True}
 
 
 def live() -> dict | None:

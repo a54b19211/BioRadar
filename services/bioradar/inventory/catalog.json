@@ -25,6 +25,7 @@
   "empty_more": "这一段里没有这个栏目的记录，点“下一页”继续往后找",
   "unknown_drug": "未识别",
   "unreadable": "暂时读不到",
+  "unreadable_retry": "暂时读不到，稍后刷新",
   "by_category": "八类家底",
   "by_category_hint": "横条是这一类占全部原件的多少",
   "back": "← 返回总览",

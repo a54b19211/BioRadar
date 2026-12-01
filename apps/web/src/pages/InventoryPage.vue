@@ -131,7 +131,7 @@ const sampleOf = (s: InvSample) => s;
 
 <template>
   <div class="inv">
-    <p v-if="failed && !home && !page" class="muted pad">{{ UNREADABLE }}</p>
+    <p v-if="failed && !home && !page" class="muted pad">{{ UNREADABLE }}，稍后刷新</p>
 
     <!-- overview -->
     <template v-if="!categoryId && home">

@@ -16,10 +16,19 @@ from bioradar.inventory.privacy import strip_contacts
 router = APIRouter(prefix="/api/inventory")
 
 
+def readable_snapshot() -> dict:
+    """The snapshot, or 503: Fabric could not be read and nothing earlier is kept. The page keeps what it shows and says
+    so; it never draws a row of zeros."""
+    snap = source.snapshot()
+    if snap.get("unreadable"):
+        raise HTTPException(503, load_catalog()["ui"]["unreadable_retry"])
+    return snap
+
+
 @router.get("")
 def inventory_overview():
     now = datetime.now(timezone.utc)
-    return build.public(build.overview(source.snapshot(), source.live(), source.counts(), now))
+    return build.public(build.overview(readable_snapshot(), source.live(), source.counts(), now))
 
 
 @router.get("/numbers")
@@ -77,7 +86,7 @@ def inventory_category(category_id: str):
     plans = build.date_plans(category) if category else []
     page = build.category_page(
         category_id,
-        source.snapshot(),
+        readable_snapshot(),
         source.live(),
         source.counts(),
         now,
