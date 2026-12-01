@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { login } from "../api";
+import { PUBLIC } from "../public";
 
 const router = useRouter();
 const name = ref("");
@@ -32,6 +33,7 @@ async function submit() {
       <el-button type="primary" native-type="submit" :loading="busy" :disabled="!name.trim() || !credential"
         >登录</el-button
       >
+      <RouterLink v-if="PUBLIC" to="/register" style="margin-left: 16px">没有账号，去注册</RouterLink>
     </el-form>
   </el-card>
 </template>

@@ -6,6 +6,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/login", component: () => import("./pages/LoginPage.vue") },
+    { path: "/register", component: () => import("./pages/RegisterPage.vue") },
     { path: "/", component: () => import("./pages/OverviewPage.vue") },
     { path: "/ask", component: () => import("./pages/AskPage.vue") },
     {
@@ -27,7 +28,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   // Public build: only the pages that can be talked through; the rest are not reachable even by address.
   if (PUBLIC && !publicPath(to.path)) return "/";
-  if (to.path === "/login") return true;
+  if (to.path === "/login" || to.path === "/register") return true;
   if (auth.signedIn === null) await checkSession().catch(() => {}); // backend down: show the login page
   return auth.signedIn ? true : "/login";
 });

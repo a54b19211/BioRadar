@@ -39,6 +39,8 @@ class Handler(relay.Base):
     def static(self, path: str):
         if self.command not in allowlist.METHODS:
             return self.refuse(405)
+        if path == "/robots.txt":
+            return self.send_bytes(200, b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8")
         if self.has_body():
             return self.refuse(400)
         # /docs, /openapi.json, /redoc and the like are the interface's own pages: never served here.

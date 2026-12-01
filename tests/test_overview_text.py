@@ -6,8 +6,8 @@ import re
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / "apps" / "web" / "src"
-RULE_FIGURES = ["13 张", "12 月 1 日"]  # the weekly brief's card cap; the as-of date line
-BANNED = ["Fabric", "Atlas", "fabric_", "atlas_", "watch_id", "payload", "verdict", "PostgreSQL", "FastAPI", "Vue",
+RULE_FIGURES = ["12 月 1 日"]  # the as-of date, in the section 5 lead and the graph line
+BANNED = ["说法条数", "Fabric", "Atlas", "fabric_", "atlas_", "watch_id", "payload", "verdict", "PostgreSQL", "FastAPI", "Vue",
           "架构", "模块", "接口", "服务名"]
 
 
@@ -23,7 +23,9 @@ def texts(node):
 
 
 def test_text_file_has_no_figures_but_the_listed_rule_ones():
-    text = " ".join(texts(json.loads((WEB / "content" / "overview.json").read_text(encoding="utf-8"))))
+    # section 4 quotes one registered trial's own record (dates, counts) with its link: a record, not a statistic
+    doc = json.loads((WEB / "content" / "overview.json").read_text(encoding="utf-8"))
+    text = " ".join(texts({k: v for k, v in doc.items() if k != "s4"}))
     for ok in RULE_FIGURES:
         assert ok in text
         text = text.replace(ok, "")
@@ -45,3 +47,10 @@ def test_page_code_has_no_fixed_figures():
     script = code.split("<script setup lang=\"ts\">")[1].split("</script>")[0]
     # literals other than 0 (an empty total) and 1 (an array index) would be a number made up in code
     assert not re.findall(r"(?<![\w.\"'-])[2-9]\d*(?![\w\"'])", re.sub(r"//.*|\"[^\"]*\"", "", script))
+
+
+def test_section_4_has_no_card_word_and_only_the_trial_record_figures():
+    doc = json.loads((WEB / "content" / "overview.json").read_text(encoding="utf-8"))
+    text = " ".join(texts(doc["s4"]))
+    assert "卡" not in text and "1003" not in text
+    assert set(re.findall(r"NCT\d+", text)) == {"NCT06387069", "NCT05686642"}

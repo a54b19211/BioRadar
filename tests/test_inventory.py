@@ -453,7 +453,7 @@ def test_the_window_is_read_only_every_route_is_a_get_and_the_full_text_route_on
     monkeypatch,
 ):
     paths = {p: set(ms) for p, ms in app.openapi()["paths"].items() if p.startswith("/api/inventory")}
-    assert len(paths) == 4 and all(
+    assert len(paths) == 5 and all(
         ms == {"get"} for ms in paths.values()
     )  # overview, category, table rows, full text: reads only
     c = client(monkeypatch)

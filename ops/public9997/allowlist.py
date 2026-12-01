@@ -1,7 +1,7 @@
 """M58-R2: the one allow-list both gateways read. Only what is listed passes; everything else is refused.
 
 A request passes only when ALL of these hold:
-  - the method is GET or HEAD (POST only for an entry that lists it), and a GET/HEAD has no body;
+  - the method is GET or HEAD (POST only for an entry that lists it: sign-in, sign-up, sign-out), and a GET/HEAD has no body;
   - the raw path (before "?") is made of letters, digits and "_ - . /" only: no "%" (so no encoded dots or
     slashes), no "..", no "//", no ";" or "\\";
   - the path equals one listed pattern segment by segment ("{name}" matches exactly one segment of
@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
 METHODS = ("GET", "HEAD")
-WRITES = ("POST",)  # only for an entry that lists it (sign-in, sign-up); none is listed yet
+WRITES = ("POST",)  # only for an entry that lists it (sign-in, sign-up, sign-out)
 RAW_PATH = re.compile(r"^/[A-Za-z0-9_./-]*$")
 PARAM = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_VALUE = 512

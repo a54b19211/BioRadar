@@ -11,7 +11,7 @@ NOW = datetime(2026, 12, 1, 4, 0, tzinfo=timezone.utc)
 def test_nothing_readable_gives_zero_originals_and_unknown_object_numbers():
     got = build.numbers(None, None, None, NOW)
     assert got["originals"] == 0 and got["counts_ok"] is False
-    assert got["objects"] == {} and got["claims"] is None and got["graph"] is None
+    assert got["objects"] == {} and "claims" not in got and got["graph"] is None
     assert "made" not in got["originals_by_category"]  # the made-by-us category is not an original
 
 
@@ -36,4 +36,4 @@ def test_object_claim_and_original_numbers_come_straight_from_the_sources():
     got = build.numbers(snap, None, counts, NOW)
     assert got["originals_by_category"]["trials"] == 7 and got["originals"] == 7
     assert got["objects"] == {"org": 2, "trial": 3}
-    assert got["claims"] == 9 and got["counts_ok"] is True
+    assert got["counts_ok"] is True

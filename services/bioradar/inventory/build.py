@@ -334,7 +334,7 @@ def overview(
 
 def numbers(snapshot: dict | None, live: dict | None, counts: dict | None, now: datetime, catalog=None) -> dict:
     """The plain numbers the 业务全景 page reads (M58): original counts by category, Atlas's object counts,
-    the claim count (the sum of Atlas's per-predicate counts), the graph base when Atlas reports one. A number
+    the graph base when Atlas reports one. A number
     that cannot be read is None; nothing is made up."""
     catalog, snapshot = catalog or load_catalog(), snapshot or EMPTY_SNAPSHOT
     ui, nums, rows = catalog["ui"], atlas_numbers(counts), plan_rows(snapshot, live)
@@ -344,8 +344,6 @@ def numbers(snapshot: dict | None, live: dict | None, counts: dict | None, now: 
             continue
         columns = category_columns(category, rows, nums, now, ui)
         stored[category["id"]] = sum(c["stored"] for c in columns)
-    predicates = (counts or {}).get("predicates")
-    claims = sum(v for v in predicates.values() if isinstance(v, int)) if isinstance(predicates, dict) else None
     kinds = (counts or {}).get("kinds")
     return {
         **reading(live, snapshot),
@@ -353,7 +351,6 @@ def numbers(snapshot: dict | None, live: dict | None, counts: dict | None, now: 
         "originals": sum(stored.values()),
         "originals_by_category": stored,
         "objects": {k: v for k, v in (kinds or {}).items() if isinstance(v, int)},
-        "claims": claims,
         "graph": (counts or {}).get("graph"),
     }
 

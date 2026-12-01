@@ -22,6 +22,9 @@ ALLOWED = [
     ("GET", "/health"),
     ("HEAD", "/health"),
     ("GET", "/api/session"),
+    ("POST", "/api/session"),
+    ("POST", "/api/register"),
+    ("POST", "/api/session/logout"),
     ("GET", "/api/inventory"),
     ("GET", "/api/inventory/numbers"),
     ("GET", "/api/inventory/cde"),
@@ -31,8 +34,17 @@ ALLOWED = [
 ]
 DENIED = [
     # methods
-    ("POST", "/api/session"),
     ("DELETE", "/api/session"),
+    ("POST", "/api/users"),
+    ("PATCH", "/api/users/admin"),
+    ("POST", "/api/analyses"),
+    ("POST", "/api/register/x"),
+    ("POST", "/api/register?x=1"),
+    ("GET", "/api/register"),
+    ("GET", "/api/session/logout"),
+    ("DELETE", "/api/register"),
+    ("POST", "/api/inventory"),
+    ("POST", "/api/brief"),
     ("POST", "/api/cards/abc/mark"),
     ("POST", "/api/monitor/tick"),
     ("PUT", "/api/brief?week=2026-11-30"),
@@ -199,7 +211,7 @@ def test_dev_gateway_relays_listed_and_refuses_the_rest(upstream, dev):
     port = dev()
     assert ask(port, "GET", "/health")[0] == 200
     assert ask(port, "GET", "/api/brief?week=2026-11-30")[0] == 401  # no identity switched on: interface decides
-    for method, target in [("POST", "/api/session"), ("GET", "/api/users"), ("GET", "/docs"), ("DELETE", "/api/session"),
+    for method, target in [("POST", "/api/users"), ("GET", "/api/users"), ("GET", "/docs"), ("DELETE", "/api/session"),
                            ("GET", "/api/inventory/../users"), ("GET", "/api/%75sers")]:
         assert ask(port, method, target, body=b"{}" if method == "POST" else None)[0] in (403, 405)
     assert not any(p in ("/api/users", "/docs") for _, p, _ in Upstream.seen)
@@ -250,8 +262,10 @@ def test_a_post_must_be_small_json_and_only_where_listed(upstream, dev, tmp_path
     assert Upstream.seen == []
 
 
-def test_no_post_is_listed_in_the_shipped_list():
-    assert all(e["methods"] == {"GET", "HEAD"} for e in ENTRIES)
+def test_the_only_posts_in_the_shipped_list_are_sign_in_sign_up_and_sign_out():
+    posts = sorted("/" + "/".join(e["parts"]) for e in ENTRIES if "POST" in e["methods"])
+    assert posts == ["/api/register", "/api/session", "/api/session/logout"]
+    assert all(e["methods"] <= {"GET", "HEAD", "POST"} for e in ENTRIES)
 
 
 def test_only_listed_peers_are_served(upstream, dev):
@@ -294,7 +308,7 @@ def test_public_refuses_docs_methods_and_unlisted_api(public, upstream):
     for target in ("/docs", "/openapi.json", "/redoc"):
         assert ask(public, "GET", target)[0] == 403
     for method in ("POST", "PUT", "DELETE", "PATCH", "OPTIONS"):
-        assert ask(public, method, "/api/session", body=b"{}")[0] in (403, 405)
+        assert ask(public, method, "/api/users", body=b"{}")[0] in (403, 405)
         assert ask(public, method, "/")[0] in (403, 405)
     for target in ("/api/users", "/api/cards/x", "/api/analyses", "/api/inventory/../users", "/api/%75sers", "/internal/x"):
         assert ask(public, "GET", target)[0] in (403, 404)
@@ -322,3 +336,11 @@ def test_public_reports_502_when_upstream_is_down(tmp_path):
         assert ask(port, "GET", "/")[0] == 200  # the page itself does not depend on the upstream
     finally:
         server.shutdown()
+
+
+def test_no_search_engine_indexing(public):
+    status, body, r = ask(public, "GET", "/")
+    assert "noindex" in r.getheader("X-Robots-Tag")
+    status, body, r = ask(public, "GET", "/robots.txt")
+    assert status == 200 and b"Disallow: /" in body
+    assert "noindex" in ask(public, "GET", "/api/session")[2].getheader("X-Robots-Tag")

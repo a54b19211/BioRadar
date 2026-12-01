@@ -1,13 +1,56 @@
 {
-  "note": "Only these (GET and HEAD). Nothing that writes, asks an outside site, or manages/debugs is listed. {x} is one path segment.",
+  "note": "Only these. GET/HEAD read; the only POSTs are sign-in, sign-up and sign-out. Nothing that edits data, asks an outside site, or manages/debugs is listed. {x} is one path segment.",
   "allow": [
-    { "path": "/health" },
-    { "path": "/api/session" },
-    { "path": "/api/inventory" },
-    { "path": "/api/inventory/numbers" },
-    { "path": "/api/inventory/{category}" },
-    { "path": "/api/inventory/{category}/{column}/rows", "query": ["start", "cursor"] },
-    { "path": "/api/inventory/{category}/{column}/value", "query": ["version", "key"] },
-    { "path": "/api/brief", "query": ["week"] }
+    {
+      "path": "/health"
+    },
+    {
+      "path": "/api/session",
+      "methods": [
+        "GET",
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/session/logout",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/register",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/inventory"
+    },
+    {
+      "path": "/api/inventory/numbers"
+    },
+    {
+      "path": "/api/inventory/{category}"
+    },
+    {
+      "path": "/api/inventory/{category}/{column}/rows",
+      "query": [
+        "start",
+        "cursor"
+      ]
+    },
+    {
+      "path": "/api/inventory/{category}/{column}/value",
+      "query": [
+        "version",
+        "key"
+      ]
+    },
+    {
+      "path": "/api/brief",
+      "query": [
+        "week"
+      ]
+    }
   ]
 }

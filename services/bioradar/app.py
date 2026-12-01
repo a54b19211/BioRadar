@@ -161,6 +161,46 @@ def session_state(request: Request):
     return {"signed_in": True, "name": user.name, "role": user.role} if user else {"signed_in": False}
 
 
+class Register(BaseModel):
+    name: str = Field(min_length=1, max_length=80, pattern=r"^[\w.-]+$")
+    credential: str = Field(min_length=8, max_length=200)
+    invite: str = Field(max_length=200)
+
+
+def invite_ok(invite: str) -> bool:
+    """The owner's rule: the first three characters are CPU or cpu, anything may follow. Nothing else is checked."""
+    return invite[:3] in ("CPU", "cpu")
+
+
+@app.post("/api/register")
+def register(body: Register, response: Response):
+    """Self sign-up (M58): a user name, a password of at least 8 characters and the invite. The account is a
+    viewer, always: it reads and nothing more. Only the scrypt hash is stored. Signs the new account in."""
+    if not settings().session_secret:
+        raise HTTPException(503, "BIORADAR_SESSION_SECRET 未配置，不能注册")
+    if not invite_ok(body.invite):
+        raise HTTPException(403, "邀请码不对")
+    if body.name.lower() == "admin":
+        raise HTTPException(409, "用户名已存在")
+    with db.session() as s:
+        if s.scalar(select(db.User).where(db.User.name == body.name)):
+            raise HTTPException(409, "用户名已存在")
+        user = db.User(name=body.name, role="viewer", credential_hash=hash_credential(body.credential))
+        s.add(user)
+        s.flush()
+        token = session_token(user)
+        result = {"signed_in": True, "name": user.name, "role": user.role}
+    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", max_age=SESSION_SECONDS)
+    return result
+
+
+@app.post("/api/session/logout")
+def logout_post(response: Response):
+    """The same as DELETE /api/session, for a gateway that lets only GET and POST through."""
+    response.delete_cookie(COOKIE)
+    return {"signed_in": False}
+
+
 api = [Depends(require("viewer"))]
 app.include_router(inventory_api.router, dependencies=api)  # M55 data-holdings page, read-only
 analyst = [Depends(require("analyst"))]

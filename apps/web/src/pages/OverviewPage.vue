@@ -3,13 +3,32 @@
 // every number is read now from the existing read-only interfaces. Nothing here is a fixed figure.
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
-import { getBrief, getInventory, getInventoryNumbers, type Brief, type InvHome, type InvNumbers } from "../api";
+import {
+  getBrief,
+  getInventory,
+  getInventoryNumbers,
+  type Brief,
+  type BriefDueRow,
+  type InvHome,
+  type InvNumbers,
+} from "../api";
 import { thisMonday } from "../weeks";
 import content from "../content/overview.json";
 
 const router = useRouter();
 const c = content;
 const PENDING = c.pending;
+interface Step {
+  name: string;
+  text: string;
+}
+const step = <T extends Step>(id: string) => c.s3.steps.find((x) => x.id === id) as unknown as T;
+const collect = step<Step & { stat: string; unit: string }>("collect");
+const recognise = step<Step & { kinds: { key: string; name: string }[]; trial_note: string }>("recognise");
+const connect = step<Step & { credit: string; enabled: string; graph: { key: string; name: string }[] }>("connect");
+const write = step<
+  Step & { stat: string; unit: string; no_cards: string; overdue_label: string; overdue_unit: string; overdue_note: string }
+>("write");
 
 const home = ref<InvHome | null>(null);
 const nums = ref<InvNumbers | null>(null);
@@ -32,33 +51,44 @@ const fmt = (v: number | null | undefined): string => {
   if (!loaded.value) return "…";
   return typeof v === "number" ? v.toLocaleString("zh-CN") : c.s3.unreadable;
 };
-const sum = (o: Record<string, number> | undefined, keys: string[]): number | null =>
-  o ? keys.reduce((a, k) => a + (o[k] ?? 0), 0) : null;
 
-const kindKeys = computed(() => Object.keys(c.s3.steps[1].kinds ?? {}));
-const objectsTotal = computed(() => sum(nums.value?.objects, kindKeys.value));
+// 认出来: one count per kind, as Atlas gives them (0 when it gives none)
+const kindList = computed(() =>
+  recognise.kinds.map((k) => ({ key: k.key, name: k.name, n: nums.value ? (nums.value.objects[k.key] ?? 0) : null })),
+);
 const trialOriginals = computed(() => nums.value?.originals_by_category?.trials ?? null);
 const trialObjects = computed(() => (nums.value ? (nums.value.objects.trial ?? 0) : null));
 const trialNote = computed(() =>
-  c.s3.steps[1].trial_note?.replace("{trial_objects}", fmt(trialObjects.value)),
+  recognise.trial_note.replace("{trial_originals}", fmt(trialOriginals.value)).replace("{trial_objects}", fmt(trialObjects.value)),
 );
-const cards = computed(() => (nums.value ? nums.value.cards_ready : null));
 
-const kindList = computed(() =>
-  kindKeys.value.map((k) => ({
-    k,
-    name: (c.s3.steps[1].kinds as Record<string, string>)[k],
-    n: nums.value ? (nums.value.objects[k] ?? 0) : null,
-  })),
-);
-const s4 = c.s4;
-const s5 = c.s5;
+// 连起来: only what the graph counts say; nothing from a rules file
+const graphCounts = computed(() => {
+  const g = nums.value?.graph;
+  if (!g || typeof g !== "object") return null;
+  const found = connect.graph
+    .map((k) => ({ key: k.key, name: k.name, n: (g as Record<string, unknown>)[k.key] }))
+    .filter((k): k is { key: string; name: string; n: number } => typeof k.n === "number");
+  return found.length ? found : null;
+});
+
+const cards = computed(() => (nums.value ? nums.value.cards_ready : null));
+const overdueCount = computed(() => (brief.value?.overdue_stock ? brief.value.overdue_stock.count : brief.value ? 0 : null));
+
+// 4 part 2: the example named in the text file if the weekly brief has it, else the first one it has
+const example = computed<BriefDueRow | null>(() => {
+  const rows = brief.value?.overdue_new ?? [];
+  const wanted = c.s4.part2.prefer;
+  return rows.find((r) => r.nct === wanted) ?? rows[0] ?? null;
+});
+const ctgov = (nct: string) => `https://clinicaltrials.gov/study/${nct}`;
+
 const toInventory = () => router.push("/inventory");
 </script>
 
 <template>
   <div class="overview">
-    <section class="screen" id="s1">
+    <section id="s1" class="screen">
       <h1>{{ c.s1.title }}</h1>
       <p class="headline">{{ c.s1.headline }}</p>
       <ul class="lines">
@@ -76,7 +106,7 @@ const toInventory = () => router.push("/inventory");
       </ul>
     </section>
 
-    <section class="screen clickable" id="s2" @click="toInventory">
+    <section id="s2" class="screen clickable" @click="toInventory">
       <h1>{{ c.s2.title }}</h1>
       <p class="lead">{{ c.s2.lead }}</p>
       <p v-if="failed.home" class="grey">{{ c.s3.unreadable }}</p>
@@ -91,75 +121,123 @@ const toInventory = () => router.push("/inventory");
       <p><el-button type="primary" @click.stop="toInventory">{{ c.s2.enter }}</el-button></p>
     </section>
 
-    <section class="screen" id="s3">
+    <section id="s3" class="screen">
       <h1>{{ c.s3.title }}</h1>
       <div class="steps">
         <div class="step">
-          <h3>{{ c.s3.steps[0].name }}</h3>
-          <p>{{ c.s3.steps[0].text }}</p>
+          <h3>{{ collect.name }}</h3>
+          <p>{{ collect.text }}</p>
           <div class="stat">
-            <b>{{ fmt(nums?.originals) }}</b> {{ c.s3.steps[0].unit }}{{ c.s3.steps[0].stat }}
+            <b>{{ fmt(nums?.originals) }}</b> {{ collect.unit }}{{ collect.stat }}
           </div>
         </div>
         <div class="step">
-          <h3>{{ c.s3.steps[1].name }}</h3>
-          <p>{{ c.s3.steps[1].text }}</p>
-          <div class="stat">
-            {{ c.s3.steps[1].objects_label }} <b>{{ fmt(objectsTotal) }}</b> {{ c.s3.steps[1].objects_unit }}　{{
-              c.s3.steps[1].claims_label
-            }}
-            <b>{{ fmt(nums?.claims) }}</b> {{ c.s3.steps[1].claims_unit }}
-          </div>
-          <div class="sub">
-            <span v-for="k in kindList" :key="k.k">{{ k.name }} {{ fmt(k.n) }}</span>
-          </div>
-          <div class="sub">
-            <span>{{ c.s3.steps[1].trial_originals_label }} {{ fmt(trialOriginals) }}</span>
-            <span>{{ c.s3.steps[1].trial_objects_label }} {{ fmt(trialObjects) }}</span>
-          </div>
+          <h3>{{ recognise.name }}</h3>
+          <p>{{ recognise.text }}</p>
+          <ul class="kinds">
+            <li v-for="k in kindList" :key="k.key">
+              {{ k.name }} <b>{{ fmt(k.n) }}</b>
+            </li>
+          </ul>
           <p class="note">{{ trialNote }}</p>
         </div>
         <div class="step">
-          <h3>{{ c.s3.steps[2].name }}</h3>
-          <p>{{ c.s3.steps[2].text }}</p>
-          <p class="grey">{{ c.s3.steps[2].credit }}</p>
+          <h3>{{ connect.name }}</h3>
+          <p>{{ connect.text }}</p>
+          <ul v-if="graphCounts" class="kinds">
+            <li v-for="g in graphCounts" :key="g.key">
+              {{ g.name }} <b>{{ fmt(g.n) }}</b>
+            </li>
+          </ul>
+          <p v-else-if="loaded" class="note">{{ connect.enabled }}</p>
+          <p class="grey">{{ connect.credit }}</p>
         </div>
         <div class="step">
-          <h3>{{ c.s3.steps[3].name }}</h3>
-          <p>{{ c.s3.steps[3].text }}</p>
+          <h3>{{ write.name }}</h3>
+          <p>{{ write.text }}</p>
           <div class="stat">
-            {{ c.s3.steps[3].stat }} <b>{{ fmt(cards) }}</b> {{ c.s3.steps[3].unit }}
+            {{ write.stat }} <b>{{ fmt(cards) }}</b> {{ write.unit }}
           </div>
-          <div class="sub" v-if="brief">
-            <span>{{ c.s3.steps[3].week_label }} {{ fmt(brief.counts.cards) }} {{ c.s3.steps[3].unit }}</span>
+          <p v-if="loaded && cards === 0" class="note">{{ write.no_cards }}</p>
+          <div class="stat">
+            {{ write.overdue_label }} <b>{{ fmt(overdueCount) }}</b> {{ write.overdue_unit }}
           </div>
-          <p v-if="loaded && cards === 0" class="note">{{ c.s3.steps[3].no_cards }}</p>
+          <p class="grey">{{ write.overdue_note }}</p>
         </div>
       </div>
     </section>
 
-    <section class="screen" id="s4">
-      <h1>{{ s4.title || PENDING }}</h1>
-      <p v-if="s4.intro">{{ s4.intro }}</p>
-      <p v-if="!s4.steps.length" class="pending">{{ PENDING }}</p>
-      <ol v-else class="trail">
-        <li v-for="(st, i) in s4.steps as { title: string; text: string; links?: { label: string; url: string }[] }[]" :key="i">
-          <strong>{{ st.title }}</strong>
-          <p>{{ st.text }}</p>
-          <a v-for="l in st.links ?? []" :key="l.url" :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.label }}</a>
-        </li>
-      </ol>
+    <section id="s4" class="screen">
+      <h1>{{ c.s4.title }}</h1>
+      <div class="two">
+        <div class="panel">
+          <h3>{{ c.s4.part1.title }}</h3>
+          <p>
+            <strong>{{ c.s4.part1.name }}</strong
+            >　{{ c.s4.part1.nct }}
+          </p>
+          <table class="fields">
+            <tr v-for="f in c.s4.part1.fields" :key="f.label" :class="{ watch: f.watch }">
+              <th>{{ f.label }}</th>
+              <td>{{ f.value }}</td>
+              <td class="grey">{{ f.watch ? c.s4.part1.watch_label : "" }}</td>
+            </tr>
+          </table>
+          <p>
+            <a :href="c.s4.part1.url" target="_blank" rel="noopener noreferrer">{{ c.s4.part1.link_label }}</a>
+          </p>
+          <p class="note">{{ c.s4.part1.note }}</p>
+        </div>
+        <div class="panel">
+          <h3>{{ c.s4.part2.title }}</h3>
+          <p>{{ c.s4.part2.text }}</p>
+          <table v-if="example" class="fields">
+            <tr>
+              <th>{{ c.s4.part2.fields.nct }}</th>
+              <td>{{ example.nct }}</td>
+            </tr>
+            <tr>
+              <th>{{ c.s4.part2.fields.title }}</th>
+              <td>{{ example.title }}</td>
+            </tr>
+            <tr>
+              <th>{{ c.s4.part2.fields.sponsor }}</th>
+              <td>{{ example.sponsor }}</td>
+            </tr>
+            <tr>
+              <th>{{ c.s4.part2.fields.phase }}</th>
+              <td>{{ example.phase }}</td>
+            </tr>
+            <tr>
+              <th>{{ c.s4.part2.fields.due }}</th>
+              <td>{{ example.due_date }}</td>
+            </tr>
+            <tr v-if="example.overdue_days !== null">
+              <th>{{ c.s4.part2.fields.days }}</th>
+              <td>{{ example.overdue_days }}</td>
+            </tr>
+            <tr>
+              <th>{{ c.s4.part2.fields.updated }}</th>
+              <td>{{ example.last_update_posted ?? c.s4.part2.never_updated }}</td>
+            </tr>
+          </table>
+          <p v-else-if="loaded" class="pending">{{ c.s3.unreadable }}</p>
+          <p v-if="example">
+            <a :href="ctgov(example.nct)" target="_blank" rel="noopener noreferrer">{{ c.s4.part2.link_label }}</a>
+          </p>
+        </div>
+      </div>
     </section>
 
-    <section class="screen" id="s5">
-      <h1>{{ s5.title }}</h1>
-      <p class="grey">{{ s5.asof }}</p>
+    <section id="s5" class="screen">
+      <h1>{{ c.s5.title }}</h1>
+      <p v-for="line in c.s5.intro" :key="line" class="grey">{{ line }}</p>
       <div class="cols">
-        <div v-for="col in s5.columns" :key="col.name" class="col">
+        <div v-for="col in c.s5.columns" :key="col.name" class="col">
           <h3>{{ col.name }}</h3>
           <p v-if="!col.items.length" class="pending">{{ PENDING }}</p>
           <ul v-else>
-            <li v-for="(it, i) in col.items as string[]" :key="i">{{ it }}</li>
+            <li v-for="it in col.items" :key="it">{{ it }}</li>
           </ul>
         </div>
       </div>
@@ -242,6 +320,7 @@ h1 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
+  counter-reset: step;
 }
 .step {
   background: #fff;
@@ -249,9 +328,6 @@ h1 {
   border-top: 4px solid #1b6958;
   border-radius: 6px;
   padding: 16px;
-}
-.steps {
-  counter-reset: step;
 }
 .step::before {
   counter-increment: step;
@@ -266,39 +342,63 @@ h1 {
   font-size: 15px;
   margin-top: 10px;
 }
-.stat b {
-  font-size: 26px;
+.stat b,
+.kinds b {
+  font-size: 22px;
   color: #113e36;
 }
-.sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  font-size: 13px;
-  color: #4d625b;
-  margin-top: 6px;
+.kinds {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
 }
 .note {
   font-size: 14px;
   color: #7a4b00;
 }
-.cols {
+.two {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+.panel,
 .col {
   background: #fff;
   border: 1px solid #d6e2dd;
   border-radius: 6px;
   padding: 8px 16px 16px;
 }
-.trail li {
-  margin-bottom: 14px;
+.fields {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.fields th {
+  text-align: left;
+  color: #4d625b;
+  padding: 4px 8px 4px 0;
+  white-space: nowrap;
+  vertical-align: top;
+}
+.fields td {
+  padding: 4px 8px 4px 0;
+}
+.fields tr.watch td:first-of-type {
+  font-weight: 700;
+  color: #113e36;
+}
+.cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
 @media (max-width: 900px) {
   .steps,
-  .cols {
+  .cols,
+  .two {
     grid-template-columns: 1fr;
   }
   .cat {

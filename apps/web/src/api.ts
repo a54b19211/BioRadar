@@ -347,8 +347,11 @@ export async function checkSession() {
 export async function login(name: string, credential: string) {
   setSession(await request<SessionState>("POST", "/api/session", { name, credential }));
 }
+export async function register(name: string, credential: string, invite: string) {
+  setSession(await request<SessionState>("POST", "/api/register", { name, credential, invite }));
+}
 export async function logout() {
-  await request("DELETE", "/api/session");
+  await request("POST", "/api/session/logout");
   setSession({ signed_in: false });
 }
 
@@ -651,7 +654,6 @@ export interface InvNumbers {
   originals: number;
   originals_by_category: Record<string, number>;
   objects: Record<string, number>; // Atlas object counts by kind: org, drug, trial, condition, application
-  claims: number | null;
   graph: Record<string, number | null> | null; // the graph base counts when Atlas reports them, else null
   cards_ready: number | null;
 }
