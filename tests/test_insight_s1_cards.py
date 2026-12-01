@@ -226,7 +226,9 @@ def model(monkeypatch):
         return state["draft"], {"model": "fake"}
 
     def post(name, url, token, path, body, timeout):
-        assert all("url" not in m for m in body["materials"])  # BioCheck 不收 url 字段（12-01 重写第一张卡时 422）
+        assert all(
+            "url" not in m for m in body["materials"]
+        )  # BioCheck 不收 url 字段（12-01 重写第一张卡时 422）
         return {
             "sentences": [
                 {"id": x["id"], "verdict": "unsupported" if x["id"] in state["refused"] else "supported"}
@@ -279,14 +281,67 @@ def test_card_gets_program_why_and_gaps_after_the_models(model):
     assert card["materials"][0]["text"].startswith("登记号：NCT1")
 
 
-def test_a_refused_template_fact_withholds_the_card(model):
+def test_template_facts_are_checked_by_the_program_and_not_sent_to_biocheck(model, monkeypatch):
+    sent = []
+    inner = cards.services._post
+    monkeypatch.setattr(
+        cards.services, "_post", lambda *a: (sent.append([x["id"] for x in a[4]["sentences"]]), inner(*a))[1]
+    )
     model["draft"] = draft_of([line("f2")])
-    model["refused"] = {"f1"}
+    model["refused"] = {"f1"}  # BioCheck would refuse it, but it is never asked
     card = cards.write_card(Conf, delay_signal(), {}, PREVIOUS)
-    assert card["status"] == "withheld" and card["check"]["template_fact_rejected"] is True
-    assert [x["id"] for x in card["body"]["happened"]] == ["f2"]  # the body is still given
+    assert sent == [["f2"]] and card["status"] == "ready" and "template_fact_rejected" not in card["check"]
+    own = card["check"]["sentences"][0]
+    assert own["id"] == "f1" and own["verdict"] == cards.PROGRAM_OK
+    assert "primary_completion_date 2028-12-31 → 2031-09-30" in own["reason"]
     model["refused"] = {"f2"}  # a refused model fact only goes away
     assert cards.write_card(Conf, delay_signal(), {}, PREVIOUS)["status"] == "ready"
+
+
+def test_a_template_sentence_that_differs_from_the_diff_withholds_the_card(model):
+    s = delay_signal()
+    s["diff"] = [ch("primary_completion_date", "2028-12-31", "2032-01-01")]  # the event says 2031-09-30
+    model["draft"] = draft_of([line("f2")])
+    card = cards.write_card(Conf, s, {}, PREVIOUS)
+    assert card["status"] == "withheld" and card["check"]["template_fact_rejected"] is True
+    assert [x["id"] for x in card["body"]["happened"]] == ["f2"]  # the body is still given
+    row = next(r for r in card["check"]["sentences"] if r["id"] == "f1")
+    assert row["verdict"] == cards.PROGRAM_NO and "2032-01-01" in row["reason"]
+
+
+def test_status_and_enrollment_sentences_pass_by_the_program(model):
+    s = sig(
+        [ev("status:TERMINATED", "status", "RECRUITING", "TERMINATED")],
+        [
+            ch("status", "RECRUITING", "TERMINATED"),
+            ch("enrollment", 100, 60),
+            ch("enrollment_type", "ESTIMATED", "ACTUAL"),
+        ],
+    )
+    model["draft"] = draft_of([line("f3")])
+    model["refused"] = {"f1", "f2"}
+    card = cards.write_card(Conf, s, {}, PREVIOUS)
+    verdicts = {r["id"]: r["verdict"] for r in card["check"]["sentences"]}
+    assert verdicts["f1"] == verdicts["f2"] == cards.PROGRAM_OK and card["status"] == "ready"
+    assert "试验状态由“招募中”改为“已终止”" in card["body"]["happened"][0]["text"]
+    assert "status 招募中 → 已终止" in card["check"]["sentences"][0]["reason"]
+
+
+def test_inferences_over_template_sentences_are_judged_by_the_program(model, monkeypatch):
+    sent = []
+    inner = cards.services._post
+    monkeypatch.setattr(cards.services, "_post", lambda *a: (sent.append(a[4]["sentences"]), inner(*a))[1])
+    infer = lambda i, uses: cards.Line(id=i, kind="inference", text="可能", uses=uses)  # noqa: E731
+    model["draft"] = draft_of([line("f2")], [infer("i1", ["f1"]), infer("i2", ["f1", "f2"])])
+    card = cards.write_card(Conf, delay_signal(), {}, PREVIOUS)
+    assert [x["id"] for x in card["body"]["logic"]] == ["i1", "i2"]
+    assert [(x["id"], x.get("uses")) for x in sent[0] if x["kind"] == "inference"] == [("i2", ["f2"])]
+    s = delay_signal()
+    s["diff"] = [ch("primary_completion_date", "2028-12-31", "2032-01-01")]
+    model["draft"] = draft_of([line("f2")], [infer("i1", ["f1"])])
+    card = cards.write_card(Conf, s, {}, PREVIOUS)
+    assert card["body"]["logic"] == [] and card["status"] == "withheld"
+    assert next(r for r in card["check"]["sentences"] if r["id"] == "i1")["verdict"] == "bad_inference"
 
 
 def test_the_prompt_tells_actual_below_plan_from_a_cut():
@@ -358,7 +413,9 @@ def test_why_weight_lines_carry_their_evidence():
 def test_why_key_trial_by_randomized_size_uses_the_larger_planned_number_and_unlisted_labels_are_skipped():
     s = sig([], [ch("enrollment", 500, 200)], gate={"pass": True, "weights": ["key_trial", "future_label"]})
     out = cards.why(s, facts_doc(phase=["PHASE2"], enrollment=200))
-    assert out[3] == "关键试验：随机对照，入组 500 人" and len(out) == 5  # gates, object, sponsor, label, last
+    assert (
+        out[3] == "关键试验：随机对照，入组 500 人" and len(out) == 5
+    )  # gates, object, sponsor, label, last
     assert cards.why(sig([], gate={"weights": ["jiangsu_site"]}), facts_doc())[3] == "江苏试验点：0 个"
     assert cards.why(sig([]), None)[1] == "对象：试验，三期"
 

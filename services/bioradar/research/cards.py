@@ -672,27 +672,102 @@ def fixed_gaps(signal: dict, previous: dict | None) -> list[str]:
     return [*out, GAP_SOURCE]
 
 
-def check(s, draft: CardDraft, mats: list[dict]) -> tuple[dict, dict]:
-    """BioCheck /v4/card. Returns (kept draft as dict, the check result). Fact sentences that are not
-    supported are removed, and with them every inference that uses one (PRD 08 9)."""
-    sentences, seen = [], set()
+PROGRAM_OK, PROGRAM_NO = "程序核过", "程序没核过"
+WATCHED_SHOWN = {  # the watched fields of the diff, and how a value of each is written in a template sentence
+    DATE_FIELD: _plain,
+    "status": lambda v: zh("status", _plain(v)),
+    "enrollment": str,
+}
+
+
+def program_check(part: dict, diff: list[dict]) -> tuple[bool, str]:
+    """M16: the program's own check of a sentence it wrote from the two versions' difference, with no model.
+    Passes when every value of the sentence is in the sentence, and for each watched field of the sentence
+    (completion date, status, enrollment) the difference's old and new values are the sentence's values."""
+    missing = [v for v in part["values"] if v not in part["text"]]
+    if missing:
+        return False, f"句子里没有它自己的值：{'、'.join(missing)}"
+    seen = []
+    for field, show in WATCHED_SHOWN.items():
+        change = _change(diff, field) if field in part["fields"] else None
+        if change is None or (field == "enrollment" and not _change(diff, "enrollment")):
+            continue
+        old, new = (show(detectors._value(change.get(k))) for k in ("old_value", "new_value"))
+        if old not in part["values"] or new not in part["values"]:
+            return False, f"{field}：差别里是 {old} → {new}，句子写的和它不一样"
+        seen.append(f"{field} {old} → {new}")
+    basis = "；".join(seen) or "句子的每个值都写在句子里，且和 m1 的差别行同源"
+    return True, f"程序对着两版差别核：{basis}"
+
+
+def program_checks(signal: dict, current: dict | None) -> dict[str, dict]:
+    """f1, f2 … (the template sentences, in the order template_facts writes them) -> the program's verdict."""
+    out = {}
+    for i, part in enumerate(_parts(signal, _facts_of(current)), 1):
+        ok, basis = program_check(part, signal.get("diff") or [])
+        out[f"f{i}"] = {
+            "id": f"f{i}",
+            "verdict": PROGRAM_OK if ok else PROGRAM_NO,
+            "reason": basis,
+            "quote": "",
+        }
+    return out
+
+
+def _own_inference(line: Line, program: dict) -> dict | None:
+    """The verdict of an inference that uses a sentence the program wrote and checked: bad when one of those
+    did not pass, ok when all it uses are such sentences; None when BioCheck has to judge it (the rest of
+    its `uses` are the model's facts)."""
+    bad = next((u for u in line.uses if u in program and program[u]["verdict"] != PROGRAM_OK), None)
+    if bad:
+        reason = f"依据的事实句{bad}程序没核过，引用它的推断句一并不通过"
+        return {"id": line.id, "verdict": "bad_inference", "reason": reason, "quote": ""}
+    if all(u in program for u in line.uses):
+        reason = "标为推断，依据的事实句都是程序写的且程序核过"
+        return {"id": line.id, "verdict": "ok", "reason": reason, "quote": ""}
+    return None
+
+
+def _for_biocheck(draft: CardDraft, program: dict) -> tuple[list[dict], dict]:
+    """(the sentences BioCheck is asked about, the verdicts the program gives itself): a template sentence is
+    not sent, an inference over some is judged here or sent with only the other sentences in `uses`."""
+    sentences, own, seen = [], {}, set()
     for line in [*(x.model_copy(update={"kind": "fact"}) for x in draft.happened), *draft.logic]:
-        if line.id not in seen:  # the model may repeat a happened fact in logic under the same id
-            seen.add(line.id)
-            sentences.append(line.model_dump())
-    result = services._post(
-        "biocheck",
-        s.biocheck_url,
-        s.biocheck_token,
-        "/v4/card",
-        {
-            "sentences": sentences,
-            "materials": [{k: v for k, v in m.items() if k != "url"} for m in mats],
-        },  # BioCheck 只收 id、文本等，原文网址留在卡里
-        s.service_timeout_seconds,
-    )
-    verdict = {r["id"]: r["verdict"] for r in result.get("sentences") or []}
-    good = {k for k, v in verdict.items() if v in ("supported", "ok")}
+        if line.id in seen:  # the model may repeat a happened fact in logic under the same id
+            continue
+        seen.add(line.id)
+        if line.kind == "fact" and line.id in program:
+            continue
+        if line.kind == "inference" and any(u in program for u in line.uses):
+            if verdict := _own_inference(line, program):
+                own[line.id] = verdict
+                continue
+            line = line.model_copy(update={"uses": [u for u in line.uses if u not in program]})
+        sentences.append(line.model_dump())
+    return sentences, own
+
+
+def check(s, draft: CardDraft, mats: list[dict], program: dict | None = None) -> tuple[dict, dict]:
+    """BioCheck /v4/card. Returns (kept draft as dict, the check result). Fact sentences that are not
+    supported are removed, and with them every inference that uses one (PRD 08 9). `program` holds the
+    verdicts of the sentences the program wrote itself (program_checks): those are not sent to BioCheck."""
+    program = program or {}
+    sentences, own = _for_biocheck(draft, program)
+    answer = {"sentences": []}
+    if sentences:
+        answer = services._post(
+            "biocheck",
+            s.biocheck_url,
+            s.biocheck_token,
+            "/v4/card",
+            {
+                "sentences": sentences,
+                "materials": [{k: v for k, v in m.items() if k != "url"} for m in mats],
+            },  # BioCheck 只收 id、文本等，原文网址留在卡里
+            s.service_timeout_seconds,
+        )
+    result = {**answer, "sentences": [*program.values(), *own.values(), *(answer.get("sentences") or [])]}
+    good = {r["id"] for r in result["sentences"] if r["verdict"] in ("supported", "ok", PROGRAM_OK)}
 
     def keep(line):
         return line.id in good and all(u in good for u in line.uses)
@@ -737,7 +812,7 @@ def write_card(s, signal: dict, current: dict | None = None, previous: dict | No
         return {"status": "failed", "body": {}, "check": {"error": call.get("error")}, "materials": mats}
     draft = _with_facts(draft, facts)
     try:
-        body, result = check(s, draft, mats)
+        body, result = check(s, draft, mats, program_checks(signal, current))
     except services.ServiceError as exc:
         return {
             "status": "failed",
