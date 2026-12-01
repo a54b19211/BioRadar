@@ -255,9 +255,9 @@ def test_the_lists_are_consistent_and_hold_no_hard_coded_counts():
     assert data.check_fields(catalog, fields) == []  # every field has name, use, example and where
     columns = [c for _, c in data.all_columns(catalog) if c.get("kind") != "atlas" and c.get("enabled", True)]
     assert (
-        sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 59
-    )  # 56 plans shown, 3 hidden
-    assert len(columns) == 33  # the count on the page is worked out from the list
+        sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 61
+    )  # 58 plans shown, 3 hidden; M55 加了 cde-hymlj、cde-ctr
+    assert len(columns) == 35  # the count on the page is worked out from the list
     shown = build.overview(None, None, None, NOW, catalog)["facts"][1]["value"]
     assert shown == f"{len(columns)} 个"
     urls = {c["id"]: c.get("official_url") for c in columns}
