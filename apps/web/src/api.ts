@@ -782,6 +782,7 @@ export interface ObjClaim {
   claim_id: number;
   label: string;
   text: string;
+  hint?: string | null; // the original wording when the shown text is a translation
   own: boolean;
   about_name: string | null;
   about_ref: string | null;

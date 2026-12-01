@@ -106,6 +106,20 @@ def related(ref: str, links: list) -> dict:
         return {"cards": None, "weeks": None, "overdue": None}
 
 
+def _localize(out: dict) -> dict:
+    """The site's one Chinese country table (bioradar.vocab) for a trial's site countries; the original English
+    list stays as the hover text."""
+    from bioradar import vocab
+
+    for block in ("own", "about"):
+        for item in (out.get("claims", {}).get(block) or {}).get("items", []):
+            parts = item.pop("parts", None)
+            if parts:
+                item["hint"] = "、".join(map(str, parts))
+                item["text"] = "、".join(vocab.zh("country", p) for p in parts)
+    return out
+
+
 def _ref(ref: str) -> str:
     if not REF.match(ref):
         raise HTTPException(422, "对象写法不对")
@@ -140,7 +154,7 @@ def object_page(
         raise HTTPException(503, "暂时打不开") from None
     if got is None:
         raise HTTPException(404, "没有这个对象")
-    out = dict(got)
+    out = _localize(dict(got))
     if block is None:  # the cards and weeks do not change when the reader pages through claims
         out["related"] = related(ref, got.get("links") or [])
     return _clean(out)

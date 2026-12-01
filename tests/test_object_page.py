@@ -110,3 +110,10 @@ def test_cards_block_fails_soft(monkeypatch):
     monkeypatch.setattr(object_page_api, "db", None)  # the cards block cannot read its database
     got = c.get("/api/object-page/page", params={"ref": "drug:dev_code:SHR2017"})
     assert got.status_code == 200 and got.json()["related"]["cards"] is None
+
+
+def test_site_countries_come_in_chinese_with_the_english_as_hint(monkeypatch):
+    page = {"ref": "trial:nct:NCT1", "claims": {"own": {"items": [{"label": "试验点所在国家", "text": "Japan、China", "parts": ["Japan", "China"]}], "groups": []}, "about": {"items": [], "groups": []}}, "links": []}
+    monkeypatch.setattr(Atlas, "object_page", lambda self, ref, block, group, cursor: page)
+    item = client().get("/api/object-page/page", params={"ref": "trial:nct:NCT1"}).json()["claims"]["own"]["items"][0]
+    assert item["text"] == "日本、中国" and item["hint"] == "Japan、China" and "parts" not in item

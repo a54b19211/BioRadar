@@ -20,6 +20,14 @@ const ref_ = computed(() => String(route.params.ref ?? ""));
 const to = (target: string) => `/object/${encodeURIComponent(target)}`;
 const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : "—");
 const sourceLabel = (s: ObjSource) => s.title || "原件";
+// When every row of a table comes from the same original, say so once above the table and keep the column short.
+const same = (items: ObjClaim[] | undefined) => {
+  const first = items?.[0]?.source;
+  return first?.url && items!.length > 1 && items!.every((i) => i.source?.url === first.url) ? first : null;
+};
+const commonOwn = computed(() => same(own.value?.items));
+const commonAbout = computed(() => same(about.value?.items));
+const short = computed(() => (page.value?.kind === "trial" ? "登记原件" : "原件"));
 const timeline = computed(() => (allTimeline.value ? page.value?.timeline : page.value?.timeline.slice(0, TIMELINE_SHOWN)) ?? []);
 
 async function load() {
@@ -104,26 +112,27 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
               <el-tag v-if="x.model_judged" size="small" type="warning" effect="dark">模型判的</el-tag>
               <div>{{ x.text }}</div>
               <div class="muted">
-                {{ x.method_label }}；原件日期 {{ day(x.source?.published_at ?? x.source_date) }}；采到 {{ day(x.collected_at) }}
-                <el-link v-if="x.source?.url" :href="x.source.url" target="_blank" type="primary">{{ sourceLabel(x.source) }}</el-link>
+                {{ x.method_label }}；原件日期 {{ day(x.source_date ?? x.source?.published_at) }}；采到 {{ day(x.collected_at) }}
+                <el-link v-if="x.source?.url" :href="x.source.url" target="_blank" type="primary">{{ short }}</el-link>
                 <span v-else-if="x.source_missing">原件暂时读不到</span>
               </div>
             </div>
           </div>
         </div>
+        <p v-if="commonOwn" class="muted">出处：{{ short }}《<el-link :href="commonOwn.url ?? undefined" target="_blank" type="primary">{{ commonOwn.title }}</el-link>》，下表每条都出自它。</p>
         <el-table v-loading="busy === 'own'" :data="own.items" size="small" :row-class-name="({ row }: { row: ObjClaim }) => (row.model_judged ? 'model-row' : '')">
           <el-table-column prop="label" label="说的是什么" width="130" />
           <el-table-column label="值" min-width="280">
-            <template #default="{ row }"><span class="text">{{ row.text }}</span></template>
+            <template #default="{ row }"><span class="text" :title="row.hint || undefined">{{ row.text }}</span></template>
           </el-table-column>
-          <el-table-column label="出处" min-width="240">
+          <el-table-column label="出处" :min-width="commonOwn ? 90 : 240">
             <template #default="{ row }">
-              <el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">{{ sourceLabel(row.source) }}</el-link>
+              <el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">{{ commonOwn ? short : sourceLabel(row.source) }}</el-link>
               <span v-else-if="row.source_missing" class="muted">原件暂时读不到</span>
               <span v-else class="muted">没有原件（程序或人记的）</span>
             </template>
           </el-table-column>
-          <el-table-column label="原件日期" width="105"><template #default="{ row }">{{ day(row.source?.published_at ?? row.source_date) }}</template></el-table-column>
+          <el-table-column label="原件日期" width="105"><template #default="{ row }">{{ day(row.source_date ?? row.source?.published_at) }}</template></el-table-column>
           <el-table-column label="采到日期" width="105"><template #default="{ row }">{{ day(row.collected_at) }}</template></el-table-column>
           <el-table-column label="怎么来的" width="120">
             <template #default="{ row }">
@@ -143,6 +152,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
         <el-radio-group :model-value="about.group" size="small" @change="(g: string) => pick('about', g)">
           <el-radio-button v-for="g in about.groups" :key="g.group" :value="g.group">来自{{ g.label }}（{{ g.count }}）</el-radio-button>
         </el-radio-group>
+        <p v-if="commonAbout" class="muted">出处：{{ short }}《<el-link :href="commonAbout.url ?? undefined" target="_blank" type="primary">{{ commonAbout.title }}</el-link>》，下表每条都出自它。</p>
         <el-table v-loading="busy === 'about'" :data="about.items" size="small">
           <el-table-column label="来自" min-width="260">
             <template #default="{ row }">
@@ -151,16 +161,16 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
           </el-table-column>
           <el-table-column prop="label" label="说的是什么" width="120" />
           <el-table-column label="值" min-width="200">
-            <template #default="{ row }"><span v-if="sameAsFrom(row)" class="muted">同左</span><span v-else-if="!row.text" class="muted">—</span><span v-else class="text">{{ row.text }}</span></template>
+            <template #default="{ row }"><span v-if="sameAsFrom(row)" class="muted">同左</span><span v-else-if="!row.text" class="muted">—</span><span v-else class="text" :title="row.hint || undefined">{{ row.text }}</span></template>
           </el-table-column>
-          <el-table-column label="出处" min-width="220">
+          <el-table-column label="出处" :min-width="commonAbout ? 90 : 220">
             <template #default="{ row }">
-              <el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">{{ sourceLabel(row.source) }}</el-link>
+              <el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">{{ commonAbout ? short : sourceLabel(row.source) }}</el-link>
               <span v-else-if="row.source_missing" class="muted">原件暂时读不到</span>
               <span v-else class="muted">没有原件（程序或人记的）</span>
             </template>
           </el-table-column>
-          <el-table-column label="原件日期" width="105"><template #default="{ row }">{{ day(row.source?.published_at ?? row.source_date) }}</template></el-table-column>
+          <el-table-column label="原件日期" width="105"><template #default="{ row }">{{ day(row.source_date ?? row.source?.published_at) }}</template></el-table-column>
           <el-table-column label="采到日期" width="105"><template #default="{ row }">{{ day(row.collected_at) }}</template></el-table-column>
           <el-table-column label="怎么来的" width="120">
             <template #default="{ row }">
