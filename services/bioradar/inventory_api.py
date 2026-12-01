@@ -21,6 +21,26 @@ def inventory_overview():
     return build.public(build.overview(source.snapshot(), source.live(), source.counts(), now))
 
 
+@router.get("/numbers")
+def inventory_numbers():
+    """M58: the plain numbers behind the 业务全景 page, from the same snapshot and counts as the page above.
+    Also the count of ready cards (one bounded count query)."""
+    from sqlalchemy import func, select
+
+    from bioradar import db
+
+    now = datetime.now(timezone.utc)
+    out = build.numbers(source.snapshot(), source.live(), source.counts(), now)
+    try:
+        with db.session() as s:
+            out["cards_ready"] = s.scalar(
+                select(func.count()).select_from(db.InsightCard).where(db.InsightCard.status == "ready")
+            )
+    except Exception:  # noqa: BLE001 -- the page opens whatever happened
+        out["cards_ready"] = None
+    return out
+
+
 @router.get("/{category_id}/{column_id}/rows")
 def inventory_rows(category_id: str, column_id: str, cursor: str | None = None, start: int = Query(0, ge=0)):
     """小窗看表：一个栏目的一页记录（只读，最新入库的在前，一页 50

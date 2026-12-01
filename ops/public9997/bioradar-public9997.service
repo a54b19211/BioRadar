@@ -1,0 +1,18 @@
+[Unit]
+Description=BioRadar public page on 9997 (static web files + allow-listed read-only relay)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+Environment=M58_PUBLIC_CONFIG=/etc/bioradar-public9997.json
+ExecStart=/usr/bin/python3 /opt/bioradar-public9997/public_gateway.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

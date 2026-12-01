@@ -4,6 +4,8 @@ import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { ApiError, auth, getBrief, markCard, type Brief, type BriefCard, type BriefLine, type MarkValue } from "../api";
 
+// The marking buttons write to the database: only an administrator sees them.
+const isAdmin = computed(() => auth.role === "admin");
 const route = useRoute();
 const router = useRouter();
 
@@ -229,7 +231,7 @@ const openGroups = ref<string[]>([]);
           <p>{{ card.body.direction }}</p>
         </section>
 
-        <div class="marks">
+        <div v-if="isAdmin" class="marks">
           <el-button
             v-for="[m, text] in buttons"
             :key="m"

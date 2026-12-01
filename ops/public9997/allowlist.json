@@ -1,0 +1,13 @@
+{
+  "note": "Only these (GET and HEAD). Nothing that writes, asks an outside site, or manages/debugs is listed. {x} is one path segment.",
+  "allow": [
+    { "path": "/health" },
+    { "path": "/api/session" },
+    { "path": "/api/inventory" },
+    { "path": "/api/inventory/numbers" },
+    { "path": "/api/inventory/{category}" },
+    { "path": "/api/inventory/{category}/{column}/rows", "query": ["start", "cursor"] },
+    { "path": "/api/inventory/{category}/{column}/value", "query": ["version", "key"] },
+    { "path": "/api/brief", "query": ["week"] }
+  ]
+}

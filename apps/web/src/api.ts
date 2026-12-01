@@ -642,3 +642,17 @@ export const getInventoryValue = (
     "GET",
     `/api/inventory/${id}/${column}/value?version=${encodeURIComponent(version)}&key=${encodeURIComponent(key)}`,
   );
+
+// ---- 业务全景 numbers (M58): read only, same sources as the data-holdings page -----------------------------
+
+export interface InvNumbers {
+  read_at: string | null;
+  counts_ok: boolean;
+  originals: number;
+  originals_by_category: Record<string, number>;
+  objects: Record<string, number>; // Atlas object counts by kind: org, drug, trial, condition, application
+  claims: number | null;
+  graph: Record<string, number | null> | null; // the graph base counts when Atlas reports them, else null
+  cards_ready: number | null;
+}
+export const getInventoryNumbers = () => request<InvNumbers>("GET", "/api/inventory/numbers");

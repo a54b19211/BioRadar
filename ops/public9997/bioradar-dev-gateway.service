@@ -1,0 +1,14 @@
+[Unit]
+Description=BioRadar allow-list gateway for the public page (tailscale side, read only)
+After=bioradar-api.service network-online.target
+
+[Service]
+Environment=M58_DEV_GATEWAY_CONFIG=%h/.config/bioradar-m58/dev-gateway.json
+ExecStart=/usr/bin/python3 %h/.local/share/bioradar-m58/dev_gateway.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

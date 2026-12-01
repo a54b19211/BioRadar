@@ -1,0 +1,8 @@
+{
+  "listen_host": "100.71.2.63",
+  "listen_port": 8771,
+  "upstream_host": "127.0.0.1",
+  "upstream_port": 18100,
+  "allowlist": "/home/REPLACE/.local/share/bioradar-m58/allowlist.json",
+  "allowed_peers": []
+}

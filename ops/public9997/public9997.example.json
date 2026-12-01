@@ -1,0 +1,8 @@
+{
+  "listen": "0.0.0.0",
+  "port": 9997,
+  "dist_dir": "/opt/bioradar-public9997/dist",
+  "allowlist": "/opt/bioradar-public9997/allowlist.json",
+  "upstream_host": "100.71.2.63",
+  "upstream_port": 8771
+}
