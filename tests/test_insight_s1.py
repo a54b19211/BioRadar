@@ -363,6 +363,8 @@ def test_unsupported_fact_takes_its_inference_out(monkeypatch):
             {"id": "f1", "verdict": "supported"},
             {"id": "f2", "verdict": "insufficient"},
             {"id": "i1", "verdict": "bad_inference"},
+            {"id": "view-f1", "verdict": "ok"},
+            {"id": "view-f2", "verdict": "ok"},
         ]
     }
     monkeypatch.setattr(cards.services, "_post", lambda *a, **k: answer)
@@ -381,12 +383,15 @@ def test_repeated_fact_id_is_checked_once(monkeypatch):
 
     def post(*a, **k):
         sent["ids"] = [x["id"] for x in a[4]["sentences"]]
-        return {"sentences": [{"id": "f1", "verdict": "supported"}]}
+        return {"sentences": [{"id": "f1", "verdict": "supported"}, {"id": "view-f1", "verdict": "ok"}]}
 
     monkeypatch.setattr(cards.services, "_post", post)
     conf = type("S", (), {"biocheck_url": "x", "biocheck_token": "", "service_timeout_seconds": 1})
     body, _ = cards.check(conf, draft, [])
-    assert sent["ids"] == ["f1"]
+    assert sent["ids"] == [
+        "f1",
+        "view-f1",
+    ]  # the fact once as a fact, once as a view (names looked up in the material)
     assert body["logic"] == []
 
 

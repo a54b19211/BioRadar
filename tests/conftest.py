@@ -80,6 +80,7 @@ def atlas_due_unreachable(monkeypatch):
         raise AtlasError("unreachable", "tests have no atlas")
 
     monkeypatch.setattr(Atlas, "due", down)
+    monkeypatch.setattr(Atlas, "application_regulatory", down)
     monkeypatch.setattr(Atlas, "regulatory", down)  # the S2 calendar (M21) asks Atlas for the CDE lists
 
 

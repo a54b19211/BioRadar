@@ -348,7 +348,7 @@ def test_card_face_for_a_btd_entry(model):
     ]  # the model's own fact (f9) is not there
     assert body["logic"] == [] and body["counter"] == ["名单收录不是批准"]
     assert body["why"][0] == (
-        "进范围：药审中心官方名单“突破性治疗品种”；有份量：申请人名称含江苏地名（按名称判，不是注册地核实）；"
+        "进范围：药审中心官方名单“突破性治疗品种”；有份量：申请人名称含“苏州”（按名称判，不是注册地核实）；"
         "事件：新纳入名单，公示日期 2026-11-23 在我们首次采到（2026-11-28）前 30 天内"
     )
     assert body["gaps"][-1] == s2_cards.GAP_LIST
@@ -424,7 +424,7 @@ def test_the_word_tables_are_the_sites_one_table():
         and vocab.zh("reg_list", "conditional") == "附条件批准上市品种"
     )
     assert vocab.zh("reg_stage", "拟纳入（公示中）") == "拟纳入" and vocab.zh("reg_stage", "新词") == "新词"
-    assert {"reg_list", "reg_stage"} <= set(vocab.tables())
+    assert {"reg_list", "reg_stage", "country"} <= set(vocab.tables())
     assert cards.event_text("list_new:priority") == "新纳入优先审评品种"
     assert cards.event_text("conditional_new_indication") == "新增适应症"
     assert cards.event_text("completion_delay") == "主要完成日期推迟"
@@ -575,3 +575,110 @@ def test_the_dry_run_counts_and_writes_nothing(monkeypatch):
             s.get(db.InsightCursor, "s2_cde_gs").value,
         )
     assert before == after == (0, 0)
+
+
+# ---- 12-01 night: the card face after the product's review ----------------------------------------------------------
+
+
+class AtlasWith:
+    """Atlas's answer for an acceptance number: the entries of the lists it was announced on."""
+
+    def __init__(self, items=None, down=False):
+        self.items, self.down = items, down
+
+    def __call__(self, s):
+        return self
+
+    def application_regulatory(self, accept_no):
+        if self.down:
+            raise RuntimeError("atlas down")
+        return {"regulatory": self.items}
+
+
+def earlier(day, stage, code="btd", oid="regulatory:cde_list:btd:old"):
+    return {"object_id": oid, "list": code, "stage": stage, "source_date": day, "dates": {"公示日期": day}}
+
+
+def test_background_line_says_the_same_acceptance_number_was_announced_before(model, monkeypatch):
+    (v,) = remember(btd("2026-11-23", "已纳入"))
+    sig = stored([v])[0]
+    items = [
+        earlier("2026-11-12", "拟纳入（公示中）"),
+        earlier("2026-11-01", "拟纳入（公示中）"),
+        earlier("2026-11-23", "已纳入", oid="x"),
+    ]
+    monkeypatch.setattr(s2_cards, "Atlas", AtlasWith(items))
+    card = s2_cards.write_card(Conf, sig, v)
+    assert card["status"] == "ready"  # still a new listing
+    why = card["body"]["why"]
+    assert "背景：同一受理号 CXSL2200455 此前已于 2026-11-12 公示（拟纳入突破性治疗品种）。" in why
+    assert why.index(why[-1]) == len(why) - 1 and why[-1] == s2_cards.WHY_LAST
+
+
+def test_no_background_without_an_earlier_entry_a_number_or_atlas(model, monkeypatch):
+    (v,) = remember(btd("2026-11-23", "已纳入"))
+    sig = stored([v])[0]
+    rec, event = s2.parse(v), sig["events"][0]
+    own = earlier("2026-11-23", "已纳入", oid=sig["object_key"])
+    for atlas in (
+        AtlasWith([own, earlier("2026-12-01", "已纳入", oid="later")]),
+        AtlasWith(down=True),
+        AtlasWith(None),
+    ):
+        monkeypatch.setattr(s2_cards, "Atlas", atlas)
+        assert s2_cards.background_line(Conf, sig, rec, event) is None
+    rec["accept_no"] = "无"
+    monkeypatch.setattr(s2_cards, "Atlas", AtlasWith([earlier("2026-11-01", "已纳入")]))
+    assert s2_cards.background_line(Conf, sig, rec, event) is None
+
+
+def test_material_has_no_internal_object_number_and_the_jiangsu_label_names_the_place(model):
+    (v,) = remember(btd("2026-11-23", "已纳入", applicant="江苏南京某药业有限公司"))
+    sig = stored([v])[0]
+    card = s2_cards.write_card(Conf, sig, v)
+    assert "regulatory:" not in card["materials"][0]["text"] and "对象：" not in card["materials"][0]["text"]
+    why = card["body"]["why"]
+    assert "有份量：申请人名称含“江苏”、“南京”（按名称判，不是注册地核实）" in why[0]
+    assert not any(line.startswith("申请人名称含") for line in why)  # said once, in the gate sentence
+    assert s2.jiangsu_words("无锡某药") == ["无锡"] and s2.jiangsu_words("某药") == []
+
+
+def test_rewrite_supersedes_only_the_weeks_cards_of_that_signal_type(model):
+    rows = remember(
+        btd(rid="a", vid="va", applicant="甲公司"),
+        btd("2026-11-12", "已纳入", rid="b", vid="vb", applicant="乙公司"),
+    )
+    sigs = stored(rows)
+    cards.write_week(settings(), WEEK.isoformat(), now=NOW, signal_type="S2")
+    with db.session() as s:  # an S1 ready card of the same week stays
+        s.add(db.InsightCard(signal_id="s1-signal", signal_type="S1", day="2026-11-25", week=WEEK, status="ready",
+                             body={}, check={}, materials=[], tags=[], order_key=[], rules_version="s1.t"))  # fmt: skip
+    assert cards.rewrite_week(WEEK.isoformat(), "S2") == 2
+    with db.session() as s:
+        assert sorted((c.signal_type, c.status) for c in s.scalars(select(db.InsightCard))) == [
+            ("S1", "ready"), ("S2", "superseded"), ("S2", "superseded"),
+        ]  # fmt: skip
+        assert {r.card_state for r in s.scalars(select(db.InsightSignal))} == {"queued"}
+    out = cards.write_week(settings(), WEEK.isoformat(), now=NOW, signal_type="S2")
+    assert out["ready"] == 2 and len(sigs) == 2
+
+
+def test_redo_writes_again_only_the_named_cards_and_nothing_else(model):
+    rows = remember(
+        btd(rid="a", vid="va", applicant="甲公司"),
+        btd("2026-11-12", "已纳入", rid="b", vid="vb", applicant="乙公司"),
+    )
+    first, second = (s["object_key"] for s in stored(rows))
+    cards.write_week(settings(), WEEK.isoformat(), now=NOW, signal_type="S2")
+    late = remember(btd("2026-11-10", "已纳入", rid="c", vid="vc", applicant="丙公司"))
+    stored(
+        late
+    )  # a signal of the same week that arrived after the cards were written: queued, must stay queued
+    out = cards.redo(settings(), WEEK.isoformat(), [first], "S2", now=NOW)
+    assert out == {"superseded": 1, "ready": 1, "withheld": 0, "failed": 0}
+    with db.session() as s:
+        by = {r.object_key: r.card_state for r in s.scalars(select(db.InsightSignal))}
+        assert by == {first: "done", second: "done", "regulatory:cde_list:btd:c": "queued"}
+        ids = {r.id: r.object_key for r in s.scalars(select(db.InsightSignal))}
+        got = sorted((ids[c.signal_id] == first, c.status) for c in s.scalars(select(db.InsightCard)))
+        assert got == [(False, "ready"), (True, "ready"), (True, "superseded")]

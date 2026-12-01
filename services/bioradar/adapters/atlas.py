@@ -49,6 +49,10 @@ class Atlas:
         params = {"list": list_code, **({"since": since} if since else {})}
         return self._call("GET", "/api/objects/regulatory", params=params)
 
+    def application_regulatory(self, accept_no):
+        """M20: every CDE list entry of one acceptance number: {regulatory: [...]} or None."""
+        return self._call("GET", f"/api/objects/applications/{accept_no}/regulatory")
+
     def first_phase3(self, nct):
         """M11: the suspected first phase 3 of the trial's drug x indication pairs (Atlas asks the official
         registry and keeps the answer 30 days); None when Atlas does not know the trial."""

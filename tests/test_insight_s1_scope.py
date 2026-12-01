@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from bioradar import db
 from bioradar.adapters.atlas import AtlasError
+from bioradar.vocab import zh
 from bioradar.research import brief, cards, detectors, reread
 
 RULE = detectors.rules("s1")
@@ -111,7 +112,10 @@ def test_why_sponsor_line_has_three_writings_and_the_abroad_line_names_up_to_thr
     many = [site("x", "", c) for c in ("United States", "Canada", "Germany", "France", "Italy")]
     with_abroad = {**base, "gate": {"weights": ["going_abroad"]}}
     line = cards.why(with_abroad, {"facts": {"locations": many}})
-    assert line[3] == "走出去：试验点含 United States、Canada、Germany"
+    assert line[3] == "走出去：试验点含 美国、加拿大、德国等 5 个国家"
+    few = cards.why(with_abroad, {"facts": {"locations": many[:2]}})
+    assert few[3] == "走出去：试验点含 美国、加拿大"
+    assert zh("country", "Atlantis") == "Atlantis"  # a country the table lacks is shown as it is
     assert "model_sites" in cards.COUNTRY_METHOD and "model_sites" in cards.MODEL_METHODS
 
 

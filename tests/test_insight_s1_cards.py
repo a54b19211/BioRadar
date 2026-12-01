@@ -318,7 +318,7 @@ def test_gaps_counters_and_direction_go_as_view_sentences_and_the_refused_ones_a
     model["refused"] = {"view-g2", "view-c1", "view-c2", "view-d"}
     card = cards.write_card(Conf, delay_signal(), {}, PREVIOUS)
     views = {x["id"]: x for x in seen[0] if x["kind"] == "view"}
-    assert sorted(views) == ["view-c1", "view-c2", "view-d", "view-g1", "view-g2", "view-g3"]
+    assert sorted(views) == ["view-c1", "view-c2", "view-d", "view-f2", "view-g1", "view-g2", "view-g3"]
     assert views["view-g1"]["cites"] == ["m1", "m2"] and views["view-g1"]["text"] == "缺一"
     body = card["body"]
     assert card["status"] == "ready" and [x["id"] for x in body["happened"]][1:] == ["f2"]
@@ -789,3 +789,55 @@ def test_upgrade_events_have_chinese_names_and_the_prompt_warns_against_first_in
     assert cards.event_text("first_phase3") == "疑似首个三期"
     assert cards.event_text("mnc_partner_new") == "合作方首次出现跨国药企"
     assert "不能写成" in cards.SYSTEM and "全球首个" in cards.SYSTEM
+
+
+# --- 12-01 night: the model's own fact sentences are checked word for word, and no field names ---
+
+
+def test_a_model_fact_is_also_asked_as_a_view_and_dropped_when_the_names_are_not_in_the_material(model):
+    model["draft"] = draft_of([line("f2", "由苏州盛科生物制药有限公司申办。"), line("f3", "第二条事实")])
+    model["refused"] = {"view-f2"}  # BioCheck did not find the (invented) Chinese name in the material
+    card = cards.write_card(Conf, delay_signal(), {}, PREVIOUS)
+    assert [x["id"] for x in card["body"]["happened"]] == ["f1", "f3"]
+    verdicts = {r["id"]: r["verdict"] for r in card["check"]["sentences"]}
+    assert verdicts["view-f2"] == "unsupported" and "view-f3" in verdicts
+
+
+def test_a_sentence_with_a_field_name_or_true_false_is_dropped_by_rule_and_never_sent(model, monkeypatch):
+    sent = []
+    inner = cards.services._post
+    monkeypatch.setattr(
+        cards.services, "_post", lambda *a: (sent.append([x["id"] for x in a[4]["sentences"]]), inner(*a))[1]
+    )
+    model["draft"] = cards.CardDraft(
+        happened=[line("f2", "该试验目前无结果公布（has_results: false）。"), line("f3", "第二条事实")],
+        logic=[],
+        counter=["入组 enrollment: 240 不能说明什么", "名单收录不是批准"],
+        gaps=["缺 true 的依据", "缺一"],
+        direction="可写",
+    )
+    card = cards.write_card(Conf, delay_signal(), {}, PREVIOUS)
+    body = card["body"]
+    assert [x["id"] for x in body["happened"]] == ["f1", "f3"]
+    assert body["counter"] == ["名单收录不是批准"] and body["gaps"][0] == "缺一"
+    assert not {"f2", "view-f2", "view-c1", "view-g1"} & {i for ids in sent for i in ids}
+    leaked = {r["id"] for r in card["check"]["sentences"] if r["verdict"] == "leak"}
+    assert leaked == {"f2", "view-f2", "view-c1", "view-g1"}
+
+
+def test_leaks_names_the_field_name_and_program_value_shapes_only():
+    for text in (
+        "(has_results: false)",
+        "primary_completion_date 推迟",
+        "enrollment: 240",
+        "值为 True",
+        "status：招募中",
+    ):
+        assert cards.leaks(text), text
+    for text in (
+        "NCT07028268 的入组人数由预计 210 人改为实际 240 人",
+        "药物 SHR-A1811 二期",
+        "Suzhou Suncadia Biopharmaceuticals",
+        "试验状态为招募中",
+    ):
+        assert not cards.leaks(text), text

@@ -128,6 +128,22 @@
    "AMBIG": "不明",
    "UNKNOWN": "不明"
   },
+  "country": {
+   "United States": "美国",
+   "Canada": "加拿大",
+   "United Kingdom": "英国",
+   "Germany": "德国",
+   "France": "法国",
+   "Italy": "意大利",
+   "Spain": "西班牙",
+   "Netherlands": "荷兰",
+   "Belgium": "比利时",
+   "Poland": "波兰",
+   "Switzerland": "瑞士",
+   "Sweden": "瑞典",
+   "Denmark": "丹麦",
+   "Austria": "奥地利"
+  },
   "reg_list": {
    "btd": "突破性治疗品种",
    "priority": "优先审评品种",

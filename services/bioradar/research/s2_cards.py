@@ -9,6 +9,7 @@ import logging
 from datetime import UTC, datetime
 
 from bioradar.adapters import llm
+from bioradar.adapters.atlas import Atlas
 from bioradar.research import cards, detectors, s2
 from bioradar.vocab import zh
 
@@ -20,7 +21,7 @@ SOURCE_NOTE = "官方网站只显示最新一批，这条记录以我们当时�
 WHY_LAST = "名单只说明药审中心把这个品种列入了这张名单，不说明什么时候获批，也不是疗效或安全结论。"
 GAP_LIST = "名单页只给药名、申请人和日期，没有适应症和审评结论，不能据此判断什么时候获批。"
 GAP_CONDITIONAL = "名单只列适应症和批准日期，所附条件研究要做什么、什么时候完成，名单里没有写。"
-JIANGSU_TEXT = "申请人名称含江苏地名（按名称判，不是注册地核实）"
+JIANGSU_TEXT = "申请人名称含{words}（按名称判，不是注册地核实）"
 NO_WEIGHT = "无（按名单本身进卡）"
 ROWS = {  # the original's fields, in the order the material shows them
     "btd": ("受理号", "药品名称", "注册申请人", "申请日期", "公示日期", "公示阶段", "公示截止日期"),
@@ -57,7 +58,7 @@ def m1_text(signal: dict, rec: dict) -> str:
     """The material: the entry's columns one per line, word for word as the original has them."""
     f = rec["fields"]
     seen = s2.beijing_day(signal.get("first_seen_at"))
-    lines = [f"对象：{signal['object_key']}"]
+    lines = []
     for key in ROWS[rec["list"]]:
         if f.get(key):
             lines.append(f"{key}：{f[key]}")
@@ -71,26 +72,58 @@ def m1_text(signal: dict, rec: dict) -> str:
     return "\n".join(lines)
 
 
+def jiangsu_text(signal: dict) -> str | None:
+    """The Jiangsu label with the place names the applicant's name has: 申请人名称含“苏州”（按名称判…）."""
+    if "jiangsu_applicant" not in (signal.get("tags") or []):
+        return None
+    words = s2.jiangsu_words(signal.get("applicant"))
+    return JIANGSU_TEXT.format(words="、".join(f"“{w}”" for w in words) or "江苏地名")
+
+
 def gate_sentence(signal: dict, rec: dict | None = None) -> str:
     """The gates in one plain sentence: in scope; has weight; the event."""
     rule = s2.rules()
     event = next((e for e in signal.get("events") or [] if e.get("class") == "upgrade"), None) or {}
     seen = s2.beijing_day(signal.get("first_seen_at"))
     category = signal.get("category") or ""
-    weight = JIANGSU_TEXT if "jiangsu_applicant" in (signal.get("tags") or []) else NO_WEIGHT
+    weight = jiangsu_text(signal) or NO_WEIGHT
     day_label = "最早批准日期" if event.get("kind") == "list_new:conditional" else "公示日期"
     when = f"{s2.NEW_STAGE_WORD}，{day_label} {event.get('date')} 在我们首次采到（{seen}）前 {rule['new_window_days']} 天内"
     return f"进范围：药审中心官方名单“{category}”；有份量：{weight}；事件：{when}"
 
 
-def why(signal: dict, rec: dict) -> list[str]:
+def why(signal: dict, rec: dict, background: str | None = None) -> list[str]:
+    """The gate sentence (which already says the Jiangsu label), the entry, the applicant, the background line."""
     out = [gate_sentence(signal, rec), f"名单：{rec['category']}"]
     if rec["stage"]:
         out.append(f"公示阶段：{rec['stage']}")
     out.append(f"{'持有人' if rec['applicant_key'] == '上市许可持有人' else '申请人'}：{rec['applicant']}")
-    if "jiangsu_applicant" in (signal.get("tags") or []):
-        out.append(JIANGSU_TEXT)
-    return [*out, WHY_LAST]
+    return [*out, *([background] if background else []), WHY_LAST]
+
+
+def background_line(s, signal: dict, rec: dict, event: dict) -> str | None:
+    """M21 补：the same acceptance number was announced before (Atlas lists every list entry of the number): one
+    plain line, the card stays a new listing. None without a number, without an earlier entry, or when Atlas
+    cannot say."""
+    accept = (rec.get("accept_no") or "").strip()
+    if not accept or accept == "无":
+        return None
+    try:
+        got = Atlas(s).application_regulatory(accept) or {}
+    except Exception as exc:  # the card is worth writing without it
+        log.warning("s2 background of %s: %s", accept, exc)
+        return None
+    day = event.get("date") or ""
+    before = []
+    for item in got.get("regulatory") or []:
+        when = (item.get("dates") or {}).get("公示日期") or item.get("source_date")
+        if item.get("object_id") != signal["object_key"] and when and when < day:
+            before.append((when, item))
+    if not before:
+        return None
+    when, item = max(before, key=lambda x: (x[0], x[1].get("object_id") or ""))
+    stage = zh("reg_stage", item.get("stage")) if item.get("stage") else ""
+    return f"背景：同一受理号 {accept} 此前已于 {when} 公示（{stage}{zh('reg_list', item.get('list'))}）。"
 
 
 def fixed_gaps(rec: dict) -> list[str]:
@@ -160,7 +193,7 @@ def write_card(s, signal: dict, current: dict) -> dict:
         }
     ]
     fact = {"id": "f1", "kind": "fact", "text": text, "cites": ["m1"], "uses": []}
-    why_lines = why(signal, rec)
+    why_lines = why(signal, rec, background_line(s, signal, rec, event))
     lost = cards.missing_values([(fact, [v for _, v in parts])], m1)
     if lost:  # a value of the sentence is not in the material: the card is held, the model is not asked
         body = {

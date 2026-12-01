@@ -327,7 +327,9 @@ const openGroups = ref<string[]>([]);
           <p>{{ zhList(card.body.direction) }}</p>
         </section>
         <div class="foot muted">
-          规则版本 {{ card.rules_version }}<template v-if="card.model"> · 模型 {{ card.model }}</template>
+          规则版本（决定出不出卡的那套规则）{{ card.rules_version }}<template v-if="card.model">
+            · 模型（帮忙写初步观点的模型）{{ card.model }}</template
+          >
         </div>
       </el-card>
 

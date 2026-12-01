@@ -83,7 +83,11 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 8. 缺口最多写 3 条，每条必须是这个试验具体缺的材料或信息（对照 m1 里两版的旧值和新值来想）；
    "是否完成随访""是否完成主要终点评估"这类对任何试验都能说的话不要写。
 9. 缺口、方向和反面里不写材料里没有的名称（企业名、药名，中文名也一样）、分期、结论；材料里没有的，宁可不写。
-10. "疑似首个三期"只是按药名和疾病编码在美国登记库查出来的结果，不能写成"全球首个""首创"。"""
+10. "疑似首个三期"只是按药名和疾病编码在美国登记库查出来的结果，不能写成"全球首个""首创"。
+11. 申办方已由程序写在"为什么值得看"里，你的事实句、缺口、反面里不要再说一遍申办方。
+12. 句子里的名称（药名、企业名、机构名）、分期、数字、日期必须是材料里原样有的写法；不要自己翻译或补中文名。
+13. 不要写登记库的字段名（如 has_results、primary_completion_date），也不要写 true、false 这类程序写法；
+    写成"尚未公布结果"这样的人话。"""
 
 
 NONE_TEXT = "无"
@@ -582,8 +586,10 @@ def _sponsor_origin(sponsor: dict) -> str:
 
 def _abroad_line(facts: dict, trial: dict) -> str:
     cfg = detectors.rules("s1")["object_gate"]["weights"]["going_abroad"]
-    shown = detectors.abroad_countries(facts, trial, cfg)[: cfg["max_shown"]]
-    return f"走出去：试验点含 {'、'.join(shown)}"
+    found = detectors.abroad_countries(facts, trial, cfg)
+    names = "、".join(zh("country", c) for c in found[: cfg["max_shown"]])
+    more = f"等 {len(found)} 个国家" if len(found) > cfg["max_shown"] else ""
+    return f"走出去：试验点含 {names}{more}"
 
 
 def _event_gate_text(e: dict, rule: dict) -> str:
@@ -765,6 +771,50 @@ def _views(draft: CardDraft, mats: list[dict]) -> list[dict]:
     ]
 
 
+LEAK_WORDS = re.compile(r"(?<![A-Za-z0-9])(true|false|null)(?![A-Za-z0-9])", re.IGNORECASE)
+LEAK_SNAKE = re.compile(r"(?<![A-Za-z0-9_])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![A-Za-z0-9_])")
+LEAK_FIELD = re.compile(
+    r"(?<![A-Za-z0-9_])(" + "|".join(sorted(FIELD_ZH, key=len, reverse=True)) + r")\s*[:=：]"
+)
+
+
+def leaks(text: str) -> bool:
+    """A sentence that shows a field name of the original (has_results, enrollment: ...) or a program value
+    (true, false): the program's rule, no model involved. NCT numbers, drug codes with a hyphen and the like are
+    not field names."""
+    text = str(text or "")
+    return bool(LEAK_WORDS.search(text) or LEAK_SNAKE.search(text) or LEAK_FIELD.search(text))
+
+
+def _kept(line: Line, good: set, asked: set) -> bool:
+    """A sentence stays when it is good, every sentence it uses is good, and a model fact that was also asked as a
+    view (view-<id>) is good as a view too."""
+    seen = f"view-{line.id}"
+    return line.id in good and (seen not in asked or seen in good) and all(u in good for u in line.uses)
+
+
+def _without_leaks(sentences: list[dict], own: dict) -> tuple[list[dict], dict]:
+    """The sentences that show a field name or a true / false are out by rule (a verdict "leak"), the rest go on."""
+    reason = "句子里出现了原件的字段名或 true、false 这类写法"
+    for item in [x for x in sentences if leaks(x["text"])]:
+        own[item["id"]] = {"id": item["id"], "verdict": "leak", "reason": reason, "quote": ""}
+    return [x for x in sentences if x["id"] not in own], own
+
+
+def _fact_views(draft: CardDraft, program: dict, mats: list[dict]) -> list[dict]:
+    """The model's own fact sentences once more as view sentences: BioCheck looks up the names, phases, numbers and
+    dates they write in the materials they cite, and the fact stays only when it finds them all there (a Chinese
+    name made up for an English one is not found: dropped, better than let through)."""
+    out, seen = [], set()
+    for line in [*draft.happened, *draft.logic]:
+        if line.kind != "fact" or line.id in program or line.id in seen:
+            continue
+        seen.add(line.id)
+        cites = line.cites or [m["id"] for m in mats]
+        out.append({"id": f"view-{line.id}", "kind": "view", "text": line.text, "cites": cites, "uses": []})
+    return out
+
+
 def _kept_views(texts: list[str], prefix: str, good: set) -> list[str]:
     return [x for i, x in enumerate(texts, 1) if f"view-{prefix}{i}" in good]
 
@@ -776,7 +826,7 @@ def check(s, draft: CardDraft, mats: list[dict], program: dict | None = None) ->
     The model's gaps, counters and direction go as view sentences; one naming what is not there is dropped."""
     program = program or {}
     sentences, own = _for_biocheck(draft, program)
-    sentences += _views(draft, mats)
+    sentences, own = _without_leaks(sentences + _views(draft, mats) + _fact_views(draft, program, mats), own)
     answer = {"sentences": []}
     if sentences:
         answer = services._post(
@@ -793,13 +843,13 @@ def check(s, draft: CardDraft, mats: list[dict], program: dict | None = None) ->
     result = {**answer, "sentences": [*program.values(), *own.values(), *(answer.get("sentences") or [])]}
     good = {r["id"] for r in result["sentences"] if r["verdict"] in ("supported", "ok", PROGRAM_OK)}
 
-    def keep(line):
-        return line.id in good and all(u in good for u in line.uses)
-
+    asked = {x["id"] for x in sentences} | set(own)
     body = draft.model_dump()
-    body["happened"] = [line.model_dump() for line in draft.happened if keep(line)]
+    body["happened"] = [line.model_dump() for line in draft.happened if _kept(line, good, asked)]
     shown = {line.id for line in draft.happened}  # a fact already in 发生了什么 is not shown again in 逻辑
-    body["logic"] = [line.model_dump() for line in draft.logic if keep(line) and line.id not in shown]
+    body["logic"] = [
+        line.model_dump() for line in draft.logic if _kept(line, good, asked) and line.id not in shown
+    ]
     body["gaps"] = _kept_views(
         draft.gaps, "g", good
     )  # a view naming what the materials do not have is deleted
@@ -1221,26 +1271,42 @@ def card_view(card: db.InsightCard, marks=()) -> dict:
     }
 
 
-def rewrite_week(week) -> int:
-    """M2-R7: the week's S1 ready and withheld cards become superseded and their card signals go back to
-    queued, so the next write_week writes them again. Returns the number of cards superseded."""
+def rewrite_week(week, signal_type: str = "S1", only: list[str] | None = None) -> int:
+    """M2-R7: the week's ready and withheld cards of one signal type (S1, or S2 for the CDE lists) become
+    superseded and their card signals go back to queued, so the next write_week writes them again. Returns the
+    number of cards superseded. `only` (object keys) limits it to the cards of those signals."""
     wk = date.fromisoformat(week) if isinstance(week, str) else week
+    done = 0
     with db.session() as sess:
         old = list(
             sess.scalars(
                 select(db.InsightCard).where(
                     db.InsightCard.week == wk,
-                    db.InsightCard.signal_type == "S1",
+                    db.InsightCard.signal_type == signal_type,
                     db.InsightCard.status.in_(("ready", "withheld")),
                 )
             )
         )
         for card in old:
-            card.status = "superseded"
             signal = sess.get(db.InsightSignal, card.signal_id)
+            if only is not None and (signal is None or signal.object_key not in only):
+                continue
+            card.status = "superseded"
+            done += 1
             if signal is not None and signal.disposition == "card":
                 signal.card_state = "queued"
-    return len(old)
+    return done
+
+
+def redo(s, week, names: list[str], signal_type: str = "S1", now=None) -> dict:
+    """Write again the cards of exactly these objects (registration numbers for S1, Atlas object ids for S2): their
+    ready and withheld cards of the week become superseded, then each is written off the quota (write_only). No
+    other signal of the week or of an earlier week is touched or written."""
+    out = {"superseded": rewrite_week(week, signal_type, only=names), "ready": 0, "withheld": 0, "failed": 0}
+    for name in names:
+        for key, n in write_only(s, week, name, now=now).items():
+            out[key] += n
+    return out
 
 
 def _refresh_one(card_id: str, payload: dict, s, fabric) -> bool:
@@ -1294,6 +1360,10 @@ def _parser() -> argparse.ArgumentParser:
         "--rewrite", action="store_true", help="with --week: supersede the week's cards first"
     )
     parser.add_argument("--only", help="with --week: write only this registration number, off the quota")
+    parser.add_argument(
+        "--redo",
+        help="with --week: supersede and write again the cards of these NCT numbers (comma-separated) only",
+    )
     parser.add_argument("--urgent", action="store_true", help="the day's cards for jiangsu deviations")
     parser.add_argument("--dry-run", action="store_true", help="with --urgent: list, write nothing")
     parser.add_argument("--as-of", help="with --urgent --dry-run: the date, YYYY-MM-DD")
@@ -1303,11 +1373,17 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _check_args(parser, args) -> None:
-    if (args.rewrite or args.only) and not args.week:
-        parser.error("--rewrite and --only need --week")
+def _check_week_args(parser, args) -> None:
+    if (args.rewrite or args.only or args.redo) and not args.week:
+        parser.error("--rewrite, --only and --redo need --week")
+    if args.redo and (args.rewrite or args.only):
+        parser.error("--redo is not used with --rewrite or --only")
     if args.rewrite and args.only:
         parser.error("--rewrite and --only are not used together")
+
+
+def _check_args(parser, args) -> None:
+    _check_week_args(parser, args)
     if (args.dry_run or args.as_of) and not args.urgent:
         parser.error("--dry-run and --as-of go with --urgent")
     if args.as_of and not args.dry_run:
@@ -1333,6 +1409,9 @@ def main(argv=None) -> None:
         _emit(write_urgent(settings()))
     elif args.refresh_why:
         _emit(refresh_why())
+    elif args.week and args.redo:
+        date.fromisoformat(args.week)
+        _emit(redo(settings(), args.week, [x for x in args.redo.split(",") if x]))
     elif args.week and args.only:
         date.fromisoformat(args.week)
         _emit(write_only(settings(), args.week, args.only))

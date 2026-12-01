@@ -14,6 +14,8 @@ The data-protection end dates of the next four weeks go to the weekly brief's ca
     python -m bioradar.research.s2                    detect and store the signals (no card)
     python -m bioradar.research.s2 --week 2026-11-23  write the week's S2 cards (quota in s2.json)
     python -m bioradar.research.s2 --week 2026-11-23 --only <object_key>
+    python -m bioradar.research.s2 --week 2026-11-23 --rewrite    supersede the week's S2 cards, write them again
+    python -m bioradar.research.s2 --week 2026-11-23 --redo <object_key>,<object_key>   only those, off the quota
 """
 
 import argparse
@@ -134,10 +136,14 @@ def _indications(fields: dict) -> list[dict]:
     return out
 
 
-def jiangsu(applicant: str, rule: dict | None = None) -> bool:
-    """R4: the applicant's name has a Jiangsu place name (judged by the name, not by where it is registered)."""
+def jiangsu_words(applicant: str, rule: dict | None = None) -> list[str]:
+    """R4: the Jiangsu place names the applicant's name has (judged by the name, not by where it is registered)."""
     words = (rule or rules())["jiangsu_applicant"]["words"]
-    return any(w in (applicant or "") for w in words)
+    return [w for w in words if w in (applicant or "")]
+
+
+def jiangsu(applicant: str, rule: dict | None = None) -> bool:
+    return bool(jiangsu_words(applicant, rule))
 
 
 def _event(kind: str, cls: str, **more) -> dict:
@@ -627,24 +633,35 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--week", help="Monday of the week, YYYY-MM-DD: write that week's S2 cards")
     parser.add_argument("--only", help="with --week: this object only, off the quota")
+    parser.add_argument(
+        "--rewrite", action="store_true", help="with --week: supersede the week's S2 cards first"
+    )
+    parser.add_argument(
+        "--redo", help="with --week: supersede and write again these object keys (comma-separated) only"
+    )
     return parser
 
 
 def main(argv=None) -> None:
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.only and not args.week:
-        parser.error("--only needs --week")
+    if (args.only or args.rewrite or args.redo) and not args.week:
+        parser.error("--only, --rewrite and --redo need --week")
+    if args.redo and (args.only or args.rewrite):
+        parser.error("--redo is not used with --only or --rewrite")
     if args.dry_run and (args.week or args.only):
         parser.error("--dry-run is used on its own")
     if args.dry_run:
         out = preview()
     elif args.week:
         date.fromisoformat(args.week)
-        if args.only:
+        if args.redo:
+            out = cards.redo(settings(), args.week, [x for x in args.redo.split(",") if x], SIGNAL)
+        elif args.only:
             out = cards.write_only(settings(), args.week, args.only)
         else:
-            out = cards.write_week(settings(), args.week, signal_type=SIGNAL)
+            done = {"superseded": cards.rewrite_week(args.week, SIGNAL)} if args.rewrite else {}
+            out = {**done, **cards.write_week(settings(), args.week, signal_type=SIGNAL)}
     else:
         out = round_s2()
     print(json.dumps(out, ensure_ascii=False, default=str))
