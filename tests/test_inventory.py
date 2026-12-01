@@ -646,3 +646,14 @@ def test_the_trial_column_dates_its_samples_like_its_window_and_names_the_date()
     assert page["samples"][0]["dated"] == "2014-12-17"
     ct = table.find(catalog, "trials", "ct")[1]
     assert ct["date_label"] == "最近更新日期"
+
+
+def test_a_latest_only_column_says_only_the_newest_segment_once_read():
+    """12-01 17:00: PubMed-like entries (no site total, the read stops at the segment limit): read once is
+    只采最近一段, not 已采齐 and not 还在补, even when one of its plans is not read yet; unread stays 还没开始采."""
+    catalog = data.load_catalog()
+    column = {"id": "z", "name": "z", "plans": ["a", "b"], "fixed_status": "只看最新"}
+    rows = build.plan_rows(snapshot(row("a", 5), row("b", 0, verdict="short", gap=3)), None)
+    assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "只采最近一段"
+    rows = build.plan_rows(snapshot(row("a", 0), row("b", 0)), None)
+    assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "还没开始采"

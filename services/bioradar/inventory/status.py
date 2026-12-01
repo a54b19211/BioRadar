@@ -6,14 +6,16 @@ The status words are fixed, five of them:
   ok      已采齐
   short   还在补 (with "，差 N 条" when every short plan has a known gap)
   none    还没开始采 (also: the plan has no data in the database; a count of 0 is never shown)
-  latest  只看最新 (only a column the list marks so, and only while the database has data for it)
+  latest  只采最近一段 (only a column the list marks so, i.e. no site total and a read that stops at the segment
+          limit, and only while the database has data for it; before that 还没开始采, while reading 正在采)
   paused  已暂停 (the plan is not scheduled any more but has data: the real count is shown)
 A category that mixes several states shows only 还在补."""
 
 from datetime import date, datetime, timedelta, timezone
 
 OK, SHORT, NONE, LATEST, PAUSED = "ok", "short", "none", "latest", "paused"
-WORDS = {OK: "已采齐", SHORT: "还在补", NONE: "还没开始采", LATEST: "只看最新", PAUSED: "已暂停"}
+LATEST_MARK = "只看最新"  # what catalog.json writes in fixed_status for such a column
+WORDS = {OK: "已采齐", SHORT: "还在补", NONE: "还没开始采", LATEST: "只采最近一段", PAUSED: "已暂停"}
 NOT_COUNTED = "还没统计"  # only for the numbers of the "我们整理出来的" category
 BEIJING = timezone(timedelta(hours=8))
 
@@ -26,7 +28,7 @@ def plan_state(row: dict | None, fixed: str | None) -> tuple[str, int | None]:
     if not row or not row.get("stored"):
         return NONE, None
     # a latest-only column is never "paused": it is meant to keep just the newest
-    if fixed == WORDS[LATEST]:
+    if fixed == LATEST_MARK:
         return LATEST, None
     if not row.get("scheduled"):
         return PAUSED, None

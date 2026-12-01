@@ -147,6 +147,8 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
         ],
         mixed_gap=True,
     )
+    if stored and column.get("fixed_status") == st.LATEST_MARK:
+        kind, gap = st.LATEST, None  # read once, a plan of it not yet read does not make it 还在补
     firsts, lasts, done, stale, site = column_times(own)
     return {
         "id": column["id"],
