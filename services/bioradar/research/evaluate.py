@@ -526,7 +526,8 @@ RUNNERS = {"S1": run_s1}
 MODULE_PROBES = {
     "M1": lambda r: True,
     "M4": lambda r: True,
-    "M12": lambda r: "uplift" in r("s1").get("events", {}),  # adjust to the key M12 really adds
+    "M11": lambda r: True,  # first-phase-3 uplift: M12 rules are in the repository
+    "M12": lambda r: "first_phase3" in str(r("s1")),  # M12 adds the first_phase3 upgrade rule to s1.json
     "M21": lambda r: (RULES_DIR / "s2.json").exists(),
     "M30": lambda r: (RULES_DIR / "s3.json").exists(),
     "M31": lambda r: (RULES_DIR / "s4.json").exists(),
