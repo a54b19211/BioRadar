@@ -303,6 +303,8 @@ def public(upstream, tmp_path):
 def test_public_serves_pages_and_falls_back_to_index(public):
     assert ask(public, "GET", "/")[1] == b"<html>home</html>"
     assert ask(public, "GET", "/brief/2026-11-30")[1] == b"<html>home</html>"
+    assert ask(public, "GET", "/object")[1] == b"<html>home</html>"  # M59: a refreshed or shared object page link
+    assert ask(public, "GET", "/object/drug:dev_code:YL202")[1] == b"<html>home</html>"
     status, body, r = ask(public, "GET", "/assets/app.js")
     assert status == 200 and body == b"console.log(1)" and "javascript" in r.getheader("Content-Type")
     assert ask(public, "GET", "/assets/missing.js")[0] == 404

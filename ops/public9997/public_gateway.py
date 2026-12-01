@@ -24,7 +24,7 @@ SECURITY = [
     ("X-Frame-Options", "DENY"),
     ("Referrer-Policy", "no-referrer"),
 ]
-PAGES = ("brief", "inventory", "calendar", "login", "register")  # the front end routes the public build has
+PAGES = ("brief", "inventory", "object", "calendar", "login", "register")  # the front end routes the public build has
 
 
 class Handler(relay.Base):
