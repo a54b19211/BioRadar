@@ -521,6 +521,34 @@ export interface Brief {
   overdue_stock: BriefOverdueStock | null;
   calendar: BriefDueRow[];
 }
+// The stored standing list of silent trials (GET /api/overdue?stock=true, oldest due date first). The brief itself
+// carries only the counts of the standing list, not its rows.
+export interface OverdueStockRow {
+  nct: string;
+  title: string | null;
+  lead_sponsor: string | null;
+  phases: string[] | null;
+  due_date: string;
+  overdue_days: number | null;
+  kind: BriefDueRow["kind"];
+  update_kind: BriefDueRow["update_kind"];
+  last_update_posted: string | null;
+  sponsor_country: string | null;
+  jiangsu_site: boolean | null;
+  lead_class: string | null;
+}
+export const getOverdueStock = (limit = 500) =>
+  request<OverdueStockRow[]>("GET", `/api/overdue?stock=true&limit=${limit}`);
+// One trial as the registry holds it now, and what changed against its earlier version (GET /api/trials/{nct}).
+export interface TrialView {
+  nct: string;
+  title: string;
+  url: string;
+  first_seen_at: string | null;
+  fields: Record<string, string | null>;
+  compare: { changes: { field: string; old: string | null; new: string | null }[] } | null;
+}
+export const getTrial = (nct: string) => request<TrialView>("GET", `/api/trials/${encodeURIComponent(nct)}`);
 export const getBrief = (week: string) => request<Brief>("GET", `/api/brief?week=${encodeURIComponent(week)}`);
 export const markCard = (id: string, mark: MarkValue) =>
   request<{ card_id: string; mark: MarkValue }>("POST", `/api/cards/${id}/mark`, { mark });
@@ -658,7 +686,13 @@ export interface InvNumbers {
   originals: number;
   originals_by_category: Record<string, number>;
   objects: Record<string, number>; // Atlas object counts by kind: org, drug, trial, condition, application
-  graph: Record<string, number | null> | null; // the graph base counts when Atlas reports them, else null
+  // the graph base when Atlas reports one, else null: name, version, day it went live, node counts by kind
+  graph: {
+    name?: string;
+    version?: string;
+    activated_at?: string;
+    nodes?: Record<string, number | null>;
+  } | null;
   cards_ready: number | null;
 }
 export const getInventoryNumbers = () => request<InvNumbers>("GET", "/api/inventory/numbers");

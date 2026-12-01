@@ -1036,6 +1036,12 @@ footer {
 .cell.clip {
   cursor: zoom-in;
   color: var(--green);
+  /* a long value shows its first two lines in the table; the full text opens on click */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 .sheet-foot {
   display: flex;

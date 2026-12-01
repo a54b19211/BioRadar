@@ -51,6 +51,16 @@
       "query": [
         "week"
       ]
+    },
+    {
+      "path": "/api/overdue",
+      "query": [
+        "stock",
+        "limit"
+      ]
+    },
+    {
+      "path": "/api/trials/{nct}"
     }
   ]
 }

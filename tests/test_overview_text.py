@@ -53,4 +53,4 @@ def test_section_4_has_no_card_word_and_only_the_trial_record_figures():
     doc = json.loads((WEB / "content" / "overview.json").read_text(encoding="utf-8"))
     text = " ".join(texts(doc["s4"]))
     assert "卡" not in text and "1003" not in text
-    assert set(re.findall(r"NCT\d+", text)) == {"NCT06387069", "NCT05686642"}
+    assert set(re.findall(r"NCT\d+", text)) == {"NCT06387069"}

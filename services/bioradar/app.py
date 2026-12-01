@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import time
@@ -1031,6 +1032,25 @@ def week_brief(week: str):
     if monday.weekday() != 0:
         raise HTTPException(400, "week must be a Monday")
     return brief.week_brief(monday)
+
+
+@app.get("/api/trials/{nct}", dependencies=api)
+def trial_one(nct: str):
+    """M58: one trial as the registry has it now (and what changed against its earlier version, if Fabric holds
+    one). Read only; asks Fabric, writes nothing."""
+    from bioradar.research import trial_view
+
+    nct = nct.upper()
+    if not trial_view.NCT.match(nct):
+        raise HTTPException(400, "nct must look like NCT01234567")
+    try:
+        got = trial_view.trial_view(nct)
+    except Exception as exc:  # Fabric down or slow: the page leaves this block out
+        logging.getLogger("bioradar").warning("trial view %s: %s", nct, exc)
+        raise HTTPException(503, "registry store not reachable") from None
+    if got is None:
+        raise HTTPException(404, "no such trial")
+    return got
 
 
 @app.get("/api/overdue", dependencies=api)

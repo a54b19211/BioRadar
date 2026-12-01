@@ -25,7 +25,7 @@
   },
   "s3": {
     "title": "资料怎么变成判断",
-    "unreadable": "暂时读不到",
+    "unreadable": "—",
     "steps": [
       {
         "id": "collect",
@@ -56,7 +56,7 @@
         "graph": [
           { "key": "drug", "name": "药" },
           { "key": "gene", "name": "基因" },
-          { "key": "condition", "name": "疾病" },
+          { "key": "disease", "name": "疾病" },
           { "key": "pathway", "name": "通路" }
         ]
       },
@@ -77,27 +77,47 @@
     "title": "跟一个真实试验走一遍",
     "part1": {
       "title": "一条登记，雷达盯哪几项",
-      "name": "和黄医药 HMPL-306 三期试验",
       "nct": "NCT06387069",
-      "url": "https://clinicaltrials.gov/study/NCT06387069",
       "link_label": "点开官方登记页",
       "watch_label": "雷达盯这一项",
+      "seen": "这一版是 {date} 采到的",
+      "compare_title": "和上一版比，改了这几项",
+      "no_change": "两版之间，这几项没有变化",
+      "empty_value": "—",
       "fields": [
-        { "label": "申办方", "value": "Hutchmed（和黄医药）" },
-        { "label": "分期", "value": "三期" },
-        { "label": "状态", "value": "招募中", "watch": true },
-        { "label": "开始日期", "value": "2024-04-26" },
-        { "label": "预计主要完成日期", "value": "2031-09-30", "watch": true },
-        { "label": "计划入组", "value": "316 人", "watch": true },
-        { "label": "试验点", "value": "64 个" },
-        { "label": "主要终点", "value": "总生存期" }
+        { "key": "sponsor", "label": "申办方" },
+        { "key": "phase", "label": "分期" },
+        { "key": "status", "label": "状态", "watch": true },
+        { "key": "start_date", "label": "开始日期" },
+        { "key": "primary_completion_date", "label": "预计主要完成日期", "watch": true },
+        { "key": "enrollment", "label": "计划入组", "unit": "人", "watch": true },
+        { "key": "sites", "label": "试验点", "unit": "个" },
+        { "key": "primary_outcome", "label": "主要终点" }
       ],
+      "phase_names": {
+        "EARLY_PHASE1": "早期一期",
+        "PHASE1": "一期",
+        "PHASE2": "二期",
+        "PHASE3": "三期",
+        "PHASE4": "四期",
+        "NA": "不分期"
+      },
+      "status_names": {
+        "NOT_YET_RECRUITING": "尚未招募",
+        "RECRUITING": "招募中",
+        "ENROLLING_BY_INVITATION": "邀请入组",
+        "ACTIVE_NOT_RECRUITING": "入组完成，未结束",
+        "COMPLETED": "已完成",
+        "SUSPENDED": "暂停",
+        "TERMINATED": "提前终止",
+        "WITHDRAWN": "撤回",
+        "UNKNOWN": "状态未知"
+      },
       "note": "现在只存了一版，下次采集有了第二版才能比。"
     },
     "part2": {
       "title": "到期没有动静",
       "text": "主要完成日期过了，登记没有更新。",
-      "prefer": "NCT05686642",
       "link_label": "点开官方登记页",
       "fields": {
         "nct": "登记号",

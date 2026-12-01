@@ -41,31 +41,21 @@ function thisMonday(): string {
 const shiftWeek = (w: string, weeks: number) =>
   new Date(new Date(`${w}T00:00:00Z`).getTime() + weeks * 7 * DAY).toISOString().slice(0, 10);
 
-const LOOKBACK = 26; // weeks to look back for the newest week that has any signal (M5-R1)
 const route_week = computed(() => route.params.week as string | undefined);
 const week = ref(route_week.value || thisMonday());
 const brief = ref<Brief | null>(null);
 const loading = ref(false);
 const error = ref("");
 const marking = ref<string | null>(null);
-const total = (b: Brief) => Object.values(b.counts).reduce((a, n) => a + n, 0);
 
 async function load() {
   const wanted = route_week.value;
   loading.value = true;
   error.value = "";
   try {
-    let w = wanted || thisMonday();
-    let got = await getBrief(w);
-    if (!wanted) {
-      // /brief with no week: the newest week that has a signal, else this week (empty).
-      const first = { w, got };
-      for (let i = 1; i <= LOOKBACK && total(got) === 0; i++) {
-        w = shiftWeek(w, -1);
-        got = await getBrief(w);
-      }
-      if (total(got) === 0) ({ w, got } = first);
-    }
+    // /brief with no week is this week, one request; an earlier week is the reader's click on 上一周.
+    const w = wanted || thisMonday();
+    const got = await getBrief(w);
     if (wanted === route_week.value) {
       week.value = w;
       brief.value = got;
@@ -162,7 +152,7 @@ const openGroups = ref<string[]>([]);
     <el-alert v-else-if="error" type="error" :closable="false" show-icon :title="error" />
     <template v-else-if="brief">
       <h2>卡片（{{ brief.cards.length }}）</h2>
-      <el-empty v-if="!brief.cards.length" description="本周没有过门的偏离事件" />
+      <el-empty v-if="!brief.cards.length" :description="week === thisMonday() ? '本周没有卡' : '这一周没有卡'" />
       <el-card v-for="card in brief.cards" :key="card.id" class="card" shadow="never">
         <template #header>
           <div class="head">

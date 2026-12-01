@@ -7,10 +7,14 @@ import {
   getBrief,
   getInventory,
   getInventoryNumbers,
+  getOverdueStock,
+  getTrial,
   type Brief,
   type BriefDueRow,
   type InvHome,
   type InvNumbers,
+  type OverdueStockRow,
+  type TrialView,
 } from "../api";
 import { thisMonday } from "../weeks";
 import content from "../content/overview.json";
@@ -33,11 +37,21 @@ const write = step<
 const home = ref<InvHome | null>(null);
 const nums = ref<InvNumbers | null>(null);
 const brief = ref<Brief | null>(null);
+const stock = ref<OverdueStockRow[] | null>(null);
+const trial = ref<TrialView | null>(null);
 const failed = reactive({ home: false, nums: false, brief: false });
 const loaded = ref(false);
 
 onMounted(async () => {
-  const [h, n, b] = await Promise.allSettled([getInventory(), getInventoryNumbers(), getBrief(thisMonday())]);
+  const [h, n, b, s, t] = await Promise.allSettled([
+    getInventory(),
+    getInventoryNumbers(),
+    getBrief(thisMonday()),
+    getOverdueStock(),
+    getTrial(c.s4.part1.nct),
+  ]);
+  if (t.status === "fulfilled") trial.value = t.value;
+  if (s.status === "fulfilled") stock.value = s.value;
   if (h.status === "fulfilled") home.value = h.value;
   else failed.home = true;
   if (n.status === "fulfilled") nums.value = n.value;
@@ -63,23 +77,80 @@ const trialNote = computed(() =>
 );
 
 // 连起来: only what the graph counts say; nothing from a rules file
+// Atlas gives graph = { name, version, activated_at, nodes: { drug, gene, disease, pathway } }.
 const graphCounts = computed(() => {
   const g = nums.value?.graph;
   if (!g || typeof g !== "object") return null;
+  const nodes = (g as { nodes?: Record<string, unknown> }).nodes;
+  if (!nodes || typeof nodes !== "object") return null;
   const found = connect.graph
-    .map((k) => ({ key: k.key, name: k.name, n: (g as Record<string, unknown>)[k.key] }))
+    .map((k) => ({ key: k.key, name: k.name, n: nodes[k.key] }))
     .filter((k): k is { key: string; name: string; n: number } => typeof k.n === "number");
   return found.length ? found : null;
+});
+// "底图 OptimusKG 3.2，12 月 1 日启用": from what Atlas says; a part it does not say is left out of the line.
+const graphBase = computed(() => {
+  const g = nums.value?.graph as { name?: unknown; version?: unknown; activated_at?: unknown } | null | undefined;
+  if (!g || typeof g !== "object" || typeof g.name !== "string" || !g.name) return null;
+  const at = typeof g.activated_at === "string" ? new Date(g.activated_at) : null;
+  const ymd = at && !isNaN(at.getTime()) ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(at).split("-") : null;
+  const named = `底图 ${g.name}${typeof g.version === "string" && g.version ? ` ${g.version}` : ""}`;
+  return ymd ? `${named}，${Number(ymd[1])} 月 ${Number(ymd[ymd.length - 1])} 日启用` : named;
 });
 
 const cards = computed(() => (nums.value ? nums.value.cards_ready : null));
 const overdueCount = computed(() => (brief.value?.overdue_stock ? brief.value.overdue_stock.count : brief.value ? 0 : null));
 
-// 4 part 2: the example named in the text file if the weekly brief has it, else the first one it has
+// 4 part 2: the example comes from the standing list of silent trials (the brief gives only its counts): a trial
+// of a company (not a university or hospital) whose primary completion date is nearest today. Nothing in the
+// list: the whole part is left out.
 const example = computed<BriefDueRow | null>(() => {
-  const rows = brief.value?.overdue_new ?? [];
-  const wanted = c.s4.part2.prefer;
-  return rows.find((r) => r.nct === wanted) ?? rows[0] ?? null;
+  const rows = (stock.value ?? []).filter((r) => r.lead_class === "INDUSTRY");
+  rows.sort((x, y) => (x.due_date < y.due_date ? 1 : x.due_date > y.due_date ? -1 : x.nct < y.nct ? -1 : 1));
+  const r = rows[0];
+  return r
+    ? {
+        nct: r.nct,
+        title: r.title ?? "",
+        sponsor: r.lead_sponsor,
+        phase: phaseText((r.phases ?? []).join("/")),
+        due_date: r.due_date,
+        overdue_days: r.overdue_days,
+        kind: r.kind,
+        update_kind: r.update_kind,
+        last_update_posted: r.last_update_posted,
+        sponsor_country: r.sponsor_country,
+        jiangsu_site: !!r.jiangsu_site,
+      }
+    : null;
+});
+
+// 4 part 1: the trial as the registry has it now, and against its earlier version when there is one
+const p1 = c.s4.part1;
+const phaseText = (v: string) =>
+  v
+    .split("/")
+    .map((x) => (p1.phase_names as Record<string, string>)[x] ?? x)
+    .join("/");
+const shown = (key: string, v: string | null | undefined, unit?: string): string => {
+  if (!v) return p1.empty_value;
+  if (key === "phase") return phaseText(v);
+  if (key === "status") return (p1.status_names as Record<string, string>)[v] ?? v;
+  return unit ? `${v} ${unit}` : v;
+};
+const trialRows = computed(() =>
+  trial.value ? p1.fields.map((f) => ({ ...f, value: shown(f.key, trial.value!.fields[f.key], f.unit) })) : [],
+);
+const trialChanges = computed(() =>
+  (trial.value?.compare?.changes ?? []).map((ch) => {
+    const f = p1.fields.find((x) => x.key === ch.field);
+    return { label: f?.label ?? ch.field, old: shown(ch.field, ch.old, f?.unit), new: shown(ch.field, ch.new, f?.unit) };
+  }),
+);
+const seenLine = computed(() => {
+  const at = trial.value?.first_seen_at ? new Date(trial.value.first_seen_at) : null;
+  if (!at || isNaN(at.getTime())) return "";
+  return p1.seen.replace("{date}", new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(at));
 });
 const ctgov = (nct: string) => `https://clinicaltrials.gov/study/${nct}`;
 
@@ -109,8 +180,7 @@ const toInventory = () => router.push("/inventory");
     <section id="s2" class="screen clickable" @click="toInventory">
       <h1>{{ c.s2.title }}</h1>
       <p class="lead">{{ c.s2.lead }}</p>
-      <p v-if="failed.home" class="grey">{{ c.s3.unreadable }}</p>
-      <div v-else class="cats">
+      <div v-if="home" class="cats">
         <RouterLink v-for="cat in home?.categories ?? []" :key="cat.id" :to="`/inventory/${cat.id}`" class="cat" @click.stop>
           <strong class="name">{{ cat.name }}</strong>
           <span class="what">{{ cat.what }}</span>
@@ -149,7 +219,8 @@ const toInventory = () => router.push("/inventory");
               {{ g.name }} <b>{{ fmt(g.n) }}</b>
             </li>
           </ul>
-          <p v-else-if="loaded" class="note">{{ connect.enabled }}</p>
+          <p v-if="graphCounts && graphBase" class="note">{{ graphBase }}</p>
+          <p v-else-if="loaded && !graphCounts" class="note">{{ connect.enabled }}</p>
           <p class="grey">{{ connect.credit }}</p>
         </div>
         <div class="step">
@@ -170,28 +241,39 @@ const toInventory = () => router.push("/inventory");
     <section id="s4" class="screen">
       <h1>{{ c.s4.title }}</h1>
       <div class="two">
-        <div class="panel">
+        <div v-if="trial" class="panel">
           <h3>{{ c.s4.part1.title }}</h3>
           <p>
-            <strong>{{ c.s4.part1.name }}</strong
-            >　{{ c.s4.part1.nct }}
+            <strong>{{ trial.title }}</strong
+            >　{{ trial.nct }}
           </p>
           <table class="fields">
-            <tr v-for="f in c.s4.part1.fields" :key="f.label" :class="{ watch: f.watch }">
+            <tr v-for="f in trialRows" :key="f.key" :class="{ watch: f.watch }">
               <th>{{ f.label }}</th>
               <td>{{ f.value }}</td>
               <td class="grey">{{ f.watch ? c.s4.part1.watch_label : "" }}</td>
             </tr>
           </table>
+          <p v-if="seenLine" class="grey">{{ seenLine }}</p>
+          <template v-if="trial.compare">
+            <h4>{{ c.s4.part1.compare_title }}</h4>
+            <table v-if="trialChanges.length" class="fields">
+              <tr v-for="ch in trialChanges" :key="ch.label">
+                <th>{{ ch.label }}</th>
+                <td>{{ ch.old }} → {{ ch.new }}</td>
+              </tr>
+            </table>
+            <p v-else class="note">{{ c.s4.part1.no_change }}</p>
+          </template>
+          <p v-else class="note">{{ c.s4.part1.note }}</p>
           <p>
-            <a :href="c.s4.part1.url" target="_blank" rel="noopener noreferrer">{{ c.s4.part1.link_label }}</a>
+            <a :href="trial.url" target="_blank" rel="noopener noreferrer">{{ c.s4.part1.link_label }}</a>
           </p>
-          <p class="note">{{ c.s4.part1.note }}</p>
         </div>
-        <div class="panel">
+        <div v-if="example" class="panel">
           <h3>{{ c.s4.part2.title }}</h3>
           <p>{{ c.s4.part2.text }}</p>
-          <table v-if="example" class="fields">
+          <table class="fields">
             <tr>
               <th>{{ c.s4.part2.fields.nct }}</th>
               <td>{{ example.nct }}</td>
@@ -221,8 +303,7 @@ const toInventory = () => router.push("/inventory");
               <td>{{ example.last_update_posted ?? c.s4.part2.never_updated }}</td>
             </tr>
           </table>
-          <p v-else-if="loaded" class="pending">{{ c.s3.unreadable }}</p>
-          <p v-if="example">
+          <p>
             <a :href="ctgov(example.nct)" target="_blank" rel="noopener noreferrer">{{ c.s4.part2.link_label }}</a>
           </p>
         </div>

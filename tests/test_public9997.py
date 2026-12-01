@@ -31,6 +31,8 @@ ALLOWED = [
     ("GET", "/api/inventory/cde/drugs_list/rows?start=50&cursor=abc%3D%3D"),
     ("GET", "/api/inventory/cde/drugs_list/value?version=v1&key=payload.title"),
     ("GET", "/api/brief?week=2026-11-30"),
+    ("GET", "/api/overdue?stock=true&limit=500"),
+    ("GET", "/api/trials/NCT06387069"),
 ]
 DENIED = [
     # methods
@@ -59,7 +61,10 @@ DENIED = [
     ("GET", "/api/sources"),
     ("GET", "/api/reviews"),
     ("GET", "/api/options"),
-    ("GET", "/api/overdue"),
+    ("GET", "/api/overdue?update_kind=never_updated"),
+    ("GET", "/api/trials"),
+    ("GET", "/api/trials/NCT06387069/raw"),
+    ("POST", "/api/trials/NCT06387069"),
     ("GET", "/api/objects/trials/NCT00000000/first-phase3"),
     ("GET", "/internal/v1/model-attempts/authorize"),
     ("GET", "/docs"),
