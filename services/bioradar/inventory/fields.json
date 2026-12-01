@@ -1273,7 +1273,7 @@
      ]
     },
     {
-     "name": "数字标识 DOI",
+     "name": "文章编号（DOI）",
      "use": "文章在全世界通用的数字编号，凭它能找到文章。",
      "example": "10.64898/2026.11.16.767071",
      "where": "药物试验文献、bioRxiv、medRxiv",
@@ -1317,7 +1317,7 @@
      ]
     },
     {
-     "name": "第一通讯作者单位",
+     "name": "通讯作者单位",
      "use": "文章的通讯作者所在的单位。",
      "example": "Columbia University",
      "where": "bioRxiv、medRxiv",
