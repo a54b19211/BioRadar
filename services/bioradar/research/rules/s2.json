@@ -23,9 +23,7 @@
     "btd": "https://www.cde.org.cn/main/xxgk/listpage/da6efd086c099b7fc949121166f0130c",
     "priority": "https://www.cde.org.cn/main/xxgk/listpage/2f78f372d351c6851af7431c7710a731",
     "data_protection": "https://www.cde.org.cn/main/xxgk/listpage/940f6cce8604a8bb54b2ed4a24929c50",
-    "conditional": "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198",
-    "fda_crl": "https://api.fda.gov/transparency/crl.json",
-    "fda_recall": "https://api.fda.gov/drug/enforcement.json"
+    "conditional": "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
   },
   "cursor_names": {
     "fda_api_enforcement": "s2_fda_recall"
@@ -39,7 +37,6 @@
     "reason_max_sentences": 3,
     "reason_max_chars": 200,
     "jiangsu_words": ["Jiangsu"],
-    "jiangsu_cities": ["Nanjing", "Wuxi", "Changzhou", "Zhenjiang", "Nantong", "Yangzhou", "Xuzhou", "Lianyungang", "Huai'an", "Huaian", "Yancheng", "Suqian", "Suzhou"],
-    "crl_page": "https://api.fda.gov/transparency/crl.json"
+    "jiangsu_cities": ["Nanjing", "Wuxi", "Changzhou", "Zhenjiang", "Nantong", "Yangzhou", "Xuzhou", "Lianyungang", "Huai'an", "Huaian", "Yancheng", "Suqian", "Suzhou"]
   }
 }

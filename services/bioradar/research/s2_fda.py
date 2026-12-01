@@ -331,7 +331,9 @@ def _signal(version, rule, code, events, tags, extra, *, applicant, accept_no, p
         "version_id": version["version_id"],
         "from_version_id": None,
         "title": version.get("title") or "",
-        "url": version.get("source_url"),
+        "url": version.get("source_url")
+        if code == CRL
+        else None,  # a recall has only the interface address: not shown
         "first_seen_at": version.get("first_seen_at"),
         "events": events,
         "event_class": "upgrade" if disposition == "card" else "normal",

@@ -20,17 +20,15 @@ log = logging.getLogger("bioradar")
 
 LABEL = "原件字段"
 TEXT_LABEL = "信件全文（扫描识别，可能有错字和断行）"
-GAP_CRL = "完整回应函不等于最终不批准；原因以信函原文为准。"
-GAP_RECALL = (
-    "召回记录只给分类、原因和分销范围，不说明召回涉及的产品是否在中国上市或是否有在研管线；不能据此判断影响。"
-)
-NO_URL = "库里没有这封信的网址，只有信件全文和文件名"
-URL_RECALL = "库里存的是美国药监局召回数据库的接口总网址，不是这条召回的单独链接"
+GAP_CRL = "申请人打不打算重新提交、什么时候提交，信里没有。"
+GAP_RECALL = "召回涉及的产品有没有在中国上市、企业有没有回应，这条记录里没有。"
+NO_URL = "库里没有这封信的网址，只有信件全文和文件名；原文在美国药监局公开的完整回应函数据库里，可按申请号查"
+URL_RECALL = "原文在美国药监局公开的召回数据库里，可按召回编号查。"
 WHY_LAST_CRL = (
-    "完整回应函是美国药监局审评后告知申请人这次申请没有直接批准、要补材料的信，不是疗效或安全结论。"
+    "完整回应函是美国药监局审评后告知申请人“这次申请按现在的样子不能批准”、并列出要解决的问题的信；"
+    "不等于最终不批准，也不是对疗效或安全的最终结论。"
 )
 WHY_LAST_RECALL = "召回记录只说明药监局对这批产品的分类和原因，不说明企业在中国的管线或产品是否受影响。"
-NO_WEIGHT = "无（按名单本身进卡）"
 MAX_SHOWN = 300  # a product description or a reason longer than this is cut in the sentence (the material has it whole)
 
 SYSTEM_CRL = """你是生物医药情报研究员的助手，按材料写一张"初步观点卡"里的几栏，交给专家决定写不写。
@@ -39,14 +37,16 @@ SYSTEM_CRL = """你是生物医药情报研究员的助手，按材料写一张"
 2. reasons：从材料 m2（信件全文）里逐字摘出最多 3 句写明为什么不批准的原话；每句不超过 200 个字符，一个字都不要改、不要补、不要翻译、不要概括；信里没写原因就留空列表。
 3. counter、gaps、direction：只写这封信具体缺的材料和可以往哪写；完整回应函不等于最终不批准。缺口最多 3 条。
 4. 反面、缺口和方向里不写材料里没有的名称（企业名、药名，中文名也一样）、分期、结论；材料里没有的，宁可不写。
-5. 不打分，不预测概率。中文，简洁。"""
+5. 不打分，不预测概率。中文，简洁。
+6. 不出现英文代号和原件的字段名。"""
 SYSTEM_RECALL = """你是生物医药情报研究员的助手，按材料写一张"初步观点卡"里的三栏：反面、缺口、可以往哪写。交给专家决定写不写。
 规矩：
 1. 事实句、逻辑都由程序写好了，你不写。只写 counter、gaps、direction；happened 和 logic 留空列表。
 2. 材料只有美国药监局这一条召回记录的字段原文。召回分类和原因照材料，不判断严重程度，不说明对中国市场或管线的影响。
 3. 缺口最多写 3 条，必须是这条记录具体缺的材料；对任何召回都能说的话不要写。
 4. 反面、缺口和方向里不写材料里没有的名称（企业名、药名，中文名也一样）、数字、结论；材料里没有的，宁可不写。
-5. 不打分，不预测概率。中文，简洁。"""
+5. 不打分，不预测概率。中文，简洁。
+6. 不出现英文代号和原件的字段名。"""
 NOTE = "template_facts 是程序已写好的事实句；你不要写事实句和逻辑。"
 
 
@@ -86,28 +86,30 @@ def recall_word(classification: str) -> str:
 
 
 def jiangsu_text(signal: dict) -> str | None:
+    """The Jiangsu weight in the gate sentence: where it is (a letter: the company's name or address; a recall: the
+    firm's address) and how it was judged."""
     j = signal.get("jiangsu")
     if not j or not j.get("words"):
         return None
-    words = "、".join(f"“{w}”" for w in j["words"])
-    return f"企业名称、地址或所在城市含{words}（{j.get('note') or '按名称判，不是注册地核实'}）"
+    where = "公司名或地址在江苏" if signal["list"] == s2_fda.CRL else "企业地址在江苏"
+    return f"{where}（{j.get('note') or '按名称判，不是注册地核实'}）"
 
 
 def gate_sentence(signal: dict) -> str:
     seen = s2.beijing_day(signal.get("first_seen_at"))
     if signal["list"] == s2_fda.CRL:
         crl = signal["crl"]
-        parts = [f"公司判为中国申办方（{crl.get('country')}，{crl.get('country_method') or '无'}）"]
+        weight = f"收信公司判为中国企业（{crl.get('country_method') or '无'}）"
         if t := jiangsu_text(signal):
-            parts.append(t)
-        when = f"首灌之后新出现在库里（我们首次采到 {seen}），信函日期 {crl.get('letter_date')}"
-        return f"进范围：FDA 完整回应函；有份量：{'、'.join(parts)}；事件：{when}"
+            weight += f"、{t}"
+        when = f"新公开的完整回应函（我们 {seen} 首次采到，信函日期 {crl.get('letter_date')}）"
+        return f"进范围：美国药监局完整回应函；有份量：{weight}；事件：{when}"
     r = signal["recall"]
-    parts = [recall_word(r["classification"]) + "（Class I）"] if r["classification"] == "Class I" else []
+    parts = ["一级召回"] if r["classification"] == "Class I" else []
     if t := jiangsu_text(signal):
         parts.append(t)
-    when = f"首灌之后新出现在库里（我们首次采到 {seen}），召回公布日 {r.get('publish_date')}"
-    return f"进范围：FDA 药品召回，召回企业所在国家为 {r['country']}；有份量：{'、'.join(parts) or NO_WEIGHT}；事件：{when}"
+    when = f"新公布的召回（我们 {seen} 首次采到，公布日 {r.get('publish_date')}）"
+    return f"进范围：美国药监局药品召回，召回企业所在国家为 {r['country']}；有份量：{'、'.join(parts)}；事件：{when}"
 
 
 def why(signal: dict) -> list[str]:
@@ -155,11 +157,7 @@ def crl_material(signal: dict, current: dict, rule: dict) -> tuple[str, str, str
         f"我们首次采到：{seen}",
     ]
     own = letter_url(current)
-    lines.append(
-        f"原文网址：{own}"
-        if own
-        else f"原文网址：{NO_URL}；美国药监局这个数据库的官方页面：{rule['fda']['crl_page']}"
-    )
+    lines.append(f"原文网址：{own}" if own else f"原文网址：{NO_URL}")
     text = (
         f"美国药监局（FDA）公开的完整回应函：信函日期 {crl['letter_date']}，我们首次采到 {seen}，"
         f"公司 {crl['company']}，申请号 {nums}。"
@@ -201,7 +199,7 @@ def recall_material(signal: dict, current: dict) -> tuple[str, str, list[tuple],
     lines += [
         f"版本号：{signal['version_id']}",
         f"我们首次采到：{seen}",
-        f"原文网址：{URL_RECALL}（{signal.get('url') or ''}）",
+        URL_RECALL,
     ]
     product, p_cut = clip(r["product"])
     reason, r_cut = clip(r["reason"])

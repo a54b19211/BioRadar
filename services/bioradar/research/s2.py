@@ -482,10 +482,12 @@ def _fda_reason(kinds: set, p: dict) -> str | None:
         return "国别待核：" + (
             next(e for e in p["events"] if e["kind"] == "fda_crl_unverified").get("why") or ""
         )
-    if kinds & {"fda_crl_taiwan", "fda_recall_taiwan"}:
+    if "fda_recall_taiwan" in kinds:
+        return "台湾地区的企业单列，不出卡"
+    if "fda_crl_taiwan" in kinds:
         return "台湾单列，不触发出卡"
     if "fda_recall" in kinds:
-        return "不是一级召回，也没判出企业在江苏城市，只进周表" + (
+        return "不是一级召回，企业也没判出在江苏，只进周表" + (
             f"；{p['city_note']}" if p.get("city_note") else ""
         )
     return None

@@ -245,6 +245,7 @@ def test_object_key_cursor_name_and_rules():
     assert s2.cursor_name("fda_crl") == "s2_fda_crl" and s2.cursor_name("cde_gs") == "s2_cde_gs"
     assert RULE["order"] == ["fda_crl", "jiangsu_applicant", "btd", "conditional", "priority", "fda_recall"]
     assert RULE["quota"]["cards_per_week"] == 3 and RULE["fda"]["crl_old_years"] == 2
+    assert "api.fda.gov" not in str(RULE)
 
 
 def test_word_tables_have_the_new_lists_and_the_recall_classes():
@@ -347,22 +348,20 @@ def test_letter_card_quotes_only_the_letters_own_words(model, monkeypatch):  # n
         "信中写道：“Please resubmit the application after the deficiencies are addressed.”",
     ]
     assert all(t.count("模型事实") == 0 for t in texts)  # the model's own facts are not on the card
-    assert card["body"]["gaps"][-1] == "完整回应函不等于最终不批准；原因以信函原文为准。"
+    assert card["body"]["gaps"][-1] == "申请人打不打算重新提交、什么时候提交，信里没有。"
     m1, m2 = card["materials"]
     assert (
         "approval_status" not in m1["text"] and "Unapproved" not in m1["text"]
     )  # the status column is not used
     assert "信函日期：2026-07-09（原件写作 07/09/2026）" in m1["text"].split("\n")
-    assert (
-        "库里没有这封信的网址，只有信件全文和文件名" in m1["text"]
-        and "https://api.fda.gov/transparency/crl.json" in m1["text"]
-    )
+    assert "库里没有这封信的网址，只有信件全文和文件名" in m1["text"] and "api.fda.gov" not in m1["text"]
     assert m2["text"] == LETTER_TEXT
     why = card["body"]["why"][0]
     assert why.startswith(
-        "进范围：FDA 完整回应函；有份量：公司判为中国申办方（CN，模型判定）、企业名称、地址或所在城市含“Jiangsu”"
+        "进范围：美国药监局完整回应函；有份量：收信公司判为中国企业（模型判定）、公司名或地址在江苏（按名称判，不是注册地核实）；"
+        "事件：新公开的完整回应函（我们 2026-12-02 首次采到，信函日期 2026-07-09）"
     )
-    assert "我们首次采到 2026-12-02" in why and "信函日期 2026-07-09" in why
+    assert "申办方" not in why and "CN" not in why
     assert all(
         not any(i in ids for i in ("f1", "f2", "f3", "f4")) for ids in model["sent"]
     )  # program's own: not sent
@@ -422,10 +421,12 @@ def test_recall_card_face(model, monkeypatch):  # noqa: F811
         "召回分类：一级召回（原件写作 Class I）" in m1
         and "召回编号：D-0000-2027、D-0001-2027、D-0002-2027" in m1
     )
-    assert any(line.startswith("原文网址：库里存的是美国药监局召回数据库的接口总网址") for line in m1)
+    assert any(line == "原文在美国药监局公开的召回数据库里，可按召回编号查。" for line in m1)
     assert card["body"]["why"][0].startswith(
-        "进范围：FDA 药品召回，召回企业所在国家为 China；有份量：一级召回（Class I）"
+        "进范围：美国药监局药品召回，召回企业所在国家为 China；有份量：一级召回；"
+        "事件：新公布的召回（我们 2026-12-02 首次采到，公布日 2026-10-28）"
     )
+    assert card["body"]["gaps"][-1] == "召回涉及的产品有没有在中国上市、企业有没有回应，这条记录里没有。"
     assert "Class I" not in f[0] and "二级" not in f[0]
 
 
@@ -470,9 +471,9 @@ def test_week_has_fda_cards_in_the_order_of_the_rules_and_the_rest_in_the_weekly
         "信函日期比我们首次采到早两年以上，只进周表",
         "国别待核：国家判不出",
         "台湾单列，不触发出卡",
-        "台湾单列，不触发出卡",
-        "不是一级召回，也没判出企业在江苏城市，只进周表",
-        "不是一级召回，也没判出企业在江苏城市，只进周表；Taizhou 可能是江苏泰州，也可能是浙江台州，没判",
+        "台湾地区的企业单列，不出卡",
+        "不是一级召回，企业也没判出在江苏，只进周表",
+        "不是一级召回，企业也没判出在江苏，只进周表；Taizhou 可能是江苏泰州，也可能是浙江台州，没判",
     ])  # fmt: skip
     assert {r["list_zh"] for r in listed} == {"美国药监局完整回应函", "美国药监局药品召回"}
     assert sum(r["text"].startswith("【台湾】") for r in listed) == 2
