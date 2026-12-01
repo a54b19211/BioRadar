@@ -338,12 +338,13 @@ const sampleOf = (s: InvSample) => s;
             <button @click="sample(i)">
               <span class="d">{{ s.arrived || "—" }}</span
               ><span class="ti">{{ s.title }}</span
-              ><span class="c">{{ s.column }} · {{ page.ui.sample_official }} {{ s.dated }}</span>
+              ><span class="c">{{ s.column }} · {{ s.date_label || page.ui.sample_official }} {{ s.dated }}</span>
             </button>
             <div v-if="openSample === i" class="smp-open">
               <div v-if="sampleOf(s).url">
                 <span class="k">{{ page.ui.sample_url }}</span>
                 <a :href="sampleOf(s).url!" target="_blank" rel="noopener noreferrer">{{ s.url }}</a>
+                <span v-if="s.url_is_page" class="muted"> {{ page.ui.table_no_item_url }}</span>
               </div>
               <div v-if="s.arrived">
                 <span class="k">{{ page.ui.table_arrived }}</span
@@ -387,7 +388,7 @@ const sampleOf = (s: InvSample) => s;
               <tr>
                 <th class="nn">{{ page.ui.table_n }}</th>
                 <th class="dd">{{ page.ui.table_arrived }}</th>
-                <th class="dd">{{ page.ui.sample_official }}</th>
+                <th class="dd">{{ sheet.date_label || page.ui.sample_official }}</th>
                 <th v-for="h in sheet.headers" :key="h.name">
                   <el-tooltip :content="h.use" placement="top" :disabled="!h.use"
                     ><span class="hd">{{ h.name }}</span></el-tooltip
@@ -413,8 +414,9 @@ const sampleOf = (s: InvSample) => s;
                 </td>
                 <td class="oo">
                   <a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer">{{
-                    page.ui.table_original
+                    r.url_is_page ? page.ui.table_source_page : page.ui.table_original
                   }}</a>
+                  <div v-if="r.url_is_page" class="muted">{{ page.ui.table_no_item_url }}</div>
                 </td>
               </tr>
             </tbody>

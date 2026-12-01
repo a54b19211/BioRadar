@@ -455,7 +455,7 @@ def test_the_window_is_read_only_every_route_is_a_get_and_the_full_text_route_on
     paths = {p: set(ms) for p, ms in app.openapi()["paths"].items() if p.startswith("/api/inventory")}
     assert len(paths) == 5 and all(
         ms == {"get"} for ms in paths.values()
-    )  # overview, category, table rows, full text: reads only
+    )  # overview, numbers (M58), category, table rows, full text: reads only
     c = client(monkeypatch)
     monkeypatch.setattr(source, "read_value", lambda version, key: "全文")
     assert c.get(
@@ -517,3 +517,132 @@ def test_both_times_of_a_sample_are_kept_when_the_light_layer_has_it():
     assert (
         sample["dated"] == "2019-03-01" and sample["arrived"] == "12-01 11:59"
     )  # official date and the time it was collected
+
+
+# ---- M55 second round (12-01 evening) ----
+
+
+def test_an_empty_plan_the_reconciliation_calls_complete_does_not_make_the_column_still_filling():
+    """优先审评: one plan holds 1,938, its twin holds none and the site has none: the column is 已采齐."""
+    catalog = data.load_catalog()
+    column = {"id": "yx", "name": "优先审评", "plans": ["a", "a-ni"]}
+    rows = build.plan_rows(snapshot(row("a", 1938), row("a-ni", 0)), None)
+    got = build.fabric_column(column, rows, NOW, catalog["ui"])
+    assert got["status"]["text"] == "已采齐"
+    # a twin that is really short (nothing held, the site has more) still makes it 还在补
+    rows = build.plan_rows(snapshot(row("a", 1938), row("a-ni", 0, verdict="short", gap=4)), None)
+    assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "还在补"
+    # nothing held at all stays 还没开始采 (a count of 0 is never shown)
+    rows = build.plan_rows(snapshot(row("a", 0), row("a-ni", 0)), None)
+    assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "还没开始采"
+
+
+def test_every_column_says_what_the_reconciliation_says():
+    """Over every plan the list knows: a column with data and only verdict ok plans says 已采齐, one with a
+    short plan says 还在补, whatever the gap is."""
+    catalog = data.load_catalog()
+    for kind, expect in (("ok", "已采齐"), ("short", "还在补")):
+        for category in catalog["categories"]:
+            for column in build.fabric_columns(category):
+                plans = column.get("plans") or []
+                if not plans or column.get("fixed_status"):
+                    continue
+                rows = build.plan_rows(
+                    snapshot(
+                        row(plans[0], 10, verdict=kind, gap=0),
+                        *[row(p, 0, verdict="ok") for p in plans[1:]],
+                    ),
+                    None,
+                )
+                text = build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"]
+                assert text.startswith(expect), (column["id"], kind, text)
+
+
+def test_the_plan_being_written_is_recognised_from_the_light_layer_alone():
+    rows = build.plan_rows(
+        snapshot(row("p1", 5), row("p2", 5)),
+        {
+            "asked_at": "2026-12-01T03:59:30+00:00",
+            "sources": {"s": {"added": {}, "collecting_plan": "p2", "newest_at": None}},
+        },
+    )
+    assert rows["p2"]["collecting"] is True and rows["p1"]["collecting"] is False
+
+
+def test_a_record_without_an_address_of_its_own_gets_the_official_page_and_says_so():
+    page = trial_table(fake_rows(1))
+    assert page["rows"][0]["url_is_page"] is False
+    reader = fake_rows(2)
+    no_url = lambda plans, paths, cur: {  # noqa: E731
+        "rows": [dict(r, url=None) for r in reader(plans, paths, cur)["rows"]],
+        "cursor": None,
+    }
+    catalog, fields = data.load_catalog(), data.load_fields()
+    category, column = table.find(catalog, "fda", "crl")
+    got = table.fabric_table(
+        category,
+        column,
+        table.column_fields(category, column, fields),
+        None,
+        0,
+        snapshot(row("fda-crl", 466)),
+        None,
+        catalog,
+        read=no_url,
+    )
+    assert all(r["url"] == column["official_url"] and r["url_is_page"] for r in got["rows"])
+    assert catalog["ui"]["table_no_item_url"] == "这类资料没有单篇网址，这是官方来源页"
+
+
+def test_application_numbers_are_written_as_words_and_a_missing_letter_type_says_so():
+    catalog, fields = data.load_catalog(), data.load_fields()
+    cat = table.find(catalog, "fda", "crl")
+    by_name = {f["name"]: f for f in table.column_fields(*cat, fields)}
+    numbers = by_name["申请号"]
+    one = table.fabric_cells(numbers, {"facts.application_numbers": cell('["NDA 021164"]')}, catalog)
+    two = table.fabric_cells(
+        numbers, {"facts.application_numbers": cell('["NDA 021164", "BLA 125842"]')}, catalog
+    )
+    assert one["text"] == "NDA 021164" and two["text"] == "NDA 021164、BLA 125842"
+    cut = table.fabric_cells(numbers, {"facts.application_numbers": cell('["NDA 02116')}, catalog)
+    assert cut["text"] == '["NDA 02116'  # a cut-short value is shown as it is
+    kind = by_name["信函类型"]
+    assert table.fabric_cells(kind, {}, catalog)["text"] == "官方没标类型"
+    assert (
+        table.fabric_cells(kind, {"facts.letter_type": cell("REFUSAL TO FILE")}, catalog)["text"]
+        == "拒绝受理函"
+    )
+    for word in ("COMPLETE RESPONSE", "TENTATIVE APPROVAL", "PROVISIONAL DETERMINATION"):
+        assert catalog["vocab"]["letter_type"][word]
+
+
+def test_the_trial_column_dates_its_samples_like_its_window_and_names_the_date():
+    catalog = data.load_catalog()
+    category = next(c for c in catalog["categories"] if c["id"] == "trials")
+    assert build.date_plans(category) == ["ct-drug-trials"]
+    sample = {
+        "watch_id": "ct-drug-trials",
+        "version_id": "v1",
+        "title": "试验甲",
+        "dated": "2014-12-17",
+        "url": "https://clinicaltrials.gov/study/NCT1",
+        "body_head": "",
+        "attachments": [],
+        "received_at": "2026-12-01T03:00:00+00:00",
+        "rank": 1,
+    }
+    live = {
+        "asked_at": "2026-12-01T03:59:30+00:00",
+        "sources": {"s": {"added": {}, "samples": [sample], "collecting_plan": None}},
+    }
+    page = build.category_page(
+        "trials", snapshot(row("ct-drug-trials", 5)), live, None, NOW, dates={"v1": "2020-11-02"}
+    )
+    first = page["samples"][0]
+    assert first["dated"] == "2020-11-02" and first["date_label"] == "最近更新日期"
+    assert first["url_is_page"] is False
+    # no dates readable: the sample keeps the date it came with
+    page = build.category_page("trials", snapshot(row("ct-drug-trials", 5)), live, None, NOW)
+    assert page["samples"][0]["dated"] == "2014-12-17"
+    ct = table.find(catalog, "trials", "ct")[1]
+    assert ct["date_label"] == "最近更新日期"

@@ -60,6 +60,8 @@
   "table_open_full": "点一下看全文",
   "table_note_id": "只读。按编号排列，每页五十条。",
   "sample_official": "官方日期",
+  "table_source_page": "官方来源页",
+  "table_no_item_url": "这类资料没有单篇网址，这是官方来源页",
   "table_arrived": "入库时间"
  },
  "intro": "从官方公开渠道把原件一份份存下来。这一页是活的：采到一条，这里就多一条。点任何一类，能看到它每条记了什么、每项是干什么用的。",
@@ -122,7 +124,12 @@
    "Terminated": "已终止"
   },
   "letter_type": {
-   "COMPLETE RESPONSE": "完整回应函"
+   "COMPLETE RESPONSE": "完整回应函",
+   "TENTATIVE APPROVAL": "暂定批准函",
+   "PROVISIONAL DETERMINATION": "暂定认定函",
+   "CORRECTED PROVISIONAL DETERMINATION": "更正后的暂定认定函",
+   "RESCIND COMPLETE RESPONSE": "撤销完整回应函",
+   "REFUSAL TO FILE": "拒绝受理函"
   },
   "approval_status": {
    "Unapproved": "未批准",
@@ -161,6 +168,8 @@
      ],
      "since_text": "全部",
      "unit": "项",
+     "date_label": "最近更新日期",
+     "date_from_rows": true,
      "official_url": "https://clinicaltrials.gov"
     },
     {
@@ -427,7 +436,7 @@
      ],
      "since_text": "全部",
      "unit": "条",
-     "official_url": "https://www.fda.gov"
+     "official_url": "https://open.fda.gov/crltable/"
     },
     {
      "id": "recall",

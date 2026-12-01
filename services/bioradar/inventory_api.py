@@ -72,7 +72,16 @@ def inventory_value(category_id: str, column_id: str, version: str, key: str):
 @router.get("/{category_id}")
 def inventory_category(category_id: str):
     now = datetime.now(timezone.utc)
-    page = build.category_page(category_id, source.snapshot(), source.live(), source.counts(), now)
+    category = next((c for c in load_catalog()["categories"] if c["id"] == category_id), None)
+    plans = build.date_plans(category) if category else []
+    page = build.category_page(
+        category_id,
+        source.snapshot(),
+        source.live(),
+        source.counts(),
+        now,
+        dates=source.read_dates(plans) if plans else None,
+    )
     if page is None:
         raise HTTPException(404, "没有这一类")
     return build.public(page)

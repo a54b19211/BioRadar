@@ -545,6 +545,7 @@
      "keys": [
       "facts.letter_type"
      ],
+     "blank": "官方没标类型",
      "vocab": "letter_type"
     },
     {

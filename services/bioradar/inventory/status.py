@@ -36,6 +36,12 @@ def plan_state(row: dict | None, fixed: str | None) -> tuple[str, int | None]:
     return SHORT, gap if isinstance(gap, int) and gap > 0 else None
 
 
+def is_empty_and_even(row: dict | None) -> bool:
+    """A plan that holds nothing and whose reconciliation says nothing is missing (verdict ok): the site
+    has no record for it either. Beside plans that hold data it is not "还没开始采", it is complete."""
+    return bool(row) and not row.get("stored") and row.get("scheduled") and row.get("verdict") == "ok"
+
+
 def combine(states: list[tuple[str, int | None]], mixed_gap: bool) -> tuple[str, int | None]:
     """One state from several. All alike: that state (short: the gaps added when all are known). A mix of ok
     and short:

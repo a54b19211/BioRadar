@@ -107,7 +107,7 @@ def run_urls(args, snapshot, live, now) -> int:
             "title": s["title"][:40],
             "page_url": s["url"],
             "ledger_url": ledger.get(s["_version"]),
-            "same": s["url"] == ledger.get(s["_version"]),
+            "same": s["url"] == ledger.get(s["_version"]) if not s["url_is_page"] else None,
         }
         for c, s in picked
     ]
@@ -116,13 +116,14 @@ def run_urls(args, snapshot, live, now) -> int:
     say(
         {
             "samples": len(rows),
-            "all_same": all(r["same"] for r in rows),
+            "all_same": all(r["same"] is not False for r in rows),
+            "official_page_instead": sum(1 for r in rows if r["same"] is None),
             "categories_without_samples": [
                 c["id"] for c in catalog["categories"] if c["id"] not in {r["category"] for r in rows}
             ],
         }
     )
-    return 0 if all(r["same"] for r in rows) else 1
+    return 0 if all(r["same"] is not False for r in rows) else 1
 
 
 def run_sums(snapshot, live) -> int:

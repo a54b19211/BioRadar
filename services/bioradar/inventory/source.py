@@ -66,6 +66,22 @@ def read_rows(
         return None
 
 
+def read_dates(plans: list[str]) -> dict:
+    """{version: date} of the newest page of the table window for these plans: the dates by the column's own
+    rule, for the samples to say the same as the window (one read, shared for the same seconds as the rest).
+    Nothing readable: empty, the samples then keep the light layer's dates."""
+    key = "dates:" + ",".join(plans)
+    value, at = CACHE.get(key, (None, 0.0))
+    if value is not None and time.monotonic() - at < TTL["live"]:
+        return value
+    got = read_rows(plans, [], None)
+    if got is None:
+        return value or {}
+    found = {r["version_id"]: r.get("dated") for r in got["rows"] if r.get("version_id") and r.get("dated")}
+    CACHE[key] = (found, time.monotonic())
+    return found
+
+
 def read_value(
     version: str, path: str, s: Settings | None = None, client: httpx.Client | None = None
 ) -> str | None:

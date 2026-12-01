@@ -70,9 +70,15 @@ def fields_report(catalog: dict, fields: dict, snapshot: dict, counts: dict | No
         for column in fabric_columns(category):
             keys = column_keys(column, rows)
             if keys is not None:
-                report["provenance_missing"] += [
-                    f"{column['id']}:{k}" for k in PROVENANCE_KEYS if k not in keys
-                ]
+                for k in PROVENANCE_KEYS:
+                    if k in keys:
+                        continue
+                    # a column whose records carry no address of their own shows its official page instead
+                    # (the page says so); that is listed apart and is not a missing key
+                    if k == "source_url" and column.get("official_url"):
+                        report.setdefault("page_only", []).append(column["id"])
+                    else:
+                        report["provenance_missing"].append(f"{column['id']}:{k}")
     report["empty_text"] = check_text(catalog, fields)
     report["ok"] = not report["missing"] and not report["empty_text"] and not report["provenance_missing"]
     return report

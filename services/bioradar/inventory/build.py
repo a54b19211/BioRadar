@@ -37,6 +37,11 @@ def plans_of(column: dict) -> list[str]:
     return column.get("plans") or []
 
 
+def date_plans(category: dict) -> list[str]:
+    """The plans of the columns that take their date from the table window's rule (date_from_rows)."""
+    return [p for c in fabric_columns(category) if c.get("date_from_rows") for p in plans_of(c)]
+
+
 def fabric_columns(category: dict) -> list[dict]:
     return [c for c in category["columns"] if c.get("kind") != "atlas" and c.get("enabled", True)]
 
@@ -109,6 +114,11 @@ def plan_rows(snapshot: dict, live: dict | None) -> dict:
             row["collecting"] = source.get("collecting_plan") == plan
             if len(added) == 1 or row["collecting"]:
                 row["last_at"] = max(filter(None, [row["last_at"], source.get("newest_at")]), default=None)
+        # being written now comes from the light layer alone: a source whose new rows could not be split
+        # by plan (added empty or without a number) still says which plan is being written
+        plan = source.get("collecting_plan")
+        if plan in rows:
+            rows[plan]["collecting"] = True
     return rows
 
 
@@ -130,7 +140,12 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
     own = [rows[p] for p in plans_of(column) if p in rows]
     stored = sum(r["stored"] for r in own)
     kind, gap = st.combine(
-        [st.plan_state(rows.get(p), column.get("fixed_status")) for p in plans_of(column)], mixed_gap=True
+        [
+            st.plan_state(rows.get(p), column.get("fixed_status"))
+            for p in plans_of(column)
+            if not (stored and st.is_empty_and_even(rows.get(p)))
+        ],
+        mixed_gap=True,
     )
     firsts, lasts, done, stale, site = column_times(own)
     return {
@@ -147,6 +162,7 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
         ),
         "fresh": st.clock(max(done, default=None), "计划中" if not stored else "—"),
         "collecting": any(r["collecting"] for r in own),
+        "date_label": column.get("date_label"),
         "as_of": st.clock(min(stale, default=None), None) if stale else None,
         "site_total": site,
         "site_note": ui["site_total_note"].format(n=f"{site:,}", unit=column.get("unit", "条"))
@@ -230,13 +246,23 @@ def category_summary(category: dict, columns: list[dict], numbers: dict, now: da
     }
 
 
-def sample_dict(s: dict, column: str, live: bool) -> dict:
+def sample_dict(
+    s: dict, column: str, live: bool, spec: dict | None = None, dates: dict | None = None
+) -> dict:
+    """spec is the column's list entry: its own date label, and its official page for a record that has
+    no address of its own (then url_is_page says so). dates is {version: date} as the table window has
+    it, for a column that takes its date from there (the light layer uses the default rule)."""
+    spec = spec or {}
+    dated = (dates or {}).get(s["version_id"]) if spec.get("date_from_rows") else None
+    own = s.get("url")
     return {
         "title": s["title"],
         "column": column,
-        "dated": s.get("dated") or "—",
+        "dated": dated or s.get("dated") or "—",
+        "date_label": spec.get("date_label"),
         "arrived": st.clock(s.get("received_at"), ""),
-        "url": s.get("url"),
+        "url": own or spec.get("official_url"),
+        "url_is_page": bool(not own and spec.get("official_url")),
         "body": s.get("body_head") or "",
         "attachments": s.get("attachments") or [],
         "_sort": s.get("received_at") or s.get("dated") or "",
@@ -245,14 +271,15 @@ def sample_dict(s: dict, column: str, live: bool) -> dict:
     }
 
 
-def samples_of(category: dict, snapshot: dict, live: dict | None) -> list[dict]:
+def samples_of(category: dict, snapshot: dict, live: dict | None, dates: dict | None = None) -> list[dict]:
     """The newest 20 of the category. From the light layer (what was stored last, newest first)
     when it has any
     for these columns;
     otherwise the nightly list (newest by official date)."""
     names = {plan: column["name"] for column in fabric_columns(category) for plan in plans_of(column)}
+    specs = {plan: column for column in fabric_columns(category) for plan in plans_of(column)}
     fresh = [
-        sample_dict(s, names[s["watch_id"]], True)
+        sample_dict(s, names[s["watch_id"]], True, specs[s["watch_id"]], dates)
         for source in ((live or {}).get("sources") or {}).values()
         for s in source.get("samples") or []
         if s.get("watch_id") in names
@@ -261,7 +288,10 @@ def samples_of(category: dict, snapshot: dict, live: dict | None) -> list[dict]:
         fresh.sort(key=lambda s: s["_sort"], reverse=True)
         return fresh[:SAMPLES]
     old = [
-        dict(sample_dict(s, names[s["watch_id"]], False), _sort=(s.get("dated") or "", -s["rank"]))
+        dict(
+            sample_dict(s, names[s["watch_id"]], False, specs[s["watch_id"]]),
+            _sort=(s.get("dated") or "", -s["rank"]),
+        )
         for s in snapshot.get("samples") or []
         if s["watch_id"] in names
     ]
@@ -363,6 +393,7 @@ def category_page(
     now: datetime,
     catalog=None,
     fields=None,
+    dates: dict | None = None,
 ) -> dict | None:
     catalog, fields = catalog or load_catalog(), fields or load_fields()
     category = next((c for c in catalog["categories"] if c["id"] == category_id), None)
@@ -383,7 +414,7 @@ def category_page(
         "sources": category.get("sources", []),
         "columns": [{k: v for k, v in c.items() if k != "stored"} for c in columns],
         "fields": field_rows(category["id"], fields),
-        "samples": [] if made else samples_of(category, snapshot, live),
+        "samples": [] if made else samples_of(category, snapshot, live, dates),
         "no_samples": NO_SAMPLES,
     }
 

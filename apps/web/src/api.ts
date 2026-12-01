@@ -576,8 +576,10 @@ export interface InvSample {
   title: string;
   column: string;
   dated: string;
+  date_label: string | null;
   arrived: string;
   url: string | null;
+  url_is_page: boolean;
   body: string;
   attachments: string[];
 }
@@ -607,12 +609,14 @@ export interface InvTable {
   unreadable: boolean;
   no_rows: string;
   note: string;
+  date_label: string | null;
   headers: { name: string; use: string; raw: string }[];
   rows: {
     n: number;
     dated: string;
     arrived: string;
     url: string | null;
+    url_is_page: boolean;
     version: string | null;
     cells: { text: string; long: boolean; key: string | null }[];
   }[];

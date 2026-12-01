@@ -40,13 +40,26 @@ def say(cell: dict | None, vocab: str | None, catalog: dict) -> str:
         return ""
     text = cell["text"]
     if not vocab:
-        return text
+        return listed(text)
     if text.startswith("["):
         try:
             return "、".join(translate(catalog, vocab, v) for v in json.loads(text))
         except ValueError:
             return text
     return translate(catalog, vocab, text)
+
+
+def listed(text: str) -> str:
+    """A list of plain values the database keeps as JSON text (["NDA 021164", "NDA 021165"]) in words:
+    NDA 021164、NDA 021165. Anything else, or a list cut short, as it is."""
+    if text.startswith("[") and text.endswith("]"):
+        try:
+            items = json.loads(text)
+        except ValueError:
+            return text
+        if isinstance(items, list) and all(isinstance(i, (str, int, float)) for i in items):
+            return "、".join(str(i) for i in items)
+    return text
 
 
 def fabric_cells(field: dict, cells: dict, catalog: dict) -> dict:
@@ -60,7 +73,7 @@ def fabric_cells(field: dict, cells: dict, catalog: dict) -> dict:
                 "long": cell["long"] and not field.get("vocab"),
                 "key": key,
             }
-    return {"text": "", "long": False, "key": None}
+    return {"text": field.get("blank", ""), "long": False, "key": None}
 
 
 def totals(column: dict, snapshot: dict, live: dict | None) -> int | None:
@@ -92,7 +105,8 @@ def fabric_table(
             "n": start + i + 1,
             "dated": r["dated"] or "—",
             "arrived": st.clock(r["received_at"], ""),
-            "url": r["url"],
+            "url": r["url"] or column.get("official_url"),
+            "url_is_page": bool(not r["url"] and column.get("official_url")),
             "version": r["version_id"],
             "cells": [fabric_cells(f, r["cells"], catalog) for f in fields],
         }
@@ -118,6 +132,7 @@ def frame(
         "name": column["name"],
         "unreadable": unread,
         "no_rows": ui["empty"],
+        "date_label": column.get("date_label"),
         "note": ui["table_note_id"] if column.get("kind") == "atlas" else ui["table_note"],
         "headers": [
             {
@@ -184,6 +199,7 @@ def atlas_table(
             "dated": "—",
             "arrived": "",
             "url": None,
+            "url_is_page": False,
             "version": None,
             "cells": [atlas_cell(s, r, catalog) for s in specs],
         }
