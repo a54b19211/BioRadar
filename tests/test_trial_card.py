@@ -37,8 +37,23 @@ def add(nct, status, hour, why):
                 signal_type="S1",
                 day="2026-12-01",
                 status=status,
-                body={"why": [why], "happened": [], "counter": [], "gaps": [], "direction": "d", "logic": []},
-                check={},
+                body={
+                    "why": [why],
+                    "happened": [
+                        {"id": "f1", "kind": "fact", "text": "program", "cites": ["m1"], "uses": []},
+                        {"id": "f4", "kind": "fact", "text": "model", "cites": ["m2"], "uses": []},
+                    ],
+                    "counter": ["c"],
+                    "gaps": ["g"],
+                    "direction": "d",
+                    "logic": [{"id": "i1", "kind": "inference", "text": "i", "cites": [], "uses": ["f4"]}],
+                },
+                check={
+                    "sentences": [
+                        {"id": "f1", "verdict": "程序核过", "reason": "r", "quote": ""},
+                        {"id": "f4", "verdict": "supported", "reason": "r", "quote": ""},
+                    ]
+                },
                 materials=[{"id": "f1", "version_id": "v", "text": "t", "url": None}],
                 tags=["key_trial"],
                 order_key=[1],
@@ -62,3 +77,13 @@ def test_no_ready_card_is_404_and_a_bad_number_400():
     add(NCT, "withheld", 1, "x")
     assert client().get(f"/api/trials/{NCT}/card").status_code == 404
     assert client().get("/api/trials/abc/card").status_code == 400
+
+
+def test_the_models_sentences_and_views_are_held_back_while_the_switch_is_on(monkeypatch):
+    add(NCT, "ready", 1, "why")
+    got = client().get(f"/api/trials/{NCT}/card").json()
+    assert [x["id"] for x in got["body"]["happened"]] == ["f1"]
+    assert got["body"]["counter"] == [] and got["body"]["gaps"] == [] and got["body"]["direction"] == ""
+    monkeypatch.setattr(settings(), "hide_model_facts", False)
+    got = client().get(f"/api/trials/{NCT}/card").json()
+    assert [x["id"] for x in got["body"]["happened"]] == ["f1", "f4"] and got["body"]["gaps"] == ["g"]

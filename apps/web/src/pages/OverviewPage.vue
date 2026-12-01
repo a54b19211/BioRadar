@@ -335,14 +335,18 @@ const toInventory = () => router.push("/inventory");
             <p v-for="l in cardFacts" :key="l.id" class="line">
               {{ l.text }}<span v-for="x in l.cites" :key="x" class="grey"> [{{ x }}]</span>
             </p>
-            <h5>{{ cd.counter }}</h5>
-            <ul>
-              <li v-for="w in card.body.counter ?? []" :key="w">{{ w }}</li>
-            </ul>
-            <h5>{{ cd.gaps }}</h5>
-            <ul>
-              <li v-for="w in card.body.gaps ?? []" :key="w">{{ w }}</li>
-            </ul>
+            <template v-if="card.body.counter?.length">
+              <h5>{{ cd.counter }}</h5>
+              <ul>
+                <li v-for="w in card.body.counter" :key="w">{{ w }}</li>
+              </ul>
+            </template>
+            <template v-if="card.body.gaps?.length">
+              <h5>{{ cd.gaps }}</h5>
+              <ul>
+                <li v-for="w in card.body.gaps" :key="w">{{ w }}</li>
+              </ul>
+            </template>
             <h5 v-if="card.body.direction">{{ cd.direction }}</h5>
             <p v-if="card.body.direction">{{ card.body.direction }}</p>
             <h5>{{ cd.materials }}</h5>

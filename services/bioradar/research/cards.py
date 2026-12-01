@@ -1170,7 +1170,37 @@ def marks_of(sess, signal_ids) -> dict[str, list[db.CardMark]]:
     return out
 
 
+def program_fact_ids(check: dict | None) -> set[str]:
+    """The ids of the sentences the program wrote and checked itself: the check record gives them the verdict
+    程序核过 / 程序没核过 (program_checks); every other sentence went to the model's check."""
+    return {
+        r["id"]
+        for r in (check or {}).get("sentences") or []
+        if isinstance(r, dict) and r.get("verdict") in (PROGRAM_OK, PROGRAM_NO)
+    }
+
+
+def without_model_facts(body: dict, check: dict | None) -> dict:
+    """The body without the fact sentences the model wrote, and without the inferences that rest on one of them
+    (a card not yet rewritten under the as-written check). The program's sentences stay."""
+    own = program_fact_ids(check)
+
+    def rest_on_model(line: dict) -> bool:
+        if line.get("kind") == "fact":
+            return line.get("id") not in own
+        return any(u not in own for u in line.get("uses") or [])
+
+    return {
+        **body,
+        "happened": [x for x in body.get("happened") or [] if not rest_on_model(x)],
+        "logic": [x for x in body.get("logic") or [] if not rest_on_model(x)],
+    }
+
+
 def card_view(card: db.InsightCard, marks=()) -> dict:
+    body = card.body
+    if card.signal_type == "S1" and settings().hide_model_facts and isinstance(body, dict):
+        body = without_model_facts(body, card.check)
     return {
         "id": card.id,
         "signal_type": card.signal_type,
@@ -1179,7 +1209,7 @@ def card_view(card: db.InsightCard, marks=()) -> dict:
         "status": card.status,
         "tags": card.tags,
         "rules_version": card.rules_version,
-        "body": card.body,
+        "body": body,
         "materials": card.materials,
         "check": card.check,
         "model": card.model,

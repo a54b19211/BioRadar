@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # Semantic search through Fabric (POST /api/fabric/search): WeKnora recalls candidates, Fabric verifies
     # each one at the analysis cutoff (source permission, the version visible then, the fixed text) and only
     # then reranks; replays can use it too. Off: no semantic search.
+    # 12-01 evening: a card's fact sentences the model wrote are not shown (the program's are) until the cards are
+    # rewritten under the checked-as-written rule; BIORADAR_HIDE_MODEL_FACTS=false turns the hiding off.
+    hide_model_facts: bool = True
     semantic_search: bool = False
     graph_lookup: bool = False  # look question objects up in the human-reviewed graph through Fabric
 

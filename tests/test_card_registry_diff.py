@@ -450,3 +450,22 @@ def test_gaps_and_direction_may_not_name_what_the_material_lacks_and_the_fixed_w
     assert cards.GAP_SOURCE.startswith(
         cards.GAP_PREFIXES
     ) and "未核对申办方的公告和新闻稿（公告源尚未接入）。".startswith(cards.GAP_PREFIXES)
+
+
+
+def test_a_card_view_hides_the_models_fact_sentences_and_what_rests_on_them():
+    """12-01 evening: until the cards are rewritten the program's sentences show and the model's do not."""
+    body = {
+        "happened": [
+            {"id": "f1", "kind": "fact", "text": "p", "cites": ["m1"], "uses": []},
+            {"id": "f4", "kind": "fact", "text": "m", "cites": ["m2"], "uses": []},
+        ],
+        "logic": [
+            {"id": "i1", "kind": "inference", "text": "a", "cites": [], "uses": ["f1"]},
+            {"id": "i2", "kind": "inference", "text": "b", "cites": [], "uses": ["f1", "f4"]},
+        ],
+    }
+    check = {"sentences": [{"id": "f1", "verdict": cards.PROGRAM_OK}, {"id": "f4", "verdict": "supported"}]}
+    got = cards.without_model_facts(body, check)
+    assert [x["id"] for x in got["happened"]] == ["f1"] and [x["id"] for x in got["logic"]] == ["i1"]
+    assert [x["id"] for x in cards.without_model_facts(body, None)["happened"]] == []

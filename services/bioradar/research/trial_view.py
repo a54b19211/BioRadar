@@ -171,6 +171,9 @@ def ready_card(nct: str) -> dict | None:
             return None
         card, sig = row
         body = card.body or {}
+        hidden = settings().hide_model_facts
+        if hidden:  # only what the program wrote: the model's sentences and views are held back
+            body = {**cards.without_model_facts(body, card.check), "counter": [], "gaps": [], "direction": ""}
         return {
             "id": card.id,
             "nct": nct,
