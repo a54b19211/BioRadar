@@ -77,7 +77,7 @@
     "title": "跟一个真实试验走一遍",
     "part1": {
       "title": "一条登记，雷达盯哪几项",
-      "nct": "NCT06387069",
+      "nct": "NCT07028268",
       "link_label": "点开官方登记页",
       "watch_label": "雷达盯这一项",
       "seen": "这一版是 {date} 采到的",
@@ -89,8 +89,8 @@
         { "key": "phase", "label": "分期" },
         { "key": "status", "label": "状态", "watch": true },
         { "key": "start_date", "label": "开始日期" },
-        { "key": "primary_completion_date", "label": "预计主要完成日期", "watch": true },
-        { "key": "enrollment", "label": "计划入组", "unit": "人", "watch": true },
+        { "key": "primary_completion_date", "label": "主要完成日期", "watch": true },
+        { "key": "enrollment", "label": "入组人数", "unit": "人", "watch": true },
         { "key": "sites", "label": "试验点", "unit": "个" },
         { "key": "primary_outcome", "label": "主要终点" }
       ],
