@@ -1,0 +1,20 @@
+{
+ "source": "aact_monthly",
+ "copied_by": "Claude (M65，从 AACT 按月归档抽出)",
+ "copied_at": "2026-12-02",
+ "archive_month": "2026-06",
+ "archive_note": "按月归档，变化发生在某月到某月之间；来自 AACT（CTTI），数据源自 ClinicalTrials.gov",
+ "last_update_post_date": "2026-04-03",
+ "facts": {
+  "status": "TERMINATED",
+  "enrollment": 391,
+  "enrollment_type": "ACTUAL",
+  "primary_completion_date": "2024-09-06",
+  "phase": [
+   "PHASE3"
+  ],
+  "lead_sponsor": {
+   "name": "Jiangsu HengRui Medicine Co., Ltd."
+  }
+ }
+}

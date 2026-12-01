@@ -1,0 +1,20 @@
+{
+ "source": "aact_monthly",
+ "copied_by": "Claude (M65，从 AACT 按月归档抽出)",
+ "copied_at": "2026-12-02",
+ "archive_month": "2025-03",
+ "archive_note": "按月归档，变化发生在某月到某月之间；来自 AACT（CTTI），数据源自 ClinicalTrials.gov",
+ "last_update_post_date": "2024-02-14",
+ "facts": {
+  "status": "RECRUITING",
+  "enrollment": 75,
+  "enrollment_type": "ESTIMATED",
+  "primary_completion_date": "2024-09-30",
+  "phase": [
+   "PHASE1"
+  ],
+  "lead_sponsor": {
+   "name": "Hutchmed"
+  }
+ }
+}

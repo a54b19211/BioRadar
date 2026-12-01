@@ -1,0 +1,22 @@
+{
+ "source": "aact_monthly",
+ "copied_by": "Claude (M65，从 AACT 按月归档抽出)",
+ "copied_at": "2026-12-02",
+ "archive_month": "2026-06",
+ "archive_note": "按月归档，变化发生在某月到某月之间；来自 AACT（CTTI），数据源自 ClinicalTrials.gov",
+ "last_update_post_date": "2026-05-12",
+ "facts": {
+  "status": "TERMINATED",
+  "enrollment": 669,
+  "enrollment_type": "ACTUAL",
+  "primary_completion_date": "2025-05-30",
+  "phase": [
+   "PHASE3"
+  ],
+  "lead_sponsor": {
+   "name": "BeiGene"
+  }
+ },
+ "sponsor_country": "CN",
+ "country_source": "主人 11-28 裁定：百济神州在登记库的申办方名是 BeiGene，注册地已迁瑞士，按中国申办方算（见 cases.json A5 题注）"
+}

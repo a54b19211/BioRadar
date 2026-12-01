@@ -348,3 +348,11 @@ def test_the_latest_run_is_served(tmp_path, out):
     got = client.get("/api/eval/latest").json()
     assert got["mode"] == "all" and "tally" in got
     assert db.EvalRun.__tablename__ == "eval_runs"
+
+
+def test_aact_monthly_fixture_needs_its_four_stamps():
+    f = {"source": "aact_monthly", "copied_by": "t", "copied_at": "2026-12-02", "archive_month": "2025-03",
+         "last_update_post_date": "2025-02-01", "facts": {"status": "RECRUITING"}}
+    assert evaluate.fixture_problems({"before": f, "after": f}) == []
+    bad = {**f, "archive_month": ""}
+    assert evaluate.fixture_problems({"before": bad}) == ["before: archive_month is empty"]

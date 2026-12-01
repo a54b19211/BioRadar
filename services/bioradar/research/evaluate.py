@@ -40,7 +40,7 @@ REPLAY = ("now", "fixture", "needs_cde", "needs_filings", "no_source")
 MISS_REASONS = ("no_data", "identity", "out_of_scope", "gate", "no_event", "over_quota", "rule_missing")
 MUST_HAVE = ("NCT07687459", "NDA 220425", "NCT07955909")
 COUNTRY_TAG = "country"
-FIXTURE_SOURCES = ("official_history", "old_backup", "fabric_current")
+FIXTURE_SOURCES = ("official_history", "old_backup", "fabric_current", "aact_monthly")
 # what the S1 detector reads from a version's facts: the changes it turns into events
 DIFF_FIELDS = (
     "status enrollment enrollment_type primary_outcomes primary_completion_date lead_sponsor has_results"
@@ -189,6 +189,8 @@ def _at(day: date) -> datetime:
 STAMPS = {
     "official_history": ("copied_by", "copied_at", "version_no", "last_update_post_date"),
     "old_backup": ("copied_by", "copied_at", "collected_at", "last_update_post_date"),
+    # monthly AACT archive (CTTI): month precision, the change happened between two archived months
+    "aact_monthly": ("copied_by", "copied_at", "archive_month", "last_update_post_date"),
     # the same version as the one in the old backup (same update-posted date), read from Fabric's current copy
     "fabric_current": ("copied_by", "copied_at", "last_update_post_date"),
 }
