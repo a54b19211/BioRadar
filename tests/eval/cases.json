@@ -4,19 +4,19 @@
     "status": "草稿。标签是产品草标，专家还没确认；题目和标签照《设计-回放评测.md》第 2 节，一道没改。",
     "written": "2026-11-30，设计会话；同日按产品裁定改了 rule_basis、加了 tags",
     "counts": {
-      "total": 38,
-      "scored": 30,
-      "scored_expect_true": 15,
+      "total": 39,
+      "scored": 29,
+      "scored_expect_true": 14,
       "scored_expect_false": 15,
-      "disputed": 8,
-      "pending_empty": 23,
+      "disputed": 10,
+      "pending_empty": 30,
       "pending_first_hand": 5,
       "pending_fixture": 4,
-      "pending_cde": 6,
-      "replay_now": 13,
-      "replay_fixture": 9,
+      "pending_cde": 0,
+      "replay_now": 14,
+      "replay_fixture": 8,
       "replay_needs_cde": 6,
-      "replay_needs_filings": 9,
+      "replay_needs_filings": 10,
       "replay_no_source": 1
     },
     "pending_values": {
@@ -152,8 +152,8 @@
       },
       "event_date": "2026-11-23",
       "date_kind": "ct_last_update_post",
-      "expect_card": true,
-      "why": "计划 990 人的大试验，推迟一年多。一期/二期合并登记算二期，在范围内。",
+      "expect_card": "disputed",
+      "why": "计划 990 人的大试验，推迟一年多。一期/二期合并登记算二期，在范围内。 产品 12-02：它不是随机试验，可能过不了门，原标“该推”不稳，挪到有争议、不计分。",
       "rule_basis": [
         "M1"
       ],
@@ -167,7 +167,7 @@
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "前一版只写到月份（2026-10）：从 10 月 1 日算 456 天，从 10 月 31 日算 426 天。同一天同公司的纯二期 NCT06241846 也推迟了（2027-02 → 2027-12-31），附带看，不单独计分。事件日待官网记录历史确认。 靠哪条规则：M1 偏离：主要完成日推迟 180 天以上。份量：不是随机试验，够不上关键试验；清库前出卡只靠「江苏试验点」（备份实测）。江苏规则重看后可能不过门，到时如实记 gate。"
+      "note": "等江苏规则定了再回来（回来时再定该推还是不该推）。 前一版只写到月份（2026-10）：从 10 月 1 日算 456 天，从 10 月 31 日算 426 天。同一天同公司的纯二期 NCT06241846 也推迟了（2027-02 → 2027-12-31），附带看，不单独计分。事件日待官网记录历史确认。 靠哪条规则：M1 偏离：主要完成日推迟 180 天以上。份量：不是随机试验，够不上关键试验；清库前出卡只靠「江苏试验点」（备份实测）。江苏规则重看后可能不过门，到时如实记 gate。"
     },
     {
       "id": "A4",
@@ -202,7 +202,7 @@
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "事件日待抄旧版后定。现行版更新公布日 2026-04-03，但实际完成日是 2024-09-06，终止多半早就登记了。清库前备份里没有这个试验。 靠哪条规则：M1 偏离：状态变终止。份量：关键试验（三期）。"
+      "note": "12-02 查过清库前的备份（11-25 全量备份和 11-27 的清库前备份）：这个试验只有 11-16 采到的一版，登记已是终止状态，没有终止前的那一版，所以抄不出前后两版。事件日和前一版要看官网记录历史。 事件日待抄旧版后定。现行版更新公布日 2026-04-03，但实际完成日是 2024-09-06，终止多半早就登记了。清库前备份里没有这个试验。 靠哪条规则：M1 偏离：状态变终止。份量：关键试验（三期）。"
     },
     {
       "id": "A5",
@@ -241,7 +241,7 @@
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "事件日待抄旧版后定（以登记库为准）。公司新闻稿 2025-04-03。现行版更新公布日 2026-05-12 是首次公布结果那天。登记库申办方名仍是 BeiGene。清库前备份里没有这个试验。 靠哪条规则：M1 偏离：状态变终止。份量：关键试验（三期）。 标了 country：百济在登记库里的申办方名是 BeiGene，注册地已迁瑞士；按主人 11-28 的裁定算中国。抄出小文件时要由人写上国家和出处（M7 复核清单里有）。"
+      "note": "12-02 查过清库前的备份（11-25 全量备份和 11-27 的清库前备份）：这个试验只有 11-16 采到的一版，登记已是终止状态，没有终止前的那一版，所以抄不出前后两版。事件日和前一版要看官网记录历史。 事件日待抄旧版后定（以登记库为准）。公司新闻稿 2025-04-03。现行版更新公布日 2026-05-12 是首次公布结果那天。登记库申办方名仍是 BeiGene。清库前备份里没有这个试验。 靠哪条规则：M1 偏离：状态变终止。份量：关键试验（三期）。 标了 country：百济在登记库里的申办方名是 BeiGene，注册地已迁瑞士；按主人 11-28 的裁定算中国。抄出小文件时要由人写上国家和出处（M7 复核清单里有）。"
     },
     {
       "id": "B1",
@@ -399,7 +399,7 @@
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "事件日待抄旧版后定。现行版更新公布日 2026-01-29 是首次公布结果那天；实际完成日 2025-01-15。清库前备份里没有这个试验。 靠哪条规则：M1：阶段不在范围。"
+      "note": "12-02 查过清库前的备份（11-25 全量备份和 11-27 的清库前备份）：这个试验只有 11-16 采到的一版，登记已是终止状态，没有终止前的那一版，所以抄不出前后两版。事件日和前一版要看官网记录历史。 事件日待抄旧版后定。现行版更新公布日 2026-01-29 是首次公布结果那天；实际完成日 2025-01-15。清库前备份里没有这个试验。 靠哪条规则：M1：阶段不在范围。"
     },
     {
       "id": "C1",
@@ -488,15 +488,16 @@
       ],
       "tags": [],
       "source_url": [
-        "https://news.qq.com/rain/a/20260806A0DRDR00"
+        "https://news.qq.com/rain/a/20260806A0DRDR00",
+        "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
       ],
-      "source_level": "second_hand",
-      "pending": "cde",
+      "source_level": "first_hand",
+      "pending": null,
       "replay": "needs_cde",
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "2026-08-04 是清库前旧库里名单上的批准日，官方页未核。公司 2026-08-06 公告（二手转述）。受理号等 CDE 重采后从库里补。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+      "note": "12-02 核原件：药审中心附条件批准名单（库里 cde_ftjpz，持有人药捷安康（南京）科技股份有限公司）适应症1 批准日期 2026-08-04，与原题一致，日期未改。 2026-08-04 是清库前旧库里名单上的批准日，官方页未核。公司 2026-08-06 公告（二手转述）。受理号等 CDE 重采后从库里补。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
     },
     {
       "id": "C5",
@@ -524,22 +525,26 @@
       ],
       "tags": [],
       "source_url": [
-        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0828/2026082800127.pdf"
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0828/2026082800127.pdf",
+        "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
       ],
       "source_level": "first_hand",
-      "pending": "cde",
+      "pending": null,
       "replay": "needs_cde",
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "2026-08-25 是清库前旧库里名单上的批准日，官方页未核。一手出处是港交所公告，日期 2026-08-28，同一周。旧库名单上的持有人写的是和记黄埔医药（上海）有限公司，重采后再对。受理号待补。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+      "note": "12-02 核原件：药审中心附条件批准名单（库里 cde_ftjpz）酒石酸凡瑞格拉替尼片，持有人和记黄埔医药（上海）有限公司，批准日期 2026-08-25，与原题一致，日期未改。港交所公告在库里（hkex，2026-08-28，标题写“获中国国家药监局批准”），出处文件名在库里是 2026082800128_c.pdf，本题原写的是 ...00127.pdf，另一份，以库里的为准另记。 2026-08-25 是清库前旧库里名单上的批准日，官方页未核。一手出处是港交所公告，日期 2026-08-28，同一周。旧库名单上的持有人写的是和记黄埔医药（上海）有限公司，重采后再对。受理号待补。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
     },
     {
       "id": "C6",
       "signal": "S2",
       "event": "正大天晴两个乙肝一类新药 TQ-A3334、TQA3605 纳入突破性治疗",
       "strong_ids": {
-        "cde_acceptance": [],
+        "cde_acceptance": [
+          "CXHL1600200",
+          "CXHL2101175"
+        ],
         "code": [
           "TQ-A3334",
           "TQA3605"
@@ -548,7 +553,7 @@
           "01177.HK"
         ]
       },
-      "event_date": null,
+      "event_date": "2026-10-19",
       "date_kind": "cde_publish_date",
       "expect_card": true,
       "why": "突破性治疗新纳入。",
@@ -557,20 +562,21 @@
       ],
       "tags": [],
       "source_url": [
-        "https://stock.10jqka.com.cn/20261027/c681113619.shtml"
+        "https://stock.10jqka.com.cn/20261027/c681113619.shtml",
+        "https://www.cde.org.cn/main/xxgk/listpage/da6efd086c099b7fc949121166f0130c"
       ],
-      "source_level": "second_hand",
-      "pending": "cde",
+      "source_level": "first_hand",
+      "pending": null,
       "replay": "needs_cde",
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "只有 2026-10-27 的报道（二手），CDE 公示日期报道里没有，所以事件日空着。受理号待补。 靠哪条规则：M21：突破性治疗名单新纳入出卡。模块未做。"
+      "note": "12-02 核原件：药审中心品种公示名单（库里 cde_gs）TQ-A3334片（受理号 CXHL1600200，申请日期 2026-08-27）和 TQA3605片（受理号 CXHL2101175，申请日期 2026-09-10），公示日期均为 2026-10-19，公示阶段“已纳入”，公示截止 2026-10-26。事件日由原来的空改为 2026-10-19，受理号补上。 只有 2026-10-27 的报道（二手），CDE 公示日期报道里没有，所以事件日空着。受理号待补。 靠哪条规则：M21：突破性治疗名单新纳入出卡。模块未做。"
     },
     {
       "id": "D1",
       "signal": "S2",
-      "event": "Elevar 向 FDA 递交 lirafugratinib（商品名 Lyrfigtu）上市申请，后获批",
+      "event": "Elevar 的 lirafugratinib（商品名 Lyrfigtu）获美国药监局批准上市（申请号 NDA 220425；此前已递交上市申请）",
       "strong_ids": {
         "fda_application": [
           "NDA 220425"
@@ -599,7 +605,7 @@
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "必含题。题目日期用 FDA 批准日（一手）。递交在 2026 年 1 月，具体哪天待核（二手说法不一）。不该推的题采不到也算对。 靠哪条规则：没有哪条规则会推：申办方国家不在范围，这类事件也不采。 rule_basis 是空列表：没有哪个模块会推这类事，不是规则未接入。"
+      "note": "12-02 改：事件定为“获批”，日期用批准日 2026-09-23（原事件写“递交申请”，日期却是批准日，前后不一）。所需资料：美国药监局批准记录。 必含题。题目日期用 FDA 批准日（一手）。递交在 2026 年 1 月，具体哪天待核（二手说法不一）。不该推的题采不到也算对。 靠哪条规则：没有哪条规则会推：申办方国家不在范围，这类事件也不采。 rule_basis 是空列表：没有哪个模块会推这类事，不是规则未接入。"
     },
     {
       "id": "D2",
@@ -1018,11 +1024,11 @@
       ],
       "source_level": "first_hand",
       "pending": "fixture",
-      "replay": "fixture",
+      "replay": "needs_filings",
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-11-28",
       "frozen_after": null,
-      "note": "两样都要：登记库的前后两版（和 A5 共用 NCT04746924 的小文件）加公司的公告。事件日是登记库改成终止的那一版，待抄旧版后定。它离 2025-04-03 隔多少天，决定 M31 的找公告窗口够不够宽。 靠哪条规则：M31：登记库出了事而公司窗口期内没公告才出卡。模块未做。 按产品 11-30 裁定：还没有小文件的题，pending 和 replay 都写 fixture。这道另外还要等公告数据才判得了。"
+      "note": "12-02 查过清库前的备份（11-25 全量备份和 11-27 的清库前备份）：这个试验只有 11-16 采到的一版，登记已是终止状态，没有终止前的那一版，所以抄不出前后两版。事件日和前一版要看官网记录历史。 12-02 改：状态标“要等公告数据”（replay=needs_filings），原标 fixture 但还要公告才判得了。 两样都要：登记库的前后两版（和 A5 共用 NCT04746924 的小文件）加公司的公告。事件日是登记库改成终止的那一版，待抄旧版后定。它离 2025-04-03 隔多少天，决定 M31 的找公告窗口够不够宽。 靠哪条规则：M31：登记库出了事而公司窗口期内没公告才出卡。模块未做。 按产品 11-30 裁定：还没有小文件的题，pending 和 replay 都写 fixture。这道另外还要等公告数据才判得了。"
     },
     {
       "id": "X1a",
@@ -1046,15 +1052,16 @@
       ],
       "tags": [],
       "source_url": [
-        "https://finance.sina.com.cn/roll/2026-04-16/doc-inhusraa2831552.shtml"
+        "https://finance.sina.com.cn/roll/2026-04-16/doc-inhusraa2831552.shtml",
+        "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
       ],
-      "source_level": "second_hand",
-      "pending": "cde",
+      "source_level": "first_hand",
+      "pending": null,
       "replay": "needs_cde",
       "labeled_by": null,
       "labeled_at": null,
       "frozen_after": null,
-      "note": "2026-04-14 是清库前旧库里名单上的批准日，官方页未核。报道只说近日获批。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+      "note": "12-02 核原件：库里 cde_ftjpz 塞伐艾替尼片，适应症2（既往接受过至少一种系统治疗）批准日期 2026-04-14，与原题一致，日期未改。 2026-04-14 是清库前旧库里名单上的批准日，官方页未核。报道只说近日获批。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
     },
     {
       "id": "X1b",
@@ -1078,15 +1085,16 @@
       ],
       "tags": [],
       "source_url": [
-        "https://pharmaphorum.com/news/bayers-hyrnuo-moves-first-line-lung-cancer-china"
+        "https://pharmaphorum.com/news/bayers-hyrnuo-moves-first-line-lung-cancer-china",
+        "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
       ],
-      "source_level": "second_hand",
-      "pending": "cde",
+      "source_level": "first_hand",
+      "pending": null,
       "replay": "needs_cde",
       "labeled_by": null,
       "labeled_at": null,
       "frozen_after": null,
-      "note": "2026-11-03 是清库前旧库里名单上的批准日，官方页未核。报道（2026-11-05）没给具体日子。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+      "note": "12-02 核原件：库里 cde_ftjpz 塞伐艾替尼片，适应症1（不限既往治疗）批准日期 2026-11-03，与原题一致，日期未改。 2026-11-03 是清库前旧库里名单上的批准日，官方页未核。报道（2026-11-05）没给具体日子。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
     },
     {
       "id": "X2",
@@ -1110,15 +1118,16 @@
       ],
       "tags": [],
       "source_url": [
-        "https://www.cls.cn/detail/2479123"
+        "https://www.cls.cn/detail/2479123",
+        "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
       ],
-      "source_level": "second_hand",
-      "pending": "cde",
+      "source_level": "first_hand",
+      "pending": null,
       "replay": "needs_cde",
       "labeled_by": null,
       "labeled_at": null,
       "frozen_after": null,
-      "note": "2026-09-08 和「附条件」都只见于清库前旧库的名单记录，报道里没有，待 CDE 重采后从名单核。报道说公司 2026-09-10 宣布获批；适应症取自报道。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
+      "note": "12-02 核原件：库里 cde_ftjpz 司美格鲁肽注射液（Novo Nordisk A/S），批准日期 2026-09-08，状态“所附条件研究进行中”，确是附条件批准，与原题一致，日期未改；适应症与原件相符（MASH 伴中重度肝纤维化）。 2026-09-08 和「附条件」都只见于清库前旧库的名单记录，报道里没有，待 CDE 重采后从名单核。报道说公司 2026-09-10 宣布获批；适应症取自报道。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
     },
     {
       "id": "X3",
@@ -1177,9 +1186,38 @@
       "note": "企业启动召回是 2026-10-01。召回记录写着由 Hepalink USA 经销，是「海普瑞子公司」的一条旁证；按集团归并它归海普瑞。 靠哪条规则：M23-R3：二级召回只进周表。模块未做。"
     },
     {
-      "id": "X5",
+      "id": "X5a",
       "signal": "S2",
-      "event": "Conjupro Biotherapeutics（新泽西）的伊立替康脂质体注射液两次收到完整回应函",
+      "event": "Conjupro Biotherapeutics（新泽西）的伊立替康脂质体注射液第一次收到完整回应函（信函日 2024-10-10）",
+      "strong_ids": {
+        "fda_application": [
+          "NDA 218923"
+        ]
+      },
+      "event_date": "2024-10-10",
+      "date_kind": "fda_letter_date",
+      "expect_card": "disputed",
+      "why": "拿不准：据称是石药集团在美国的子公司，关系核实了的话按集团归并应算中国企业。现在的规则多半不出卡（公司名和地址都是美国）。",
+      "rule_basis": [
+        "M23"
+      ],
+      "tags": [],
+      "source_url": [
+        "https://api.fda.gov/transparency/crl.json?search=application_number:%22NDA+218923%22",
+        "https://www.pharmacompass.com/api-manufacturers/conjupro-biotherapeutics"
+      ],
+      "source_level": "first_hand",
+      "pending": "",
+      "replay": "now",
+      "labeled_by": null,
+      "labeled_at": null,
+      "frozen_after": null,
+      "note": "12-02 由 X5 拆出：第一封信，库里 fda_crl 有原件，信函日 2024-10-10 已核。 子公司关系只有第三方简介这么写（二手）。12-02 已按申请号点查：两封信都在正式库（fda_crl）。 靠哪条规则：M23：中国企业收到完整回应函出卡；算不算中国要看集团归并（M7）。模块未做。"
+    },
+    {
+      "id": "X5b",
+      "signal": "S2",
+      "event": "Conjupro Biotherapeutics（新泽西）的伊立替康脂质体注射液第二次收到完整回应函（信函日 2025-07-30）",
       "strong_ids": {
         "fda_application": [
           "NDA 218923"
@@ -1203,7 +1241,7 @@
       "labeled_by": null,
       "labeled_at": null,
       "frozen_after": null,
-      "note": "两封信：2024-10-10、2025-07-30，这里取第二封；专家若定为该推，再拆成两道。子公司关系只有第三方简介这么写（二手）。这封信在不在正式库，开工时按申请号点查一次。 靠哪条规则：M23：中国企业收到完整回应函出卡；算不算中国要看集团归并（M7）。模块未做。"
+      "note": "12-02 由 X5 拆出：第二封信，库里 fda_crl 有原件，信函日 2025-07-30 已核。原 X5 即这一封，旧编号不再使用。 子公司关系只有第三方简介这么写（二手）。12-02 已按申请号点查：两封信都在正式库（fda_crl）。 靠哪条规则：M23：中国企业收到完整回应函出卡；算不算中国要看集团归并（M7）。模块未做。"
     },
     {
       "id": "X6",
