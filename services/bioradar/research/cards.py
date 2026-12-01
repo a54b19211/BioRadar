@@ -22,7 +22,7 @@ from bioradar.adapters.atlas import Atlas
 from bioradar.adapters.fabric import Fabric
 from bioradar.config import settings
 from bioradar.research import detectors
-from bioradar.vocab import phase_zh, zh
+from bioradar.vocab import english_codes, phase_zh, zh
 
 log = logging.getLogger("bioradar")
 
@@ -88,7 +88,8 @@ SYSTEM = """你是生物医药情报研究员的助手，按材料写一张"初�
 12. 句子里的名称（药名、企业名、机构名）、分期、数字、日期必须是材料里原样有的写法；不要自己翻译或补中文名。
 13. 不要写登记库的字段名（如 has_results、primary_completion_date），也不要写 true、false 这类程序写法；
     写成"尚未公布结果"这样的人话。
-14. 数字要连着它数的东西，照材料里的写法一起写（如"入组 442 人"、"推迟 1003 天"）；材料里没有这样写的数，不要写；
+14. 状态、分期、申办方类别、预计/实际等一律写中文，不写英文代号（如 RECRUITING、PHASE2、ESTIMATED）。
+15. 数字要连着它数的东西，照材料里的写法一起写（如"入组 442 人"、"推迟 1003 天"）；材料里没有这样写的数，不要写；
     "为什么值得看"里程序写的数（国家数、试验点数）材料里没有，不要拿来用。"""
 
 
@@ -232,6 +233,36 @@ def materials(signal: dict, current: dict | None = None, previous: dict | None =
     if signal.get("text"):
         text = signal["text"][:MATERIAL_CHARS]
         out.append({"id": "m2", "version_id": signal["version_id"], "url": url, "text": text})
+    return out + _regulatory_material(signal)
+
+
+REG_URL_NOTE = "这类名单没有单条网址，这是官方栏目页，请按药品名称在页内找"
+
+
+def _regulatory_material(signal: dict) -> list[dict]:
+    """m3, only for a signal with the regulatory weight: the CDE column page of each list the drug is on (the
+    lists have no page of their own for one entry), with what the program found: drug, list date, stage."""
+    rows = (signal.get("gate") or {}).get("regulatory") or []
+    pages = detectors.rules("s2")["list_pages"] if rows else {}
+    out = []
+    for i, code in enumerate(dict.fromkeys(r.get("list") for r in rows), 1):
+        lines = [
+            f"药品：{r.get('drug')}；名单日期：{r.get('list_date')}；公示阶段：{zh('reg_stage', r.get('stage'))}"
+            for r in rows
+            if r.get("list") == code
+        ]
+        text = "\n".join(
+            [f"名单：{zh('reg_list', code)}", *lines, f"原文网址：{pages.get(code)}（{REG_URL_NOTE}）"]
+        )
+        out.append(
+            {
+                "id": f"m{2 + i}",
+                "version_id": "",
+                "url": pages.get(code),
+                "label": "可直接引用（官方栏目）",
+                "text": text,
+            }
+        )
     return out
 
 
@@ -592,7 +623,12 @@ def _abroad_line(facts: dict, trial: dict) -> str:
     abroad, regions = detectors.site_countries_abroad(facts)
     names = "、".join(zh("country", c) for c in found[: cfg["max_shown"]])
     more = "等" if len(found) > cfg["max_shown"] else ""
-    line = f"走出去：境外试验点分布在 {len(abroad)} 个国家，其中{names}{more} {len(found)} 个在“走出去”认定的国家里"
+    if len(found) == len(abroad):  # every country of the sites abroad is one the rule knows
+        line = (
+            f"走出去：境外试验点分布在 {len(abroad)} 个国家和地区（{names}{more}），都在“走出去”认定的国家里"
+        )
+    else:
+        line = f"走出去：境外试验点分布在 {len(abroad)} 个国家和地区，其中{names}{more} {len(found)} 个在“走出去”认定的国家里"
     return line + (f"；另有{'、'.join(zh('country', r) for r in regions)}" if regions else "")
 
 
@@ -611,12 +647,13 @@ def _reg_text(gate: dict) -> str:
 
 
 def _reg_line(signal: dict) -> str:
-    """The evidence line of the weight, written by the program from the gate's rows (the list entry is in
-    Atlas: regulatory:cde_list:...). The lists are given per indication, not necessarily this trial's."""
+    """The evidence line of the weight, written by the program from the gate's rows. It names the CDE column
+    the entry is on, not the internal object number (the column page is material m3). The lists are given per
+    indication, not necessarily this trial's."""
     rows = (signal.get("gate") or {}).get("regulatory") or []
     parts = [
         f"{r.get('drug')} {r.get('list_date')} {zh('reg_list', r.get('list'))}"
-        f"（按研发代号对上，{zh('reg_stage', r.get('stage'))}；名单原件 {r.get('regulatory_id')}）"
+        f"（按研发代号对上，{zh('reg_stage', r.get('stage'))}；名单原件见药审中心{zh('reg_list', r.get('list'))}栏目）"
         for r in rows
     ]
     names = list(dict.fromkeys(zh("reg_list", r.get("list")) for r in rows))
@@ -814,12 +851,22 @@ LEAK_FIELD = re.compile(
 )
 
 
+LEAK_CODES = re.compile(
+    r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(c) for c in english_codes()) + r")(?![A-Za-z0-9_])"
+)
+
+
 def leaks(text: str) -> bool:
-    """A sentence that shows a field name of the original (has_results, enrollment: ...) or a program value
-    (true, false): the program's rule, no model involved. NCT numbers, drug codes with a hyphen and the like are
-    not field names."""
+    """A sentence that shows a field name of the original (has_results, enrollment: ...), a program value
+    (true, false) or an English code of the site's word table (RECRUITING, PHASE2, ESTIMATED ...): the program's
+    rule, no model involved. NCT numbers, drug codes with a hyphen and the like are not field names."""
     text = str(text or "")
-    return bool(LEAK_WORDS.search(text) or LEAK_SNAKE.search(text) or LEAK_FIELD.search(text))
+    return bool(
+        LEAK_WORDS.search(text)
+        or LEAK_SNAKE.search(text)
+        or LEAK_FIELD.search(text)
+        or LEAK_CODES.search(text)
+    )
 
 
 def _kept(line: Line, good: set, asked: set) -> bool:
@@ -860,7 +907,7 @@ def _without_leaks(sentences: list[dict], own: dict, mats: list[dict]) -> tuple[
     with a number whose thing counted is not next to it in the material (a verdict "number_not_in_material")."""
     for item in sentences:
         if leaks(item["text"]):
-            reason = "句子里出现了原件的字段名或 true、false 这类写法"
+            reason = "句子里出现了原件的字段名、英文代号或 true、false 这类写法"
             own[item["id"]] = {"id": item["id"], "verdict": "leak", "reason": reason, "quote": ""}
         elif (bad := _unmatched_count(item, mats)) is not None:
             reason = f"“{bad}”（数字连着它数的东西）在所引材料里原样找不到"

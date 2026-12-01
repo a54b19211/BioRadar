@@ -129,8 +129,17 @@ def test_the_card_words_use_the_site_table_and_never_say_the_trial_has_the_desig
     line = cards._reg_line(signal)
     assert line.startswith(
         "监管认定：YL201 2024-10-24 优先审评品种（按研发代号对上，已纳入；"
-        "名单原件 regulatory:cde_list:priority:r9）"
+        "名单原件见药审中心优先审评品种栏目）"
     )
+    assert "regulatory:" not in line
+    (m3,) = cards._regulatory_material(signal)
+    assert m3["id"] == "m3" and m3["url"].startswith("https://www.cde.org.cn/main/xxgk/listpage/")
+    assert (
+        "名单：优先审评品种" in m3["text"]
+        and "药品：YL201；名单日期：2024-10-24；公示阶段：已纳入" in m3["text"]
+    )
+    assert "这类名单没有单条网址，这是官方栏目页" in m3["text"] and "regulatory:" not in m3["text"]
+    assert cards._regulatory_material({"gate": {}}) == []
     assert "这个药进过优先审评品种名单（名单按适应症给，不一定是这个试验的适应症）" in line
     assert "这个试验受" not in line
     assert cards.WHY_LAST.startswith("目前只按五条判断份量：") and "监管认定" in cards.WHY_LAST.split("；")[0]

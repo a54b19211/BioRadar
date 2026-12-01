@@ -30,6 +30,16 @@ def phase_zh(phases) -> str:
     return "/".join(zh("phase", p) for p in parts)
 
 
+CODE_KINDS = ("phase", "status", "sponsor_class", "value_type")
+
+
+def english_codes() -> list[str]:
+    """The English codes of the site's word table (RECRUITING, PHASE2, INDUSTRY, ESTIMATED ...): what a card must
+    never show, longest first. Country names and the S2 list words are not codes."""
+    vocab = _catalog()["vocab"]
+    return sorted({code for kind in CODE_KINDS for code in vocab[kind]}, key=lambda c: (-len(c), c))
+
+
 def tables() -> dict[str, dict[str, str]]:
     """Every table as {kind: {code: Chinese}}, for the pages (GET /api/vocab)."""
     vocab = _catalog()["vocab"]

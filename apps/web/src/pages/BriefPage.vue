@@ -125,6 +125,8 @@ const ctgov = (nct: string) => `https://clinicaltrials.gov/study/${nct}`;
 const join = (xs: string[] | undefined, sep: string) => (xs && xs.length ? xs.join(sep) : "");
 const weights = (ws: string[]) => (ws.length ? ws.map((w) => weightText[w] ?? w).join("、") : "无");
 const material = (card: BriefCard, id: string) => card.materials.find((m) => m.id === id);
+// m3 and on of a trial card: the CDE column pages of the lists the drug is on (the regulatory weight)
+const listPages = (card: BriefCard) => card.materials.filter((m) => !["m1", "m2"].includes(m.id));
 const lines = (xs: BriefLine[] | undefined) => xs ?? [];
 const s2Material = (card: S2Card, id: string) => card.materials.find((m) => m.id === id);
 
@@ -214,6 +216,10 @@ const openGroups = ref<string[]>([]);
           <ul>
             <li v-for="(w, i) in card.body.why" :key="i">{{ w }}</li>
           </ul>
+          <p v-for="m in listPages(card)" :key="m.id" class="muted">
+            <el-link v-if="m.url" :href="m.url" target="_blank" type="primary">官方栏目页</el-link>
+            {{ m.text.split("\n")[0] }}（这类名单没有单条网址，这是官方栏目页）
+          </p>
         </section>
         <section v-if="lines(card.body.logic).length">
           <h4>逻辑</h4>

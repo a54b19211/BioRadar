@@ -18,5 +18,11 @@
   },
   "order": ["jiangsu_applicant", "btd", "conditional", "priority"],
   "quota": {"cards_per_week": 3},
-  "calendar_days": 28
+  "calendar_days": 28,
+  "list_pages": {
+    "btd": "https://www.cde.org.cn/main/xxgk/listpage/da6efd086c099b7fc949121166f0130c",
+    "priority": "https://www.cde.org.cn/main/xxgk/listpage/2f78f372d351c6851af7431c7710a731",
+    "data_protection": "https://www.cde.org.cn/main/xxgk/listpage/940f6cce8604a8bb54b2ed4a24929c50",
+    "conditional": "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
+  }
 }

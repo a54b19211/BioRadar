@@ -112,16 +112,18 @@ def test_why_sponsor_line_has_three_writings_and_the_abroad_line_names_up_to_thr
     many = [site("x", "", c) for c in ("United States", "Canada", "Germany", "France", "Italy")]
     with_abroad = {**base, "gate": {"weights": ["going_abroad"]}}
     line = cards.why(with_abroad, {"facts": {"locations": many}})
-    assert line[3] == "走出去：境外试验点分布在 5 个国家，其中美国、加拿大、德国等 5 个在“走出去”认定的国家里"
+    assert (
+        line[3] == "走出去：境外试验点分布在 5 个国家和地区（美国、加拿大、德国等），都在“走出去”认定的国家里"
+    )
     few = cards.why(with_abroad, {"facts": {"locations": many[:2]}})
-    assert few[3] == "走出去：境外试验点分布在 2 个国家，其中美国、加拿大 2 个在“走出去”认定的国家里"
+    assert few[3] == "走出去：境外试验点分布在 2 个国家和地区（美国、加拿大），都在“走出去”认定的国家里"
     # the card counts every country of the sites outside China; the rule says which of them make the label;
     # Hong Kong, Macau and Taiwan are not foreign countries and are named apart
     places = ["China", "China", "United States", "Spain", "Australia", "Italy", "France", "South Korea"]
     places += ["Germany", "Japan", "Brazil", "Hong Kong", "Taiwan"]
     wide = cards.why(with_abroad, {"facts": {"locations": [site("", "", c) for c in places]}})
     assert wide[3] == (
-        "走出去：境外试验点分布在 9 个国家，其中美国、德国、法国等 8 个在“走出去”认定的国家里；另有中国香港、中国台湾"
+        "走出去：境外试验点分布在 9 个国家和地区，其中美国、德国、法国等 8 个在“走出去”认定的国家里；另有中国香港、中国台湾"
     )
     assert zh("country", "Atlantis") == "Atlantis"  # a country the table lacks is shown as it is
     assert "model_sites" in cards.COUNTRY_METHOD and "model_sites" in cards.MODEL_METHODS

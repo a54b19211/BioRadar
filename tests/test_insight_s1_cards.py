@@ -867,3 +867,23 @@ def test_a_number_must_be_in_the_cited_material_together_with_what_it_counts(mod
     assert "view-f2" not in verdicts or verdicts["view-f2"]["verdict"] == "number_not_in_material"
     assert all("[5]" not in m["text"] for m in sent[0])  # the list positions of the version text are not sent
     assert any("5 sites in total" in m["text"] for m in sent[0])
+
+
+def test_english_codes_of_the_word_table_are_a_leak_like_field_names():
+    for text in (
+        "该试验目前状态为 RECRUITING，分期为 PHASE1; PHASE2，入组人数登记为 442（ESTIMATED）。",
+        "申办方类别为 INDUSTRY",
+        "分期 PHASE2/PHASE3",
+    ):
+        assert cards.leaks(text), text
+    for text in ("试验状态为招募中，二期", "申办方 Phase Bio 与 RECRUITINGX 公司", "United States 的试验点"):
+        assert not cards.leaks(text), text
+
+
+def test_a_model_fact_with_english_codes_is_dropped_by_rule(model):
+    model["draft"] = draft_of(
+        [line("f2", "该试验目前状态为 RECRUITING，分期为 PHASE2。"), line("f3", "第二条事实")]
+    )
+    card = cards.write_card(Conf, delay_signal(), {}, PREVIOUS)
+    assert [x["id"] for x in card["body"]["happened"]] == ["f1", "f3"]
+    assert {r["id"] for r in card["check"]["sentences"] if r["verdict"] == "leak"} >= {"f2", "view-f2"}
