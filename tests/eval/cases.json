@@ -4,18 +4,18 @@
     "status": "草稿。标签是产品草标，专家还没确认；题目和标签照《设计-回放评测.md》第 2 节，一道没改。",
     "written": "2026-11-30，设计会话；同日按产品裁定改了 rule_basis、加了 tags",
     "counts": {
-      "total": 54,
+      "total": 53,
       "scored": 43,
       "scored_expect_true": 21,
       "scored_expect_false": 22,
-      "disputed": 11,
-      "pending_empty": 45,
+      "disputed": 10,
+      "pending_empty": 44,
       "pending_first_hand": 5,
       "pending_fixture": 4,
       "pending_cde": 0,
       "replay_now": 29,
       "replay_fixture": 8,
-      "replay_needs_cde": 6,
+      "replay_needs_cde": 5,
       "replay_needs_filings": 10,
       "replay_no_source": 1
     },
@@ -1067,39 +1067,6 @@
       "note": "12-02 核原件：库里 cde_ftjpz 塞伐艾替尼片，适应症2（既往接受过至少一种系统治疗）批准日期 2026-04-14，与原题一致，日期未改。 2026-04-14 是清库前旧库里名单上的批准日，官方页未核。报道只说近日获批。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
     },
     {
-      "id": "X1b",
-      "signal": "S2",
-      "event": "拜耳塞伐艾替尼片附条件批准新适应症：HER2 激活突变的晚期非小细胞肺癌，不限既往治疗（一线）",
-      "strong_ids": {
-        "cde_acceptance": [],
-        "drug_name": [
-          "塞伐艾替尼片"
-        ],
-        "holder": [
-          "拜耳"
-        ]
-      },
-      "event_date": "2026-11-03",
-      "date_kind": "cde_approval_date",
-      "expect_card": "disputed",
-      "why": "拿不准：外企的品种，研究员要不要看。现在的规则会出卡。",
-      "rule_basis": [
-        "M21"
-      ],
-      "tags": [],
-      "source_url": [
-        "https://pharmaphorum.com/news/bayers-hyrnuo-moves-first-line-lung-cancer-china",
-        "https://www.cde.org.cn/main/xxgk/listpage/c8d79e513a6df98adf05893281ace198"
-      ],
-      "source_level": "first_hand",
-      "pending": null,
-      "replay": "needs_cde",
-      "labeled_by": null,
-      "labeled_at": null,
-      "frozen_after": null,
-      "note": "12-02 核原件：库里 cde_ftjpz 塞伐艾替尼片，适应症1（不限既往治疗）批准日期 2026-11-03，与原题一致，日期未改。 2026-11-03 是清库前旧库里名单上的批准日，官方页未核。报道（2026-11-05）没给具体日子。 靠哪条规则：M21：附条件批准名单新纳入出卡。模块未做。"
-    },
-    {
       "id": "X2",
       "signal": "S2",
       "event": "诺和诺德司美格鲁肽注射液新适应症获批：脂肪性肝炎伴肝纤维化",
@@ -1634,7 +1601,7 @@
       "labeled_by": "产品草标，专家未确认",
       "labeled_at": "2026-12-02",
       "frozen_after": null,
-      "note": "出处：fabric cde_ftjpz 记录 3caa7579-bcc9-5c0e-aacd-8f71655c73c0（版本 ba45660818cc，公示 2026-11-03）；同日数据保护 cde_gs 2d6b9834-3cd0-591c-9f7e-a5d30154478f。所需资料：D,O。把握：有把握。注意：和 X1b 是同一件事（同药同日），X1b 标“有争议”（外企品种要不要看），这里标“不出卡”（已有的药加适应症），两题问的不是同一个点，专家看标签时要一并看。 靠哪条规则：M21：已有的药新增适应症只进周表。"
+      "note": "12-02 产品裁定：X1b 与本题是同一件事，删掉 X1b，留本题，照现行规则“已有的药新增适应症不出卡”计分；专家如认为该推，改规则后改标签。 出处：fabric cde_ftjpz 记录 3caa7579-bcc9-5c0e-aacd-8f71655c73c0（版本 ba45660818cc，公示 2026-11-03）；同日数据保护 cde_gs 2d6b9834-3cd0-591c-9f7e-a5d30154478f。所需资料：D,O。把握：有把握。靠哪条规则：M21：已有的药新增适应症只进周表。"
     },
     {
       "id": "H12",
