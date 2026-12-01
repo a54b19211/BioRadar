@@ -93,19 +93,20 @@ def _card_status(rows: list[db.InsightCard]) -> str | None:
     return max(rows, key=lambda c: c.created_at).status if rows else None
 
 
-def _has_row(sess, signal_id: str, rules_version: str) -> bool:
+def _has_row(sess, signal_id: str, rules_version: str, reason: str = "") -> bool:
     return (
         sess.scalar(
             select(db.InsightSignalHistory.id).where(
                 db.InsightSignalHistory.signal_id == signal_id,
                 db.InsightSignalHistory.rules_version == rules_version,
+                db.InsightSignalHistory.reason == reason,
             )
         )
         is not None
     )
 
 
-def _apply(sess, sig: db.InsightSignal, found: dict, rules_version: str) -> None:
+def _apply(sess, sig: db.InsightSignal, found: dict, rules_version: str, reason: str = "") -> None:
     """Steps 2-5 for one signal: the old row, the in-place update, the cards, the new row."""
     old = sig.rules_version
     rows = list(sess.scalars(select(db.InsightCard).where(db.InsightCard.signal_id == sig.id)))
@@ -139,11 +140,12 @@ def _apply(sess, sig: db.InsightSignal, found: dict, rules_version: str) -> None
         sig.card_state = "done" if ready else "queued"
         for c in ready:
             c.week = sig.week
-    if not _has_row(sess, sig.id, rules_version):
+    if not _has_row(sess, sig.id, rules_version, reason):
         sess.add(
             db.InsightSignalHistory(
                 signal_id=sig.id,
                 rules_version=rules_version,
+                reason=reason,
                 event_class=found["event_class"],
                 disposition=found["disposition"],
                 events=found["events"],
@@ -216,10 +218,11 @@ def replay(
     fabric=None,
     atlas=None,
     out_dir: str = OUT_DIR,
+    reason: str = "",
 ) -> dict:
     """Re-evaluate the S1 signals of `from_rules` (all not on the current version without it), or only the named
     ones (`only`) or those of one week, write the comparison file and return it with `errors`, the signals Fabric
-    could not answer for (skipped), and `refresh`, the counts of the why refresh (of the named trials only when
+    could not answer for (skipped) (`reason` is kept on the history row it writes, M60), and `refresh`, the counts of the why refresh (of the named trials only when
     `only` is given)."""
     rule, mnc = detectors.rules("s1"), detectors.mnc()
     current = rule["version"]
@@ -233,7 +236,7 @@ def replay(
             with db.session() as sess:
                 sig = sess.get(db.InsightSignal, signal_id)
                 found = _evaluate(fabric, rule, mnc, sig, atlas)
-                _apply(sess, sig, found, current)
+                _apply(sess, sig, found, current, reason)
         except Exception as exc:  # one signal Fabric cannot answer for must not stop the batch
             errors += 1
             log.warning("replay skipped %s: %s", signal_id, exc)

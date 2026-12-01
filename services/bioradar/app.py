@@ -30,7 +30,9 @@ app = FastAPI(title="BioRadar", version="1.0.0")
 app.include_router(service_api.router)  # what the professional services call, not the people's API
 COOKIE = "bioradar_session"
 SESSION_SECONDS = 12 * 3600
-ROLES = {"viewer": 0, "analyst": 1, "admin": 2}  # viewer reads; analyst asks and reviews; admin manages users
+ROLES = {"viewer": 0, "analyst": 1, "reviewer": 2, "admin": 3}
+# viewer reads; analyst asks and reviews; reviewer (M60) also judges Atlas objects (a company's country, two drugs
+# being one); admin also manages users
 
 
 @app.exception_handler(analyses.NotFound)
@@ -207,16 +209,20 @@ app.include_router(inventory_api.router, dependencies=api)  # M55 data-holdings 
 app.include_router(object_page_api.router, dependencies=api)  # M59 object page, read-only
 analyst = [Depends(require("analyst"))]
 admin = [Depends(require("admin"))]
+from bioradar import judgments_api  # noqa: E402  M60: people's judgments on Atlas objects, reviewer and up
+
+app.include_router(judgments_api.read_router, dependencies=api)
+app.include_router(judgments_api.write_router)  # each write route asks for the reviewer role itself (it needs the person)
 
 
 class NewUser(BaseModel):
     name: str = Field(min_length=1, max_length=80, pattern=r"^[\w.-]+$")
-    role: Literal["viewer", "analyst", "admin"]
+    role: Literal["viewer", "analyst", "reviewer", "admin"]
     credential: str = Field(min_length=8, max_length=200)
 
 
 class UserChange(BaseModel):
-    role: Literal["viewer", "analyst", "admin"] | None = None
+    role: Literal["viewer", "analyst", "reviewer", "admin"] | None = None
     credential: str | None = Field(default=None, min_length=8, max_length=200)
     active: bool | None = Field(default=None, description="false 停用：立即结束他所有的会话")
 

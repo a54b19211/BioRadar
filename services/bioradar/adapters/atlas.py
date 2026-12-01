@@ -20,7 +20,7 @@ class Atlas:
     def _call(self, method, path, **kwargs):
         guard.check()
         try:
-            response = self.client.request(method, path, headers=self.headers, **kwargs)
+            response = self.client.request(method, path, headers={**self.headers, **kwargs.pop("headers", {})}, **kwargs)
         except httpx.HTTPError as exc:
             raise AtlasError("unreachable", str(exc)[:200]) from exc
         if response.status_code == 404:
@@ -73,6 +73,25 @@ class Atlas:
         if after:
             params["after"] = after
         return self._call("GET", "/api/inventory/rows", params=params)
+
+    def judge(self, kind, body, by):
+        """M60: a person's judgment on an Atlas object (kind: country | same-drug | revoke). `by` is the signed-in
+        person's name, passed percent-encoded because an HTTP header holds ASCII only."""
+        from urllib.parse import quote
+
+        return self._call("POST", f"/api/judgments/{kind}", json=body, headers={"X-Admin-User": quote(by, safe="")})
+
+    def judgments_pending(self, kind=None):
+        return self._call("GET", "/api/judgments/pending", params={"kind": kind} if kind else None)
+
+    def judgments_trail(self, **params):
+        return self._call("GET", "/api/judgments/trail", params={k: v for k, v in params.items() if v is not None})
+
+    def judgments_impact(self, kind, object_id):
+        return self._call("GET", f"/api/judgments/impact/{kind}/{object_id}")
+
+    def judgments_object(self, object_id):
+        return self._call("GET", f"/api/judgments/object/{object_id}")
 
     def tracks(self):
         """{tracks: [{id, name, why, version, role, pull_id, last_period}]} (M14): every track and which

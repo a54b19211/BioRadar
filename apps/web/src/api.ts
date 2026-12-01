@@ -285,14 +285,16 @@ export class ApiError extends Error {
 }
 
 /** null = not checked yet. The router guard fills it in, login/logout and any 401 update it. */
-export type Role = "viewer" | "analyst" | "admin";
+export type Role = "viewer" | "analyst" | "reviewer" | "admin";
 export const auth = reactive<{ signedIn: boolean | null; name: string; role: Role | null }>({
   signedIn: null,
   name: "",
   role: null,
 });
 // viewer reads; analyst also asks, follows up and reviews; admin also manages users
-export const canReview = () => auth.role === "analyst" || auth.role === "admin";
+export const canReview = () => auth.role === "analyst" || auth.role === "reviewer" || auth.role === "admin";
+// M60: only a reviewer or an admin judges Atlas objects (a company's country, two drugs or companies being one)
+export const canJudge = () => auth.role === "reviewer" || auth.role === "admin";
 
 // The backend answers errors in three shapes: {error_code, message}, {detail: "text"} and {detail: [{msg}]}.
 async function errorText(res: Response): Promise<string> {
@@ -836,3 +838,58 @@ export const getObjectPage = (ref: string, block?: "own" | "about", group?: stri
     "GET",
     `/api/object-page/page?ref=${encodeURIComponent(ref)}${block ? `&block=${block}` : ""}${group ? `&group=${encodeURIComponent(group)}` : ""}${cursor ? `&cursor=${cursor}` : ""}`,
   );
+
+// ---- people's judgments on Atlas objects (M60) -----------------------------------------------------------------------------
+export interface ObjRef {
+  id: string;
+  name: string;
+}
+export interface PendingRow {
+  kind: "country" | "same_drug" | "not_drug_name" | "same_company";
+  relation?: "same" | "member_of";
+  object: ObjRef;
+  other: ObjRef | null;
+  reason: string;
+  source?: string;
+  evidence?: string;
+  impact: { trials: number; signals: number; cards: number; applications?: number };
+  score: number;
+}
+export interface Pending {
+  counts: Record<string, number>;
+  rows: PendingRow[];
+  next: number | null;
+}
+export interface FollowState {
+  state: "running" | "done" | "failed" | "none";
+  signals_rejudged?: number;
+  cards_rewritten?: number;
+  failed?: number;
+}
+export interface JudgmentResult {
+  ok: boolean;
+  judgment_id: number;
+  follow?: FollowState;
+  drug_count_before?: number;
+  drug_count_after?: number;
+}
+export interface TrailRow {
+  judgment_id: number;
+  kind: string;
+  action: "confirm" | "deny" | "revoke";
+  by: string;
+  at: string;
+  note: string;
+  object: { id: string; name: string | null };
+  other: { id: string; name: string | null } | null;
+  revoked_by: number | null;
+  follow: FollowState | null;
+}
+export const getPending = (kind: string, offset: number) =>
+  request<Pending>("GET", `/api/judgments/pending?offset=${offset}${kind ? `&kind=${encodeURIComponent(kind)}` : ""}`);
+export const getTrail = (cursor?: number) =>
+  request<{ rows: TrailRow[]; next: number | null }>("GET", `/api/judgments/trail${cursor ? `?cursor=${cursor}` : ""}`);
+export const postJudgment = (what: "country" | "same-drug" | "same-company", body: Record<string, unknown>) =>
+  request<JudgmentResult>("POST", `/api/judgments/${what}`, body);
+export const revokeJudgment = (judgment_id: number, note: string) =>
+  request<JudgmentResult>("POST", "/api/judgments/revoke", { judgment_id, note });

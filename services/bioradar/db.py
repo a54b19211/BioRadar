@@ -872,6 +872,27 @@ class InsightSignalHistory(Base):
     gate: Mapped[dict | None] = mapped_column(Json)
     card_status: Mapped[str | None] = mapped_column(String(10))
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # why this evaluation was made besides a new rules version (M60): "" for first detection and rules replays,
+    # "country_judgment:<id>" when a person changed a company's country
+    reason: Mapped[str] = mapped_column(String(80), default="", server_default="")
+
+
+class JudgmentFollow(Base):
+    """What followed one person's judgment on an Atlas object (M60): the signals of the week judged again and the
+    cards written again. One row per judgment (Atlas's judgment id). state: running | done | failed | none."""
+
+    __tablename__ = "judgment_follow"
+    judgment_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    kind: Mapped[str] = mapped_column(String(20))
+    object_id: Mapped[str] = mapped_column(String(300))
+    state: Mapped[str] = mapped_column(String(10))
+    week: Mapped[date | None] = mapped_column(Date)
+    signals_rejudged: Mapped[int] = mapped_column(Integer, default=0)
+    cards_rewritten: Mapped[int] = mapped_column(Integer, default=0)
+    failed: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[dict | None] = mapped_column(Json)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class InsightRun(Base):

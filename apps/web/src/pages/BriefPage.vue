@@ -6,7 +6,7 @@ import { PUBLIC } from "../public";
 import { ApiError, auth, getBrief, getVocab, markCard, type Brief, type BriefCard, type S2Card, type BriefLine, type MarkValue, type Vocab } from "../api";
 
 // The marking buttons write to the database: never in the public build, and only for those who may mark.
-const canMark = computed(() => !PUBLIC && (auth.role === "analyst" || auth.role === "admin"));
+const canMark = computed(() => !PUBLIC && (auth.role === "analyst" || auth.role === "reviewer" || auth.role === "admin"));
 const route = useRoute();
 const router = useRouter();
 

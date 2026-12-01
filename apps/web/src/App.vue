@@ -17,6 +17,7 @@ const nav = [
   { to: "/inventory", text: "数据家底", pub: true },
   { to: "/object", text: "查对象", pub: true },
   { to: "/calendar", text: "日历", pub: true },
+  { to: "/judgments", text: "等人核", pub: false }, // M60: only the internal build; the public gateway lists none of its routes
 ].filter((n) => !PUBLIC || n.pub);
 
 async function signOut() {
