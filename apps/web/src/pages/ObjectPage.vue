@@ -91,8 +91,8 @@ const showRelated = computed(() => !isOrg.value || !!page.value?.related?.cards?
 const skeletonSteps = computed(() => {
   const p = peers.value;
   if (!p) return 0;
-  // 和 Atlas 的“版本未知”同一个数法：每一行的同靶点药的靶点线，加上本药自己的靶点线（每行都带一遍）
-  const steps = p.peers.flatMap((r) => [...r.target_steps, ...(r.own_target_steps ?? [])]);
+  // 和 Atlas 的“版本未知”同一个数法：页头本药的靶点线，加每一行的同靶点药的靶点线和本药的靶点线（每行都带一遍）
+  const steps = [...p.own_targets.flatMap((t) => t.steps), ...p.peers.flatMap((r) => [...r.target_steps, ...(r.own_target_steps ?? [])])];
   return steps.filter((s) => (s.ref ?? "").startsWith("skel:") && !s.version_id).length;
 });
 const roleRows = computed(() => page.value?.roles?.groups.find((g) => g.role === roleTab.value)?.items ?? []);
