@@ -152,6 +152,41 @@ def _row_key(r: dict) -> str:
     return judgment_key(r["kind"], r["object"]["id"], (r.get("other") or {}).get("id"))
 
 
+HALF = OPEN_TARGET // 2
+
+
+def _side(kind: str) -> str:
+    """Two sides share what a student holds: the drug-identity side (same drug, the four tiers of the drug list) and the
+    country side (a company's country, same company)."""
+    return "drug" if kind in ("same_drug", "drug_link") else "country"
+
+
+def _top_up(a, user, ranked: list, mine: set, done: set) -> set:
+    """Hand out more so the student holds OPEN_TARGET undecided: half from each side, the sides taking turns (drug, then
+    country); inside the drug side the tiers go first-to-last. A side that has not enough is made up from the other.
+    Only what is handed out from now on changes; what was handed out stays."""
+    side_of = {_row_key(r): _side(r["kind"]) for r in ranked}
+    held = {"drug": 0, "country": 0}
+    for k in mine - done:
+        held[side_of.get(k, _side(k.split("|", 1)[0]))] += 1
+
+    def pool(side: str | None) -> list:
+        rows = [r for r in ranked if _row_key(r) not in mine and (side is None or _side(r["kind"]) == side)]
+        if side == "drug":
+            rows.sort(key=lambda r: r.get("tier", 0))  # stable: the importance order holds inside a tier
+        return [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": (r.get("other") or {}).get("id")} for r in rows][:300]
+
+    for side in ("drug", "country"):
+        want = min(HALF - held[side], OPEN_TARGET - len(mine - done))  # never more than ten held, whatever the halves say
+        cands = pool(side)
+        if want > 0 and cands:
+            mine = set(_call(a.claim, "judgment", user.public_id, user.group_id, want, cands)["keys"])
+    short = OPEN_TARGET - len(mine - done)
+    if short > 0 and (cands := pool(None)):
+        mine = set(_call(a.claim, "judgment", user.public_id, user.group_id, short, cands)["keys"])
+    return mine
+
+
 def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     """What a student is given: only the ones handed to this student (each goes to two people at most), of the kinds a
     student can act on, and of the drug list the first four tiers only. No totals. Atlas decides who gets which one and
@@ -161,10 +196,7 @@ def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     a = atlas()
     mine = set(_call(a.assigned, "judgment", user.public_id)["keys"])
     done = {judgment_key(r["kind"], r["object_id"], r.get("other_id")) for r in _call(a.submissions, submitter=user.public_id)}
-    short = OPEN_TARGET - len(mine - done)
-    if short > 0:
-        pool = [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": (r.get("other") or {}).get("id")} for r in ranked if _row_key(r) not in mine]
-        mine = set(_call(a.claim, "judgment", user.public_id, user.group_id, short, pool[:300])["keys"])
+    mine = _top_up(a, user, ranked, mine, done)
     shown = [r for r in ranked if _row_key(r) in mine]
     more = offset + limit < len(shown)
     return {"counts": {}, "rows": shown[offset : offset + limit], "next": offset + limit if more else None, "assigned": len(mine), "done": len(mine & done)}

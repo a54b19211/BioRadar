@@ -676,8 +676,8 @@ def test_a_student_is_handed_at_most_ten_open_ones_and_no_totals(world, monkeypa
     assert (got["assigned"], got["done"], got["counts"]) == (10, 0, {})
     assert people["甲同学"].get("/api/judgments/pending").json()["assigned"] == 10  # asking again hands out nothing new
     claims = [c for c in atlas.calls if c[0] == "claim"]
-    assert claims[0][1]["want"] == 10 and claims[0][1]["group_id"] == ids["甲同学"][1]
-    assert len(claims) == 1  # the second ask is not short of anything
+    assert [c[1]["want"] for c in claims] == [5, 5] and claims[0][1]["group_id"] == ids["甲同学"][1]  # the drug side had only five asked, the rest made up
+    assert len(claims) == 2  # the second ask is not short of anything
 
 
 def test_the_same_one_goes_to_two_students_at_most_and_a_done_one_makes_room(world, monkeypatch):
@@ -774,3 +774,59 @@ def test_atlas_refusal_of_the_case_space_hyphen_reason_reaches_the_student_as_42
     monkeypatch.setattr(atlas, "submission_create", refuse)
     got = people["甲同学"].post("/api/judgments/submit", json={**SAME_DRUG, "reason_code": "case_space_hyphen"})
     assert got.status_code == 422 and "并不相同" in got.json()["detail"]
+
+
+def _mixed_rows(drugs=7, countries=7):
+    rows = [
+        {"kind": "same_drug", "object": {"id": f"drug:a{i}", "name": f"d{i}"}, "other": {"id": f"drug:b{i}", "name": f"e{i}"}, "reason": "r", "trials": 50 - i, "ncts": ["NCT1"]}
+        for i in range(drugs)
+    ]
+    rows += [{"kind": "country", "object": {"id": f"org:c{i}", "name": f"c{i}"}, "other": None, "reason": "r", "trials": 90 - i, "ncts": ["NCT2"]} for i in range(countries)]
+    return {"counts": {}, "rows": rows}
+
+
+def _names(got):
+    return sorted(r["object"]["name"] for r in got["rows"])
+
+
+def test_a_student_holds_five_drug_and_five_country_taking_turns(world, monkeypatch):
+    atlas, ids, people = world
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: _mixed_rows(), raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    assert got["assigned"] == 10
+    assert [n for n in _names(got) if n.startswith("d")] == [f"d{i}" for i in range(5)]  # five drug, the best ones
+    assert [n for n in _names(got) if n.startswith("c")] == [f"c{i}" for i in range(5)]  # five country, the best ones
+    assert [(c[0], c[1]["want"]) for c in atlas.calls if c[0] == "claim"] == [("claim", 5), ("claim", 5)]
+
+
+def test_the_short_side_is_made_up_from_the_other(world, monkeypatch):
+    atlas, ids, people = world
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: _mixed_rows(drugs=2, countries=12), raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    names = _names(got)
+    assert got["assigned"] == 10 and sum(n.startswith("d") for n in names) == 2 and sum(n.startswith("c") for n in names) == 8
+    atlas.assign.clear()
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: _mixed_rows(drugs=12, countries=0), raising=False)
+    assert people["乙同学"].get("/api/judgments/pending?limit=50").json()["assigned"] == 10  # the country side has none: all ten are drug
+
+
+def test_new_handouts_follow_the_halves_and_what_was_handed_out_stays(world, monkeypatch):
+    atlas, ids, people = world
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: _mixed_rows(drugs=20, countries=20), raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    pid = ids["甲同学"][0]
+    old = [f"same_drug|drug:a{i}|drug:b{i}" for i in range(8)] + ["country||org:c0", "country||org:c1"]  # handed out the old way: eight drug, two country
+    for k in old:
+        atlas.assign[("judgment", k)] = [pid]
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    assert got["assigned"] == 10 and not [c for c in atlas.calls if c[0] == "claim"]  # already ten held: nothing more is given, nothing taken back
+    assert all(("judgment", k) in atlas.assign for k in old)
+    for k in old[:6]:  # six are decided: four open (two drug, two country): the next ones fill the halves, taking turns
+        atlas.submissions_done = None
+    atlas.subs.extend({"id": 100 + i, "kind": k.split("|")[0], "object_id": k.split("|")[1] or k.split("|")[2], "other_id": (k.split("|")[2] or None) if k.split("|")[1] else None, "submitter": pid, "group_id": ids["甲同学"][1], "status": "pending_teacher"} for i, k in enumerate(old[:6]))
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    names = _names(got)
+    assert got["assigned"] == 16 and got["done"] == 6  # open: drug 2, country 2 -> the halves want 3 and 3, six more
+    assert sum(n.startswith("d") for n in names) == 8 + 3 and sum(n.startswith("c") for n in names) == 2 + 3
