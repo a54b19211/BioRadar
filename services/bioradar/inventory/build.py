@@ -99,6 +99,9 @@ def plan_rows(snapshot: dict, live: dict | None) -> dict:
             stale=False,
             as_of=snapshot.get("snapshot_at"),
             last_at=r.get("last_success_at"),
+            # Fabric's light layer: is there an active run, is the entry in the scheduler's list (None: not said)
+            active_run=((live or {}).get("plan_runs") or {}).get(r["watch_id"], {}).get("active_run"),
+            in_schedule=((live or {}).get("plan_runs") or {}).get(r["watch_id"], {}).get("in_schedule"),
         )
         for r in snapshot.get("watches") or []
     }
@@ -183,6 +186,16 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
         kind, gap = st.LATEST, None  # read once, a plan of it not yet read does not make it 还在补
     firsts, lasts, done, stale, site = column_times(own)
     filling = any(r["collecting"] and r["first_pass"] for r in own)
+    problems = [p for p in (st.run_problem(r, now) for r in own) if p]
+    problem = st.STUCK if st.STUCK in problems else (st.UNQUEUED if problems else None)
+    shown = live_status(
+        filling,
+        st.status(kind, gap),
+        ui,
+        routine=any(r["collecting"] for r in own) and not filling,
+    )
+    if problem and not filling:
+        shown = {"kind": problem, "text": st.problem_text(problem, max(done, default=None))}
     return {
         "id": column["id"],
         "name": column["name"],
@@ -191,12 +204,7 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
         "stored": stored,
         "table": stored > 0,
         "count": st.count_text(stored, column.get("unit", "条")),
-        "status": live_status(
-            filling,
-            st.status(kind, gap),
-            ui,
-            routine=any(r["collecting"] for r in own) and not filling,
-        ),
+        "status": shown,
         "span": st.span_text(
             min(firsts, default=None), max(lasts, default=None), column.get("since_text", ""), now.date()
         ),
@@ -213,6 +221,7 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
         "_done": max(done, default=None),
         "_state": (kind, gap),
         "_filling": filling,
+        "_problem": problem,
     }
 
 
@@ -241,6 +250,7 @@ def atlas_column(column: dict, numbers: dict, ui: dict) -> dict:
         "_done": None,
         "_state": (kind, None),
         "_filling": False,
+        "_problem": None,
     }
 
 
@@ -306,6 +316,9 @@ def category_summary(
         # what the category is underneath the "正在采" that may cover it (the sentence at the top counts by it)
         "_kind": "made" if made else kind,
         "_filling": filling,
+        # entries of the category that are stuck (said beside the category's own state, never instead of it)
+        "stuck": sum(1 for c in columns if c["_problem"] == st.STUCK),
+        "unqueued": sum(1 for c in columns if c["_problem"] == st.UNQUEUED),
     }
 
 
@@ -497,7 +510,7 @@ def category_page(
         "ui": catalog["ui"],
         **{
             k: summary[k]
-            for k in ("id", "name", "what", "status", "count", "span", "fresh", "source", "collecting")
+            for k in ("id", "name", "what", "status", "count", "span", "fresh", "source", "collecting", "stuck", "unqueued")
         },
         "sources": category.get("sources", []),
         "columns": [{k: v for k, v in c.items() if k != "stored"} for c in columns],

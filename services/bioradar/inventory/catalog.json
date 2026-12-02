@@ -475,7 +475,7 @@
   {
    "id": "fda",
    "name": "美欧监管",
-   "what": "美国药监局和欧洲药监局的公开信息。用来看哪个药在美国被打回、被召回、被提示风险。",
+   "what": "美国药监局和欧洲药监局的公开信息。用来看哪个药在美国被打回、被召回、被提示风险，以及美国批准了什么药、专利和独占期到哪天。",
    "unit": "条",
    "span_text": "回应函和召回是全部",
    "source_text": "美国食品药品监督管理局；欧洲药品管理局",
@@ -536,6 +536,50 @@
      "unit": "条",
      "official_url": "https://www.ema.europa.eu",
      "fixed_status": "只看最新"
+    },
+    {
+     "id": "drugsfda",
+     "name": "美国药品批准记录",
+     "note": "一个申请号一条：药名、申请人、批准情况",
+     "plans": [
+      "fda-drugsfda"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.accessdata.fda.gov/scripts/cder/daf/"
+    },
+    {
+     "id": "drugsfda_files",
+     "name": "美国批准记录整份文件",
+     "note": "批准函、说明书等整份文件的网址和正文",
+     "plans": [
+      "fda-drugsfda-files"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.accessdata.fda.gov/scripts/cder/daf/"
+    },
+    {
+     "id": "orangebook",
+     "name": "美国橙皮书产品",
+     "note": "已批准药品的产品清单（接口读取）",
+     "plans": [
+      "fda-orangebook"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.accessdata.fda.gov/scripts/cder/ob/"
+    },
+    {
+     "id": "orangebook_files",
+     "name": "美国橙皮书整份文件",
+     "note": "专利和独占期",
+     "plans": [
+      "fda-orangebook-files"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.fda.gov/drugs/drug-approvals-and-databases/orange-book-data-files"
     }
    ],
    "span_fixed": true
@@ -555,6 +599,10 @@
     {
      "name": "美国证监会",
      "url": "https://www.sec.gov"
+    },
+    {
+     "name": "巨潮资讯网",
+     "url": "https://www.cninfo.com.cn"
     }
    ],
    "columns": [
@@ -604,10 +652,12 @@
     },
     {
      "id": "ashare",
-     "name": "A 股公告",
-     "note": "",
-     "plans": [],
-     "since_text": "待定",
+     "name": "A 股公告（巨潮）",
+     "note": "名单上沪深 A 股药企的公告，从 2024 年起",
+     "plans": [
+      "cninfo"
+     ],
+     "since_text": "2024 年",
      "unit": "份",
      "official_url": "https://www.cninfo.com.cn"
     }
@@ -809,11 +859,11 @@
     },
     {
      "id": "drugs",
-     "name": "药品名录",
+     "name": "药名",
      "kind": "atlas",
      "count_key": "drug",
      "unit": "个",
-     "note": "靶点还没开始整理",
+     "note": "多数还没核过，正在筛",
      "since_text": "",
      "table": [
       {
@@ -933,7 +983,7 @@
     }
    ],
    "span_fixed": true,
-   "count_template": "公司 {org|家}，药 {drug|个}，试验 {trial|项}，疾病 {condition|种}",
+   "count_template": "公司 {org|家}，药名 {drug|个}，试验 {trial|项}，疾病 {condition|种}",
    "fresh_text": "随原件更新"
   }
  ]

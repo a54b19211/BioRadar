@@ -87,6 +87,17 @@ const trialNote = computed(() =>
   recognise.trial_note.replace("{trial_originals}", fmt(trialOriginals.value)).replace("{trial_objects}", fmt(trialObjects.value)),
 );
 
+// 第 5 节: the as-of time is the daily snapshot's own ("12-02 06:10" from the interface), the China registry's count
+// is what the database holds now; neither is written by hand
+const asOf = computed(() => {
+  const m = /^(\d+)-(\d+) (.*)$/.exec(nums.value?.reconciled_at ?? "");
+  if (!m) return c.s5.asof_unknown;
+  const [, mo, d, hm] = m;
+  return `${Number(mo)} 月 ${Number(d)} 日 ${hm}`;
+});
+const chictrCount = computed(() => fmt(nums.value?.originals_by_column?.["trials/chictr"]));
+const s5Fill = (t: string) => t.replace("{asof}", asOf.value).replace("{chictr}", chictrCount.value);
+
 // 连起来: only what the graph counts say; nothing from a rules file
 // Atlas gives graph = { name, version, activated_at, nodes: { drug, gene, disease, pathway } }.
 const graphCounts = computed(() => {
@@ -418,13 +429,13 @@ const toInventory = () => router.push("/inventory");
 
     <section id="s5" class="screen">
       <h1>{{ c.s5.title }}</h1>
-      <p v-for="line in c.s5.intro" :key="line" class="grey">{{ line }}</p>
+      <p v-for="line in c.s5.intro" :key="line" class="grey">{{ s5Fill(line) }}</p>
       <div class="cols">
         <div v-for="col in c.s5.columns" :key="col.name" class="col">
           <h3>{{ col.name }}</h3>
           <p v-if="!col.items.length" class="pending">{{ PENDING }}</p>
           <ul v-else>
-            <li v-for="it in col.items" :key="it">{{ it }}</li>
+            <li v-for="it in col.items" :key="it">{{ s5Fill(it) }}</li>
           </ul>
         </div>
       </div>

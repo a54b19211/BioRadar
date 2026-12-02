@@ -255,9 +255,9 @@ def test_the_lists_are_consistent_and_hold_no_hard_coded_counts():
     assert data.check_fields(catalog, fields) == []  # every field has name, use, example and where
     columns = [c for _, c in data.all_columns(catalog) if c.get("kind") != "atlas" and c.get("enabled", True)]
     assert (
-        sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 61
-    )  # 58 plans shown, 3 hidden; M55 加了 cde-hymlj、cde-ctr
-    assert len(columns) == 35  # the count on the page is worked out from the list
+        sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 66
+    )  # 63 plans shown, 3 hidden; 12-02 挂上 cninfo、drugsfda 两个、orangebook 两个
+    assert len(columns) == 39  # the count on the page is worked out from the list
     shown = build.overview(None, None, None, NOW, catalog)["facts"][1]["value"]
     assert shown == f"{len(columns)} 个"
     urls = {c["id"]: c.get("official_url") for c in columns}
@@ -831,6 +831,7 @@ def test_the_overview_says_in_one_plain_sentence_how_many_categories_are_complet
         row("fda-enforcement", 4),
         row("fda-press", 4),
         row("fda-drug-safety", 4),
+        *[row(p, 4) for p in NEW_FDA],
         row("ema-news", 4),  # the whole category complete: 已采齐
         row("pubmed-drug-trials", 4),  # a category of only latest-segment entries: 只采最近一段
         row("cde-ctr", 4, verdict="short", gap=2),  # the trial category is being written, so it counts as 正在采
@@ -882,14 +883,14 @@ def test_the_four_new_columns_have_content_columns_and_no_category_says_it_has_n
 
 def test_a_plan_off_the_daily_timer_that_holds_data_is_paused_unless_it_is_being_written_now():
     """港股年报、中期报告: the reconciliation keeps state "running" from a run that was cut off; the page says
-    what is true now: not on the timer and nothing writing it -> 已暂停, being written -> 正在采."""
+    what is true now: not on the timer, no new read for hours -> 卡住 (12-02: never 已暂停 and never 在跑), being written -> 正在采."""
     ui = data.load_catalog()["ui"]
     column = {"id": "hkex_reports", "name": "港股年报、中期报告", "plans": ["hkex-reports"]}
     held = row(
         "hkex-reports", 25, verdict="unknown", scheduled=False, state="running", gap=None, bottom_reached_at=None
     )
     got = build.fabric_column(column, build.plan_rows(snapshot(held), None), NOW, ui)
-    assert got["status"]["text"] == "已暂停" and got["collecting"] is False
+    assert got["status"]["text"].startswith("卡住，最后读取") and got["collecting"] is False
     writing = build.plan_rows(snapshot(held), live_for("hkex-reports", 3))
     assert build.fabric_column(column, writing, NOW, ui)["status"]["text"] == "正在采"
 
@@ -962,7 +963,7 @@ def test_a_complete_column_read_again_every_day_stays_complete_and_only_a_first_
     assert state(verdict="short", gap=4)["kind"] == "live"  # at the bottom once but still behind the site
     assert state(verdict="unknown", gap=None)["kind"] != "live"  # read to the bottom, the site gives no total: not "collecting"
     # the overview: a category complete and being updated is counted as complete, not collecting
-    rows = [row(p, 4) for p in ("fda-crl", "fda-enforcement", "fda-press", "fda-drug-safety", "ema-news")]
+    rows = [row(p, 4) for p in ("fda-crl", "fda-enforcement", "fda-press", "fda-drug-safety", "ema-news", *NEW_FDA)]
     got = build.overview(snapshot(*rows), live_for("fda-crl", 1), None, NOW)
     fda = next(c for c in got["categories"] if c["id"] == "fda")
     assert fda["status"]["text"] == "已采齐，每天更新" and got["plain"].startswith("8 类里 1 类已采齐，0 类正在采")
@@ -1007,3 +1008,42 @@ def test_an_empty_answer_is_not_kept_and_the_last_good_snapshot_is_served_when_t
     assert source.cached("snapshot", lambda: next(answers), None) is good
     source.CACHE["snapshot"] = (good, 0.0)  # expired; the read now fails
     assert source.cached("snapshot", lambda: next(answers), None) is good
+
+
+NEW_FDA = ("fda-drugsfda", "fda-drugsfda-files", "fda-orangebook", "fda-orangebook-files")  # 12-02: hung under 美欧监管
+
+
+def test_stuck_entry_says_stuck_with_its_last_read_and_never_running():
+    """12-02: an unfinished entry Fabric calls running, with no new read for 6 hours, is 卡住 + the last read; one read
+    a moment ago, or a complete one, is not."""
+    now = datetime(2026, 12, 2, 1, 0, tzinfo=timezone.utc)
+    snap = {
+        "snapshot_at": "2026-12-01T22:10:00+00:00",
+        "samples": [],
+        "watches": [
+            {"watch_id": p, "tier": "may", "scheduled": False, "state": "running", "verdict": "unknown", "stored": 25,
+             "site_total": None, "gap": None, "earliest_date": None, "latest_date": None, "last_success_at": None,
+             "bottom_reached_at": None, "snapshot_at": "2026-12-01T22:10:00+00:00"}
+            for p in ("hkex-reports", "cninfo")
+        ],
+    }
+    live = {"asked_at": "2026-12-02T01:00:00+00:00", "sources": {
+        "hkex_reports": {"added": {"hkex-reports": 0}, "added_as_of": "2026-12-02T01:00:00+00:00",
+                         "newest_at": "2026-12-01T08:05:00+00:00", "collecting_plan": None, "samples": []},
+        "cninfo": {"added": {"cninfo": 0}, "added_as_of": "2026-12-02T01:00:00+00:00",
+                   "newest_at": "2026-12-02T00:00:00+00:00", "collecting_plan": None, "samples": []}}}
+    page = build.category_page("filings", snap, live, None, now)
+    cols = {c["id"]: c for c in page["columns"]}
+    assert cols["hkex_reports"]["status"] == {"kind": "stuck", "text": "卡住，最后读取 12-01 16:05"}
+    assert cols["ashare"]["status"]["kind"] != "stuck" and "卡住" not in cols["ashare"]["status"]["text"]
+    assert page["stuck"] == 1 and page["unqueued"] == 0
+    live["plan_runs"] = {"hkex-reports": {"active_run": False, "in_schedule": None}}  # no active run, list unknown
+    page = build.category_page("filings", snap, live, None, now)
+    assert {c["id"]: c for c in page["columns"]}["hkex_reports"]["status"] == {"kind": "unqueued", "text": "没排上，最后读取 12-01 16:05"}
+    assert page["unqueued"] == 1 and page["stuck"] == 0
+    live["plan_runs"]["hkex-reports"]["in_schedule"] = True  # in the list and between runs: the usual words
+    assert {c["id"]: c for c in build.category_page("filings", snap, live, None, now)["columns"]}["hkex_reports"]["status"]["kind"] not in ("stuck", "unqueued")
+    live["plan_runs"] = None
+    snap["watches"][0]["verdict"] = "ok"  # complete: nothing to be stuck on
+    cols = {c["id"]: c for c in build.category_page("filings", snap, live, None, now)["columns"]}
+    assert cols["hkex_reports"]["status"]["kind"] != "stuck"

@@ -205,6 +205,8 @@ const sampleOf = (s: InvSample) => s;
               <div class="bar"><i :style="{ width: c.share + '%' }"></i></div>
               <div class="st" :class="dot(c.status.kind, c.collecting)">
                 <b></b>{{ label(c.status, c.collecting) }}　·　{{ c.span }}
+                <template v-if="c.stuck">　·　{{ c.stuck }} 个栏目卡住</template>
+                <template v-if="c.unqueued">　·　{{ c.unqueued }} 个栏目没排上</template>
               </div>
             </span>
             <span class="cnt"
@@ -755,6 +757,18 @@ section {
 .short b,
 .paused b {
   border: 2px solid var(--amber);
+}
+.stuck b {
+  background: #b3382c;
+}
+.stuck {
+  color: #b3382c;
+}
+.unqueued b {
+  border: 2px solid #b3382c;
+}
+.unqueued {
+  color: #b3382c;
 }
 .none b,
 .latest b {

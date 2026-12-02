@@ -13,7 +13,8 @@ A category that mixes several states shows only 还在补 (complete + latest-onl
 
 from datetime import date, datetime, timedelta, timezone
 
-OK, SHORT, NONE, LATEST, PAUSED = "ok", "short", "none", "latest", "paused"
+OK, SHORT, NONE, LATEST, PAUSED, STUCK, UNQUEUED = "ok", "short", "none", "latest", "paused", "stuck", "unqueued"
+STUCK_AFTER = timedelta(hours=6)  # an unfinished entry with no new read for this long is shown 卡住, never 在跑
 LATEST_MARK = "只看最新"  # what catalog.json writes in fixed_status for such a column
 WORDS = {OK: "已采齐", SHORT: "还在补", NONE: "还没开始采", LATEST: "只采最近一段", PAUSED: "已暂停"}
 ONGOING = "持续整理中"  # the category of what we put together ourselves: no site total to reconcile against
@@ -31,12 +32,40 @@ def plan_state(row: dict | None, fixed: str | None) -> tuple[str, int | None]:
     # a latest-only column is never "paused": it is meant to keep just the newest
     if fixed == LATEST_MARK:
         return LATEST, None
-    if not row.get("scheduled"):
+    if not row.get("scheduled") and row.get("state") != "running":  # a back-fill under way is still being filled
         return PAUSED, None
     if row.get("verdict") == "ok":
         return OK, None
     gap = row.get("gap")
     return SHORT, gap if isinstance(gap, int) and gap > 0 else None
+
+
+def run_problem(row: dict | None, now: datetime) -> str | None:
+    """12-02 ruling, for an entry Fabric says is running (state running) that is not complete (verdict not ok), holds data,
+    is not being written now (collecting) and has had no new read for STUCK_AFTER (last_at: Fabric's last success or the
+    newest arrival; none known counts as too long for 没排上 only):
+      stuck     there is an active run (or Fabric did not say) but it has read nothing new: 卡住
+      unqueued  Fabric says there is no active run and the entry is not in the scheduler's list (list unknown counts as
+                not in it): nobody is pushing it on, 调度没排上
+    Anything else (read lately, in the list and between runs, complete) is None: the usual state words."""
+    if not row or row.get("state") != "running" or row.get("verdict") == "ok" or row.get("collecting"):
+        return None
+    if not row.get("stored"):
+        return None
+    last = row.get("last_at")
+    if last and now - datetime.fromisoformat(last) <= STUCK_AFTER:
+        return None
+    if row.get("active_run") is False:
+        return None if row.get("in_schedule") is True else UNQUEUED  # in the list: the scheduler will pick it up
+    # a read time that cannot be told (an entry that shares its source with others and is not being written) is no
+    # proof of a stall: only a known old read says stuck
+    return STUCK if last else None
+
+
+def problem_text(kind: str, moment: str | None) -> str:
+    """ "卡住，最后读取 12-01 16:05" / "没排上，最后读取 12-01 16:05" (Beijing); no read known: "没有读取记录"."""
+    word = "卡住" if kind == STUCK else "没排上"
+    return f"{word}，最后读取 {clock(moment, None)}" if moment else f"{word}，没有读取记录"
 
 
 def is_empty_and_even(row: dict | None) -> bool:

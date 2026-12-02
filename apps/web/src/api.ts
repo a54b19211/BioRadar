@@ -631,6 +631,8 @@ export interface InvCard {
   source: string;
   share: number;
   has_data?: boolean;
+  unqueued?: number; // columns with no active run and not in the scheduler's list (shown 没排上)
+  stuck?: number; // columns of the category with an unfinished read that has stopped (shown 卡住)
 }
 export interface InvHome {
   read_at: string | null;
@@ -746,6 +748,7 @@ export const getInventoryValue = (
 
 export interface InvNumbers {
   read_at: string | null;
+  reconciled_at?: string | null; // the daily snapshot's time, Beijing "12-02 06:10"
   counts_ok: boolean;
   originals: number;
   originals_by_category: Record<string, number>;
