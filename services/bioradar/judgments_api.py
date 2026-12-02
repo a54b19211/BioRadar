@@ -138,7 +138,10 @@ def post_revoke(body: RevokeBody, user=Depends(_require("reviewer"))):
 
 
 FIRST_BATCH_LAST_TIER = 3  # students get the first four tiers of the drug list only (the rest waits for the sampling check)
-STUDENT_KINDS = ("country", "same_drug", "same_company")  # the ones a student can act on here
+# What goes into a student's handout: a company's country and the same-drug pair. "Is it a drug name" (not_drug_name), the
+# drug list (drug_link) and same-company have no judgment a student can make and send here (no option in the box, no
+# write in Atlas for them), so none of them is handed out.
+STUDENT_KINDS = ("country", "same_drug")
 OPEN_TARGET = 10  # a student has this many undecided ones at hand; the next are handed out as these are done
 
 
@@ -156,9 +159,8 @@ HALF = OPEN_TARGET // 2
 
 
 def _side(kind: str) -> str:
-    """Two sides share what a student holds: the drug-identity side (same drug, the four tiers of the drug list) and the
-    country side (a company's country, same company)."""
-    return "drug" if kind in ("same_drug", "drug_link") else "country"
+    """Two sides share what a student holds: the same-drug side and the country side."""
+    return "drug" if kind == "same_drug" else "country"
 
 
 def _top_up(a, user, ranked: list, mine: set, done: set) -> set:

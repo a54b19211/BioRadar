@@ -830,3 +830,16 @@ def test_new_handouts_follow_the_halves_and_what_was_handed_out_stays(world, mon
     names = _names(got)
     assert got["assigned"] == 16 and got["done"] == 6  # open: drug 2, country 2 -> the halves want 3 and 3, six more
     assert sum(n.startswith("d") for n in names) == 8 + 3 and sum(n.startswith("c") for n in names) == 2 + 3
+
+
+def test_only_country_and_same_drug_are_handed_to_a_student(world, monkeypatch):
+    atlas, ids, people = world
+    rows = _mixed_rows(drugs=3, countries=3)["rows"]
+    rows += [{"kind": "same_company", "object": {"id": "org:k1", "name": "k1"}, "other": {"id": "org:k2", "name": "k2"}, "reason": "r", "trials": 99, "ncts": ["NCT3"]}]
+    rows += [{"kind": "not_drug_name", "object": {"id": f"drug:n{i}", "name": f"n{i}"}, "other": None, "reason": "r", "trials": 99, "ncts": ["NCT4"]} for i in range(20)]
+    rows += [{"kind": "drug_link", "object": {"id": "drug:l1", "name": "l1"}, "other": None, "reason": "r", "trials": 99, "ncts": ["NCT5"], "tier": 0}]
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": rows}, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    assert got["assigned"] == 6 and _names(got) == ["c0", "c1", "c2", "d0", "d1", "d2"]  # nothing else is made up with: not enough means fewer
+    assert {r["kind"] for r in people["张老师"].get("/api/judgments/pending?limit=200").json()["rows"]} >= {"same_company", "not_drug_name", "drug_link"}  # teachers see all
