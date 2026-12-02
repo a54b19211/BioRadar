@@ -335,9 +335,10 @@ def fixture_diff(before: dict, after: dict) -> dict:
 
 class Sources:
     """Read-only Fabric and Atlas lookups for S1 and S2 replay. Atlas is never asked to sync (that asks a
-    model); when read_only_atlas is True, first_phase3 reads only cached claims and never writes to Atlas."""
+    model); read_only_atlas defaults to True in Stage 1 so first_phase3 reads only cached claims and never
+    writes to Atlas (pass read_only_atlas=False explicitly only when full live lookup is intended)."""
 
-    def __init__(self, fabric, atlas, cutoff: str, *, read_only_atlas: bool = False):
+    def __init__(self, fabric, atlas, cutoff: str, *, read_only_atlas: bool = True):
         self.fabric = fabric
         self.atlas = evaluate_s2.ReadOnlyAtlas(atlas) if (read_only_atlas and atlas is not None) else atlas
         self.cutoff = cutoff
@@ -618,8 +619,11 @@ def _gate_gaps(gate: dict) -> list[str]:
     return gaps + ([] if gate.get("weights") else ["weights"])
 
 
-def _is_fp3_uncached(nct, atlas) -> bool:
-    return bool(nct and isinstance(atlas, evaluate_s2.ReadOnlyAtlas) and atlas.had_first_phase3_miss(nct))
+def _is_fp3_uncached(nct, atlas, res) -> bool:
+    ro_miss = bool(
+        nct and isinstance(atlas, evaluate_s2.ReadOnlyAtlas) and atlas.had_first_phase3_miss(nct)
+    )
+    return ro_miss or bool(res and res.get("upgrade_check") == "failed")
 
 
 def decide(c, m, as_of: date, rule, mnc, atlas=None, first_done=None) -> dict:
@@ -640,7 +644,7 @@ def decide(c, m, as_of: date, rule, mnc, atlas=None, first_done=None) -> dict:
         atlas=atlas,  # as online: Atlas answers first_phase3 (M12); replay does not read InsightSignal
         first_done=first_done,
     )
-    extra = {"first_phase3_uncached": True} if _is_fp3_uncached(nct, atlas) else {}
+    extra = {"first_phase3_uncached": True} if _is_fp3_uncached(nct, atlas, res) else {}
     if (
         res is not None
         and m["substitute"]
@@ -951,7 +955,13 @@ def _build_result(
     }
     if preview:
         out["preview"] = True
+        out["official_tally_disabled"] = True
         out["stage1_disclaimer"] = STAGE1_DISCLAIMER
+        out["tally"] = {
+            "disabled_in_preview": True,
+            "reason": STAGE1_DISCLAIMER,
+            "current_substitute": numbers["current_substitute"],
+        }
     return out
 
 
@@ -1008,9 +1018,23 @@ def run_all(
     return result
 
 
+def _signal_pipeline(rows: list[dict]) -> dict:
+    per = {}
+    for s in SIGNALS:
+        mine = [r for r in rows if r["signal"] == s]
+        per[s] = {
+            "cases": len(mine),
+            "pipeline_ran": sum(r["verdict"] in ("pushed", "not_pushed") for r in mine),
+            "rule_missing": sum(r["verdict"] == "rule_missing" for r in mine),
+            "unjudged": sum(r["verdict"] == "unjudged" for r in mine),
+        }
+    return per
+
+
 def _preview_diagnostics(rows: list[dict]) -> dict:
     return {
         "disclaimer": STAGE1_DISCLAIMER,
+        "by_signal_pipeline": _signal_pipeline(rows),
         "by_verdict": {
             v: sum(r["verdict"] == v for r in rows)
             for v in ("pushed", "not_pushed", "unjudged", "rule_missing", "unrecognized")
@@ -1022,11 +1046,38 @@ def _preview_diagnostics(rows: list[dict]) -> dict:
     }
 
 
+def _preview_summary(result: dict) -> dict:
+    """Machine-readable Stage 1 preview summary: omits scored/missed fields so it cannot be misread."""
+    rows = result["cases"]
+    diag = _preview_diagnostics(rows)
+    return {
+        "mode": result["mode"],
+        "preview": True,
+        "official": False,
+        "official_tally_disabled": True,
+        "stage1_disclaimer": result.get("stage1_disclaimer") or STAGE1_DISCLAIMER,
+        "cases": len(rows),
+        "with_verdict": sum(bool(r["verdict"]) for r in rows),
+        "has_score_key": _has_key(result),
+        "rules_version": result["rules"].get("s1.json"),
+        "s2_rules_version": result["rules"].get("s2.json"),
+        "commit": result["commit"],
+        "bank_sha256": result["bank_sha256"],
+        "not_official_because": result["not_official_because"],
+        "practice": False,
+        "current_substitute": diag["current_substitute"],
+        "file": result.get("file"),
+        "stage1_diagnostics": diag,
+    }
+
+
 def summary(result: dict) -> dict:
-    """The last line printed: the numbers of acceptance A2, A5, A6 (with Stage 1 preview guard)."""
+    """The last line printed: the numbers of acceptance A2, A5, A6 (or guarded preview JSON in Stage 1)."""
+    if result.get("preview"):
+        return _preview_summary(result)
     rows, t = result["cases"], result["tally"]
     misses = t["misses"]
-    out = {
+    return {
         "mode": result["mode"],
         "cases": len(rows),
         "with_verdict": sum(bool(r["verdict"]) for r in rows),
@@ -1050,11 +1101,6 @@ def summary(result: dict) -> dict:
         "current_substitute": t["current_substitute"],
         "file": result.get("file"),
     }
-    if result.get("preview"):
-        out["preview"] = True
-        out["stage1_disclaimer"] = result.get("stage1_disclaimer") or STAGE1_DISCLAIMER
-        out["stage1_diagnostics"] = _preview_diagnostics(rows)
-    return out
 
 
 def _preview_report_lines(result: dict) -> list[str]:
@@ -1118,7 +1164,7 @@ def report_lines(result: dict) -> list[str]:
 # ---------------------------------------------------------------- command line
 
 
-def _sources(*, read_only_atlas: bool = False):
+def _sources(*, read_only_atlas: bool = True):
     from bioradar.adapters.atlas import Atlas
     from bioradar.adapters.fabric import Fabric
     from bioradar.config import settings
@@ -1183,7 +1229,7 @@ def main(argv=None, src=None) -> int:
         if not found:
             _emit({"error": "no such case", "id": args.case})
             return 2
-        got = judge(found[0], src or _sources(read_only_atlas=args.dry_run))
+        got = judge(found[0], src or _sources())
         versions = rules_versions()
         payload = {
             "rules_version": versions.get("s1.json"),
@@ -1191,14 +1237,18 @@ def main(argv=None, src=None) -> int:
             "case": got,
         }
         if args.dry_run:
-            payload |= {"preview": True, "stage1_disclaimer": STAGE1_DISCLAIMER}
+            payload |= {
+                "preview": True,
+                "official_tally_disabled": True,
+                "stage1_disclaimer": STAGE1_DISCLAIMER,
+            }
         _emit(payload)
         return 0
     if args.all:
         mode = "prospective" if args.prospective else "all"
         result = run_all(
             cases,
-            src or _sources(read_only_atlas=args.dry_run),
+            src or _sources(),
             mode=mode,
             bank_sha=bank_sha,
             bank_version=bank_version,

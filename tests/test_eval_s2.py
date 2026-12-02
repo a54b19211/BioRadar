@@ -3,7 +3,10 @@
 import json
 from datetime import datetime
 
+import pytest
+
 from bioradar import db
+from bioradar.adapters.atlas import AtlasError
 from bioradar.research import detectors, evaluate, evaluate_s2
 
 
@@ -429,9 +432,71 @@ def test_readonly_atlas_reads_cached_first_phase3_claim_and_blocks_uncached_writ
     ro = evaluate_s2.ReadOnlyAtlas(raw)
     ans_hit = ro.first_phase3("NCT07687459")
     assert ans_hit["cached"] is True and ans_hit["suspected_first"] is True
-    assert ro.first_phase3("NCT00000001") is None
+    with pytest.raises(AtlasError) as exc_info:
+        ro.first_phase3("NCT00000001")
+    assert exc_info.value.code == "http_503"
     assert ro.had_first_phase3_miss("NCT00000001") is True
     assert raw.fp3_called is False
+
+    # Sources defaults to read_only_atlas=True in Stage 1; explicit False preserves raw Atlas for Stage 2
+    s_default = evaluate.Sources(None, raw, "2026-12-02T00:00:00Z")
+    assert isinstance(s_default.atlas, evaluate_s2.ReadOnlyAtlas)
+    s_opt_out = evaluate.Sources(None, raw, "2026-12-02T00:00:00Z", read_only_atlas=False)
+    assert s_opt_out.atlas is raw
+
+
+def test_atlas_503_readonly_response_marks_first_phase3_uncached_without_crashing():
+    class Atlas503:
+        def trial(self, nct):
+            return {
+                "phase": ["PHASE3"],
+                "sponsor": {"country": "HK", "country_method": "model", "china": True},
+                "claims": [],
+            }
+
+        def drug_regulatory(self, oid):
+            return {"regulatory": []}
+
+        def first_phase3(self, nct):
+            raise AtlasError("http_503", '{"status": "覆盖不全"}')
+
+    class FakeSrc:
+        def __init__(self, atlas_obj):
+            self.atlas = atlas_obj
+
+        def version(self, nct):
+            return {
+                "version_id": "v",
+                "source_record_id": nct,
+                "source_updated_at": {"value": "2026-10-13"},
+                "facts": {
+                    "status": "RECRUITING", "enrollment": 320, "phase": ["PHASE3"],
+                    "interventions": [{"type": "DRUG", "name": "INS018_055"}],
+                    "lead_sponsor": {"name": "InSilico", "class": "INDUSTRY"},
+                    "design_info": {"allocation": "RANDOMIZED"}, "locations": [],
+                },
+            }
+
+        def diff(self, version):
+            return {}
+
+        def first_posted(self, version):
+            return "2026-07-07"
+
+        def trial(self, nct):
+            return self.atlas.trial(nct)
+
+    a1 = {
+        "id": "A1", "signal": "S1", "event": "a1", "strong_ids": {"nct": ["NCT07687459"]},
+        "event_date": "2026-07-07", "date_kind": "ct_first_post", "expect_card": True,
+        "why": "", "rule_basis": ["M11", "M12"], "source_url": [], "source_level": "first_hand",
+        "pending": None, "replay": "now", "labeled_by": "t", "labeled_at": "2026-12-02", "frozen_after": None,
+    }
+    # Both live Atlas 503 and ReadOnlyAtlas cache miss produce identical safe uncached diagnostics
+    for atl in (Atlas503(), evaluate_s2.ReadOnlyAtlas(Atlas503())):
+        rec = evaluate.judge(a1, FakeSrc(atl))
+        assert rec["verdict"] == "not_pushed" and rec["events"] == ["new_registration"]
+        assert rec["first_phase3_uncached"] is True
 
 
 def test_a1_first_done_prevents_duplicate_first_phase3_upgrade():
@@ -530,11 +595,22 @@ def test_dry_run_never_touches_db_or_disk_and_marks_stage1_preview(tmp_path, mon
     assert "不作正式可判题数和正式分数" in lines[0]
     summary = json.loads(lines[-1])
     assert summary["preview"] is True and summary["official"] is False
+    assert summary["official_tally_disabled"] is True
+    assert "buckets" not in summary and "missed" not in summary and "miss_reasons" not in summary
     assert "stage1_dry_run_only" in summary["not_official_because"]
     assert summary["has_score_key"] is False
     assert summary["stage1_diagnostics"]["by_verdict"]["pushed"] == 1
     assert summary["stage1_diagnostics"]["by_verdict"]["rule_missing"] == 1
     assert summary["stage1_diagnostics"]["by_verdict"]["unjudged"] == 1
+    assert summary["stage1_diagnostics"]["by_signal_pipeline"]["S2"] == {
+        "cases": 3, "pipeline_ran": 1, "rule_missing": 1, "unjudged": 1,
+    }
+    # Direct run_all(..., dry_run=True) also disables official tally fields in result
+    res = evaluate.run_all(cases, src, mode="all", bank_sha="s", bank_version="t", dry_run=True)
+    assert res["official_tally_disabled"] is True
+    assert res["tally"]["disabled_in_preview"] is True
+    assert "by_signal" not in res["tally"] and "misses" not in res["tally"]
+    assert not evaluate._has_key(res)
 
 
 def test_s2_card_lists_gate_and_old_crl_gate(monkeypatch):

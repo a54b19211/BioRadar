@@ -7,6 +7,7 @@ where it stops, and marks current-version substitutes and model-judged countries
 
 from datetime import UTC, date, datetime, timedelta
 
+from bioradar.adapters.atlas import AtlasError
 from bioradar.research import detectors, s2, s2_fda
 
 CDE_SOURCES = ("cde_gs", "cde_ftjpz")
@@ -50,7 +51,7 @@ class ReadOnlyAtlas:
             if isinstance(val, dict):
                 return {"nct": key, **val, "cached": True}
         self.first_phase3_misses.add(key)
-        return None
+        raise AtlasError("http_503", "first_phase3_uncached_readonly")
 
     def had_first_phase3_miss(self, nct: str) -> bool:
         return str(nct).strip().upper() in self.first_phase3_misses
