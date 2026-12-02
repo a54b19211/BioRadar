@@ -78,6 +78,13 @@ function pickItem(id: number) {
     window.scrollTo({ top: 0 });
   }
 }
+function pickCode(key: string) {
+  codeKey.value = key;
+  if (window.matchMedia("(max-width: 1000px)").matches) {
+    detail.value = true; // 手机上点一条研发代号也只显示判断栏
+    window.scrollTo({ top: 0 });
+  }
+}
 function pickPerson(p: PersonRow) {
   filterId.value = filterId.value === p.id ? "" : p.id;
   picked.value = null;
@@ -272,11 +279,11 @@ onMounted(() => {
         </div>
       </div>
 
-      <div v-else-if="tab === 'codes'" class="wrap">
+      <div v-else-if="tab === 'codes'" class="wrap" :class="{ detail }">
         <div class="left">
           <p class="muted">这些研发代号只给老师判，用认药的方式提交；提交后要另一位老师或管理员通过。</p>
           <el-empty v-if="!codes.length && !loading" description="没有待判的研发代号" />
-          <div v-for="r in codes" :key="keyOf(r)" class="item" :class="{ sel: codeCur && keyOf(codeCur) === keyOf(r) }" @click="codeKey = keyOf(r)">
+          <div v-for="r in codes" :key="keyOf(r)" class="item" :class="{ sel: codeCur && keyOf(codeCur) === keyOf(r) }" @click="pickCode(keyOf(r))">
             <div>
               <span class="kind">{{ r.tier_label ?? "认药" }}</span>
               <span class="name">{{ r.object.name }}</span>
@@ -285,6 +292,7 @@ onMounted(() => {
           </div>
         </div>
         <div class="right">
+          <button v-if="codeCur" type="button" class="back" @click="detail = false; windowTop()">← 回到列表</button>
           <JudgePanel v-if="codeCur" :row="codeCur" :staff="true" @submitted="codeSubmitted" @skip="codeSkip" />
           <div v-else class="muted empty">没有可看的条目</div>
         </div>
