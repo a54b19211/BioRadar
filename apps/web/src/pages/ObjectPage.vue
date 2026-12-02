@@ -91,7 +91,8 @@ const showRelated = computed(() => !isOrg.value || !!page.value?.related?.cards?
 const skeletonSteps = computed(() => {
   const p = peers.value;
   if (!p) return 0;
-  const steps = [...p.own_targets.flatMap((t) => t.steps), ...p.peers.flatMap((r) => r.target_steps)];
+  // 和 Atlas 的“版本未知”同一个数法：每一行的同靶点药的靶点线，加上本药自己的靶点线（每行都带一遍）
+  const steps = p.peers.flatMap((r) => [...r.target_steps, ...(r.own_target_steps ?? [])]);
   return steps.filter((s) => (s.ref ?? "").startsWith("skel:") && !s.version_id).length;
 });
 const roleRows = computed(() => page.value?.roles?.groups.find((g) => g.role === roleTab.value)?.items ?? []);
@@ -210,6 +211,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             <template #default="{ row }">
               <el-tag v-if="row.model_judged" type="warning" effect="dark" size="small">模型判的</el-tag>
               <span v-else>{{ row.method_label }}</span>
+              <el-tooltip v-if="row.parse_gate_note" :content="row.parse_gate_note" placement="top"><el-tag size="small" type="warning" effect="plain">解析未过门</el-tag></el-tooltip>
             </template>
           </el-table-column>
         </el-table>
@@ -248,6 +250,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             <template #default="{ row }">
               <el-tag v-if="row.model_judged" type="warning" effect="dark" size="small">模型判的</el-tag>
               <span v-else>{{ row.method_label }}</span>
+              <el-tooltip v-if="row.parse_gate_note" :content="row.parse_gate_note" placement="top"><el-tag size="small" type="warning" effect="plain">解析未过门</el-tag></el-tooltip>
             </template>
           </el-table-column>
         </el-table>
@@ -292,6 +295,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
       <el-timeline v-else>
         <el-timeline-item v-for="t in timeline" :key="t.claim_id + t.date" :timestamp="t.date" placement="top">
           {{ t.text }}
+          <div v-if="t.sub" class="muted">{{ t.sub }}</div>
           <el-link v-if="t.source?.url" :href="t.source.url" target="_blank" type="primary" style="margin-left: 8px">{{ sourceLabel(t.source) }}</el-link>
         </el-timeline-item>
       </el-timeline>
@@ -359,7 +363,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
       <!-- 相关的卡和清单 -->
       <template v-if="showRelated">
       <h3>相关的卡和清单</h3>
-      <p v-if="!page.related || page.related.cards === null" class="muted">暂时读不到。</p>
+      <p v-if="!page.related || page.related.cards === null" class="muted">还没接上。</p>
       <template v-else>
         <p v-if="!page.related.cards.length" class="muted">还没有出过卡。</p>
         <div v-for="c in page.related.cards" :key="c.id" class="linkrow">

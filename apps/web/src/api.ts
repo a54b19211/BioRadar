@@ -845,6 +845,8 @@ export interface ObjClaim {
   collected_at: string | null;
   source: ObjSource | null;
   source_missing: boolean;
+  parse_gate?: { status: string; reason?: string | null; doc_kind?: string | null } | null; // 出处是 PDF 正文时 fabric 解析质量门的状态
+  parse_gate_note?: string; // 没过门时的说明：不当事实用，以原件为准
 }
 export interface ObjConflict {
   label: string;
@@ -869,7 +871,7 @@ export interface ObjPage {
     merged: { name: string }[];
   };
   claims: { own?: ObjBlock; about?: ObjBlock; conflicts: ObjConflict[] };
-  timeline: { date: string; kind: string; text: string; claim_id: number; source: ObjSource | null; ref: string | null }[];
+  timeline: { date: string; kind: string; text: string; claim_id: number; source: ObjSource | null; ref: string | null; sub?: string }[];
   links: { kind: string; label: string; total: number; items: { ref: string; name: string }[] }[];
   graph: { from: string; targets: string[]; diseases: string[] } | null;
   unmatched: { kind: string; text: string; ref: string | null }[];
@@ -995,6 +997,7 @@ export interface DrugPeers {
     trial_count: number;
     sponsors: string[];
     target_steps: PeerStep[];
+    own_target_steps?: PeerStep[];
     trials: { nct: string; phases: string[]; status: string; sponsor: string; steps: PeerStep[] }[];
   }[];
 }
