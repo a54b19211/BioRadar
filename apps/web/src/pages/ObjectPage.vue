@@ -52,6 +52,9 @@ watch(ref_, load, { immediate: true });
 // 同靶点（药页）：图里同一个靶点上的别的药。整块是线索：不是“受影响名单”，不进任何事实句和计数。
 const peers = ref<DrugPeers | null>(null);
 const peersError = ref("");
+const DB_ZH: Record<string, string> = { OPEN_TARGETS: "Open Targets", DRUG_BANK: "DrugBank", CHEMBL: "ChEMBL" };
+// 页面不露代码：去掉“还没接上”里括号中的说法代号
+const plainName = (s: string) => s.replace(/（[^（）]*[A-Za-z_.*%][^（）]*）/g, "");
 const PHASE_ZH: Record<string, string> = { EARLY_PHASE1: "早期一期", PHASE1: "一期", PHASE2: "二期", PHASE3: "三期", PHASE4: "四期", NA: "不适用" };
 async function loadPeers() {
   peers.value = null;
@@ -257,7 +260,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             本药的靶点：<span v-for="t in peers.own_targets" :key="t.gene">{{ t.gene }}（<span v-for="s in t.steps" :key="s.ref">底图线 {{ s.ref }}，{{ s.tier }}</span>）</span>。
             这是同一靶点上的别的药，只说明值得接着看，不是受影响名单。
           </p>
-          <p v-for="n in peers.not_connected" :key="n.name" class="muted">还没接上：{{ n.name }}（{{ n.waiting_for }}）</p>
+          <p v-for="n in peers.not_connected" :key="n.name" class="muted">还没接上：{{ plainName(n.name) }}（还没有这类说法）</p>
           <el-table :data="peers.peers" size="small">
             <el-table-column label="" width="62"><template #default="{ row }"><el-tag size="small" type="info" effect="plain">{{ row.nature }}</el-tag></template></el-table-column>
             <el-table-column prop="gene" label="靶点" width="90" />
@@ -267,7 +270,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             <el-table-column label="申办方" min-width="150"><template #default="{ row }">{{ row.sponsors.slice(0, 3).join("、") || "—" }}</template></el-table-column>
             <el-table-column label="出处：底图的线" min-width="230">
               <template #default="{ row }">
-                <div v-for="s in row.target_steps" :key="s.ref" class="muted">底图线 {{ s.ref }}（{{ s.tier }}{{ s.source_dbs?.length ? "，" + s.source_dbs.join("、") : "" }}）</div>
+                <div v-for="s in row.target_steps" :key="s.ref" class="muted">底图线 {{ s.ref }}（{{ s.tier }}{{ s.source_dbs?.length ? "，" + s.source_dbs.map((d) => DB_ZH[d] ?? d).join("、") : "" }}）</div>
               </template>
             </el-table-column>
             <el-table-column label="出处：我们的原件" min-width="230">
