@@ -5,6 +5,7 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { getObjectPage, type ObjBlock, type ObjClaim, type ObjPage, type ObjSource } from "../api";
+import ProductProfile from "../components/ProductProfile.vue";
 
 const route = useRoute();
 const page = ref<ObjPage | null>(null);
@@ -91,12 +92,16 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
         <p v-if="page.header.ids.length" class="muted">
           <span v-for="i in page.header.ids" :key="i.label + i.value" class="idpair">{{ i.label }} {{ i.value }}</span>
         </p>
-        <p class="muted">
+        <p v-if="page.product" class="muted">国家或地区：{{ page.product.country }}。<router-link to="/object">查别的对象</router-link></p>
+        <p v-else class="muted">
           共 {{ (own?.count ?? 0) + (about?.count ?? 0) }} 条说法：记在它名下 {{ own?.count ?? 0 }} 条，别的对象说到它 {{ about?.count ?? 0 }} 条。
           <router-link to="/object">查别的对象</router-link>
         </p>
       </section>
 
+      <!-- 上市产品（T1-06）：整块由《09》产品.档案出，不再列通用的说法表 -->
+      <ProductProfile v-if="page.product" :p="page.product" />
+      <template v-else>
       <!-- 说法一：记在它名下的 -->
       <h3>记在它名下的说法（{{ own?.count ?? 0 }}）</h3>
       <p v-if="!own?.count" class="muted">没有。</p>
@@ -180,6 +185,32 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
           </el-table-column>
         </el-table>
         <div v-if="about.cursor" class="row" style="margin-top: 8px"><el-button :loading="busy === 'about'" size="small" @click="more('about')">再看 20 条</el-button></div>
+      </template>
+
+      </template>
+
+      <!-- 药页：上市产品（《09》成分.产品列表） -->
+      <template v-if="page.products">
+        <h3>上市产品（{{ page.products.total?.["产品（批准文号）"] ?? 0 }}）</h3>
+        <p class="muted">
+          <el-tag size="small" :type="page.products.status?.text === '正常' ? 'success' : 'warning'">{{ page.products.status?.text }}</el-tag>
+          {{ page.products.status?.note }}
+        </p>
+        <p class="muted">口径：{{ page.products.statement }}</p>
+        <el-table v-if="page.products.rows.length" :data="page.products.rows" size="small">
+          <el-table-column label="产品" min-width="200">
+            <template #default="{ row }"><router-link :to="`/object/${encodeURIComponent(row.ref)}`">{{ row.name }}</router-link><span v-if="row.combo" class="muted">（复方）</span></template>
+          </el-table-column>
+          <el-table-column prop="approval_no" label="批准文号" width="160" />
+          <el-table-column prop="dosage_form" label="剂型" width="80" />
+          <el-table-column prop="strength" label="规格" width="140" />
+          <el-table-column label="上市许可持有人" min-width="170"><template #default="{ row }">{{ row.holders.join("、") || "原件没写" }}</template></el-table-column>
+          <el-table-column label="生产企业" min-width="170"><template #default="{ row }">{{ row.manufacturers.join("、") || "原件没写" }}</template></el-table-column>
+          <el-table-column label="出处" width="110">
+            <template #default="{ row }"><el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">原件</el-link></template>
+          </el-table-column>
+        </el-table>
+        <p class="muted">合计：剂型 {{ page.products.total?.["剂型"] }} 种；持有人 {{ page.products.total?.["上市许可持有人"] }} 家；生产企业 {{ page.products.total?.["生产企业"] }} 家（按原件写的名字数，公司未认准）。</p>
       </template>
 
       <!-- 时间线 -->

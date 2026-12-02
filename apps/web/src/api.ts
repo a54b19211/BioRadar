@@ -865,6 +865,73 @@ export interface ObjPage {
     overdue: boolean | null;
   };
   took_ms: number;
+  product?: ProductProfile; // 上市产品页：Atlas《09》产品.档案（T1-06）
+  products?: IngredientProducts | null; // 药页：Atlas《09》成分.产品列表（T1-06）
+}
+// ---- 上市产品（T1-06 链一）：Atlas《09》两个函数的五样输出 ---------------------------------------------------------------
+export interface FnStatus {
+  code: string;
+  text: string; // 正常 / 覆盖不全 / 对象没认准 / 撞到多个候选请选
+  note: string;
+}
+export interface ProductSource {
+  doc: string;
+  title: string;
+  url: string | null;
+  version: string;
+  at: string;
+  quote: string;
+  published_at: string | null;
+  missing: boolean;
+}
+export interface ProductRow {
+  section: string;
+  label: string;
+  text: string;
+  nature: "事实" | "线索";
+  source: ProductSource | null;
+  valid?: { from: string; to: string };
+  company?: string;
+  address?: string;
+  site?: string;
+  link?: "已连上" | "缺关联";
+  ref?: string;
+  linked_name?: string;
+  basis?: string;
+  reason?: string;
+  candidates?: { ref: string; name: string }[];
+}
+export interface ProductProfile {
+  function: string;
+  version: string;
+  status: FnStatus | null;
+  statement: string;
+  total: Record<string, number> | null;
+  rows: ProductRow[];
+  clues: { text: string; ref: string; nature: "线索"; note: string }[];
+  slots: { direction: string; slots: { name: string; value: string }[] }[];
+  approval_no: string;
+  country: string;
+}
+export interface IngredientProducts {
+  function: string;
+  version: string;
+  status: FnStatus | null;
+  statement: string;
+  total: Record<string, number> | null;
+  rows: {
+    ref: string;
+    name: string;
+    approval_no: string;
+    dosage_form: string;
+    strength: string;
+    holders: string[];
+    manufacturers: string[];
+    combo: boolean;
+    nature: "事实";
+    source: ProductSource;
+  }[];
+  refused?: string;
 }
 export const searchObjects = (q: string) =>
   request<ObjSearch>("GET", `/api/object-page/search?q=${encodeURIComponent(q)}`);
