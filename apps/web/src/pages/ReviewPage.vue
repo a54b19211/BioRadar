@@ -43,6 +43,12 @@ const cur = computed(() => shown.value.find((m) => m.id === picked.value) ?? sho
 const waitOf = (id: string) => queue.value.filter((m) => m.submitter === id).length;
 const redOf = (id: string) => queue.value.filter((m) => m.submitter === id && differs(m)).length;
 const redTotal = computed(() => queue.value.filter(differs).length);
+const rightEl = ref<HTMLElement | null>(null);
+const listEl = ref<HTMLElement | null>(null);
+function pickItem(id: number) {
+  picked.value = id;
+  if (window.matchMedia("(max-width: 1000px)").matches) rightEl.value?.scrollIntoView({ behavior: "smooth", block: "start" }); // 手机上列表和判断栏上下排
+}
 function pickPerson(p: PersonRow) {
   filterId.value = filterId.value === p.id ? "" : p.id;
   picked.value = null;
@@ -184,7 +190,7 @@ onMounted(loadAll);
       </div>
 
       <div v-if="tab === 'queue'" class="wrap">
-        <div class="left">
+        <div ref="listEl" class="left">
           <div class="cards">
             <div v-for="p in people" :key="p.id" class="pcard" :class="{ on: filterId === p.id }" @click="pickPerson(p)">
               <div class="top">
@@ -205,7 +211,7 @@ onMounted(loadAll);
           </div>
 
           <el-empty v-if="!shown.length && !loading" description="没有待过的了" />
-          <div v-for="m in shown" :key="m.id" class="item" :class="{ sel: cur?.id === m.id, bad: differs(m) }" @click="picked = m.id">
+          <div v-for="m in shown" :key="m.id" class="item" :class="{ sel: cur?.id === m.id, bad: differs(m) }" @click="pickItem(m.id)">
             <div>
               <span v-if="differs(m)" class="flag">和初判不一致</span>
               <span class="kind">{{ KIND[m.kind] }}</span>
@@ -220,7 +226,8 @@ onMounted(loadAll);
           </div>
         </div>
 
-        <div class="right">
+        <div ref="rightEl" class="right">
+          <button v-if="cur" type="button" class="back" @click="listEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })">← 回到列表</button>
           <template v-if="cur">
             <el-alert v-if="sameDone" type="warning" show-icon :closable="false" title="同一条已由另一份通过，这份不用再通过了。" style="margin-bottom: 8px" />
             <el-button v-if="sameDone" type="primary" :loading="busy" style="margin-bottom: 8px" @click="closeThis">关闭这份</el-button>
@@ -284,6 +291,27 @@ onMounted(loadAll);
   grid-template-columns: minmax(0, 1fr) 560px;
   gap: 20px;
   align-items: start;
+}
+.back {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .back {
+    display: inline-block;
+    margin-bottom: 8px;
+    border: 1px solid var(--rv-line);
+    background: #fff;
+    border-radius: 8px;
+    padding: 5px 12px;
+    color: var(--rv-ink2);
+  }
+  .right :deep(.side) {
+    position: static;
+    max-height: none;
+  }
 }
 .cards {
   display: grid;

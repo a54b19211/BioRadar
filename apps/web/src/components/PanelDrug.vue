@@ -5,7 +5,8 @@
 import type { DrugSection } from "../api";
 import CandidateCard from "./CandidateCard.vue";
 
-defineProps<{ section: DrugSection; pickedAnchor?: string }>();
+defineProps<{ section: DrugSection; pickedAnchor?: string; pickedLabel?: string; selectable?: boolean }>();
+const emit = defineEmits<{ (e: "choose", anchor: string): void }>();
 type Tr = { nct: string; sponsor?: string; conditions?: string[]; phase?: string[]; quote?: string };
 const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr[]) : []);
 </script>
@@ -17,8 +18,9 @@ const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr
     <template v-if="section.key === 'candidates'">
       <div v-if="section.empty || !section.candidates?.length" class="box none">{{ section.note ?? "没有找到候选。" }}</div>
       <div v-for="c in section.candidates ?? []" :key="c.anchor" class="cand" :class="{ picked: pickedAnchor === c.anchor }">
-        <span v-if="pickedAnchor === c.anchor" class="pk">学生选的</span>
+        <span v-if="pickedAnchor === c.anchor" class="pk">{{ pickedLabel ?? "学生选的" }}</span>
         <CandidateCard :cand="c" />
+        <button v-if="selectable && pickedAnchor !== c.anchor" type="button" class="take" @click="emit('choose', c.anchor)">认成这个药</button>
       </div>
     </template>
 
@@ -133,6 +135,16 @@ h3 {
 }
 .cand.picked {
   border-left-color: var(--rv-brand2);
+}
+.take {
+  margin: 0 0 6px 4px;
+  border: 1px solid var(--rv-brand2);
+  color: var(--rv-brand2);
+  background: #fff;
+  border-radius: 8px;
+  padding: 3px 12px;
+  font-size: 13px;
+  cursor: pointer;
 }
 .pk {
   position: absolute;

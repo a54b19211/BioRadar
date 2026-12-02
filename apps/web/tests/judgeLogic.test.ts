@@ -74,3 +74,25 @@ test("理由选项：是中国给 cn+any，不是给 not_cn+any，拿不准和�
   assert.equal(basisFor("unsure", DEFAULT_BASIS).length, 0);
   assert.equal(basisFor("insufficient", DEFAULT_BASIS).length, 0);
 });
+
+import { buildDrugBody, validateDrug, type DrugForm } from "../src/judgeLogic.ts";
+const d0: DrugForm = { pick: "", reason: "", note: "", missing: "", suggested: "", otherMin: 6, reasonOff: false, squashedMismatch: false };
+const d = (o: Partial<DrugForm>): DrugForm => ({ ...d0, ...o });
+test("同药认药：没选、缺理由、灰理由、其他要写备注", () => {
+  assert.equal(validateDrug(d({})), "先选一个判断");
+  assert.match(validateDrug(d({ pick: "same" })), /理由/);
+  assert.match(validateDrug(d({ pick: "cand:x", reason: "a", reasonOff: true })), /不成立/);
+  assert.match(validateDrug(d({ pick: "same", reason: "other" })), /备注/);
+  assert.equal(validateDrug(d({ pick: "different" })), "");
+  assert.equal(validateDrug(d({ pick: "unsure" })), "");
+  assert.match(validateDrug(d({ pick: "insufficient", missing: "短" })), /缺什么/);
+});
+test("同药认药：提交体字段和旧对话框一致，带 source_opened", () => {
+  const x = { a: "drug:1", b: "drug:2", seconds: 5, opened: ["https://x"], labelOfReason: (c: string) => `理由${c}` };
+  const same = buildDrugBody(d({ pick: "same", reason: "r1" }), { kind: "same_drug", ...x });
+  assert.deepEqual([same.kind, same.drug_a, same.drug_b, same.verdict, same.reason_code, same.note, same.source_opened], ["same_drug", "drug:1", "drug:2", "same", "r1", "理由r1", ["https://x"]]);
+  const cand = buildDrugBody(d({ pick: "cand:A1", reason: "r2" }), { kind: "drug_link", ...x });
+  assert.deepEqual([cand.kind, cand.drug, cand.anchor, cand.reason_code, cand.choice], ["drug_link", "drug:1", "A1", "r2", undefined]);
+  const none = buildDrugBody(d({ pick: "none_of_these", suggested: " abc " }), { kind: "drug_link", ...x });
+  assert.deepEqual([none.choice, none.suggested_name, none.reason_code, none.anchor], ["none_of_these", "abc", undefined, undefined]);
+});

@@ -1228,8 +1228,12 @@ function adaptPanel(r: RawPanel): PanelData {
   };
 }
 export type PanelResp = PanelData;
-export const getPanel = async (kind: string, a: string, b?: string) =>
-  adaptPanel(await request<RawPanel>("GET", `/api/judgments/panel${q({ kind, a, b })}`));
+export const getPanel = async (kind: string, a: string, b?: string) => {
+  const raw = await request<RawPanel & { other?: ObjRef; ok?: boolean }>("GET", `/api/judgments/panel${q({ kind, a, b })}`);
+  // 同药、认药的栏是 compare / sponsor_warning / origin / trials / spelling / candidates（见 面板接口-同药认药.md），原样交给 JudgePanel 按 key 渲染
+  if (kind === "same_drug" || kind === "drug_link") return { ...raw, subject: { name: [raw.object?.name, raw.other?.name].filter(Boolean).join(" ／ ") }, sections: raw.sections } as unknown as PanelData;
+  return adaptPanel(raw);
+};
 // 程序初判：人选完才取，answer 是人选的国家代码；学生不带 answer 会被拒
 interface RawInitial {
   has_initial: boolean;

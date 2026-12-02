@@ -17,6 +17,7 @@ const prog = ref<Progress | null>(null);
 const loading = ref(true);
 const error = ref("");
 const notice = ref("");
+const PANEL_KINDS: string[] = ["country", "same_drug", "drug_link"]; // 用新判断栏的类别；其余（同公司等）暂走判断框
 const sel = ref<string>("");
 const dlgRow = ref<PendingRow | null>(null);
 const listEl = ref<HTMLElement | null>(null);
@@ -157,7 +158,7 @@ onMounted(load);
 
     <div ref="panelEl" class="right">
       <button v-if="selRow || selMine" type="button" class="back" @click="toList">← 回到列表</button>
-      <JudgePanel v-if="tab === 'todo' && selRow && selRow.kind === 'country'" :row="selRow" @submitted="submitted" @skip="skip" />
+      <JudgePanel v-if="tab === 'todo' && selRow && PANEL_KINDS.includes(selRow.kind)" :row="selRow" @submitted="submitted" @skip="skip" />
       <aside v-else-if="tab === 'todo' && selRow" class="stub">
         <div class="obj">{{ selRow.object.name }}<template v-if="selRow.other"> ／ {{ selRow.other.name }}</template></div>
         <p class="muted">{{ selRow.reason }}</p>
