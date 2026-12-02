@@ -162,7 +162,6 @@ FIRST_BATCH_LAST_TIER = 3  # M69 part two: tiers 0-3 of the drug list (4 is the 
 # Same-company has no judgment a student can make and send here yet, so it is not handed out.
 STUDENT_KINDS = ("country", "same_drug", "drug_link", "not_drug_name")
 R7_HANDOUT_ROWS = 1000  # of the (long) R7 list only the first rows Atlas ranks (by trial count) are taken: ranking all of them reads ten thousands of trials for nothing
-TEACHER_ONLY_LAST_TIER = 3
 OPEN_TARGET = 10  # a student has this many undecided ones at hand; the next are handed out as these are done
 
 
@@ -268,11 +267,11 @@ def _pending_of(kind: str) -> dict:
 
 
 def _teacher_only_rows() -> list:
-    return [r for r in _pending_of("drug_link")["rows"] if r["kind"] == "drug_link" and r.get("teacher_only") and r.get("tier", 0) <= TEACHER_ONLY_LAST_TIER]
+    return [r for r in _pending_of("drug_link")["rows"] if r["kind"] == "drug_link" and r.get("teacher_only")]  # all of them, whatever the tier
 
 
 def teacher_only_keys() -> set[str]:
-    """The spelling keys Atlas marks teacher_only (tiers up to TEACHER_ONLY_LAST_TIER): what a teacher may submit."""
+    """The spelling keys Atlas marks teacher_only (any tier): what a teacher may submit."""
     return {_row_key(r) for r in _teacher_only_rows()}
 
 
@@ -288,11 +287,26 @@ def _teacher_page(user, offset: int, limit: int) -> dict:
     rows = [r for r in rows if _row_key(r) not in taken]
     ranked = judgments.ranked({"counts": {}, "rows": rows}, offset=0, limit=max(len(rows), 1))["rows"]
     ranked.sort(key=_order)  # stable: the importance order holds inside a tier
-    shown = _with_candidates(atlas(), ranked[offset : offset + limit])
+    page = ranked[offset : offset + limit]
+    if page and user.role == "teacher":  # what a teacher sees is handed to that teacher, so the submit is accepted (a student's hand-out works the same way)
+        cands = [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": None} for r in page]
+        _call(atlas().claim, "judgment", user.public_id, user.group_id, len(cands), cands)
+    shown = _with_candidates(atlas(), page)
     return {"counts": {"teacher_only": len(rows)}, "rows": shown, "next": offset + limit if offset + limit < len(ranked) else None}
 
 
 URL = re.compile(r"https?://[^\s)）]+")
+# What a student's list card says for the kinds other than country: why it needs a person, in a student's words; never the program's
+# reasons, internal record names or its pick (product 12-02).
+STUDENT_WHY = {
+    ("drug_link", 0): "这个写法带了剂量，请判断它是哪个药",
+    ("drug_link", 1): "卡片里用到这个写法，请判断它是哪个药",
+    ("drug_link", 2): "中国申办方的三期试验用到这个写法，请判断它是哪个药",
+    ("drug_link", 3): "监管名单里有这个写法，请判断它是哪个药",
+    ("drug_link", None): "请判断这个写法是哪个药",
+    ("same_drug", None): "这两个名字可能是同一个药，请对照两边判断",
+    ("not_drug_name", None): "请判断这个写法是不是一个药名",
+}
 
 
 def _host(url: str) -> str:
@@ -303,7 +317,9 @@ def _student_row(r: dict) -> dict:
     """What the list card of a student says: the type, the object, one line on why it needs a person, short source labels, the effect count.
     The program's first guess (the country it found, the web hit's name) is not in it: it is shown only after the person has chosen."""
     if r["kind"] != "country":
-        return r
+        out = {k: v for k, v in r.items() if k not in ("reason", "source", "tier_label", "candidate_name", "over_revoked", "subclass")}
+        out["reason"] = STUDENT_WHY.get((r["kind"], r.get("tier")), STUDENT_WHY.get((r["kind"], None), ""))
+        return out
     urls = URL.findall(r.get("reason") or "")
     out = {k: v for k, v in r.items() if k not in ("reason", "source")}
     out["reason"] = "程序在网上查到出处，等你核" if urls else "程序拿不准这家的国别，等你核"

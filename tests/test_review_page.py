@@ -109,3 +109,32 @@ def test_teacher_only_sections_are_cut_for_a_student_and_same_drug_answers_pass_
     people["张老师"].get("/api/judgments/initial", params={"kind": "same_drug", "a": ORG, "b": "drug:x", "answer": "different"})
     a.get("/api/judgments/initial", params={**q, "answer": "us"})
     assert seen == ["different", "US"]
+
+
+def test_a_student_drug_card_says_why_plainly_and_carries_no_internal_labels():
+    from bioradar.judgments_api import _student_row
+
+    row = {"kind": "drug_link", "tier": 0, "object": {"id": "drug:name:x 60 mg"}, "reason": "带剂量的写法，被当成复方撤过头了；不自动连，出候选",
+           "tier_label": "撤过头的带剂量真药", "candidate_name": "X", "over_revoked": True, "subclass": None}
+    out = _student_row(row)
+    assert out["reason"] == "这个写法带了剂量，请判断它是哪个药"
+    assert not {"tier_label", "candidate_name", "over_revoked", "subclass"} & set(out)
+    pair = _student_row({"kind": "same_drug", "object": {"id": "a"}, "other": {"id": "b"}, "reason": "名单写 A（M20 12-01 记录）"})
+    assert "M20" not in pair["reason"] and pair["reason"]
+
+
+def test_a_teacher_gets_teacher_only_rows_of_any_tier_and_they_are_handed_to_that_teacher(monkeypatch):
+    from types import SimpleNamespace
+
+    from bioradar import judgments_api as J
+
+    rows = [{"kind": "drug_link", "tier": t, "teacher_only": True, "object": {"id": f"drug:dev_code:t{t}", "name": f"T{t}"}, "other": None} for t in (2, 4)]
+    claimed = []
+    fake = SimpleNamespace(submissions=lambda **kw: [], claim=lambda *a: claimed.append(a) or {"keys": []},
+                           drug_links=lambda ids: [{"object_id": i, "ok": True, "candidates": []} for i in ids])
+    monkeypatch.setattr(J, "_pending_of", lambda kind: {"rows": rows})
+    monkeypatch.setattr(J, "atlas", lambda: fake)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    out = J._teacher_page(SimpleNamespace(role="teacher", public_id="u1", group_id=1), 0, 50)
+    assert {r["object"]["id"] for r in out["rows"]} == {"drug:dev_code:t2", "drug:dev_code:t4"}
+    assert claimed and claimed[0][1] == "u1" and len(claimed[0][4]) == 2
