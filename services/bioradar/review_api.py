@@ -287,7 +287,6 @@ def group_people(group: int | None = Query(None, ge=1), user: db.User = TEACHER)
             {
                 "id": pid,
                 "name": name,
-                "group_id": gid,
                 "submitted": len(mine_),
                 "approved": count("approved"),
                 "rejected": count("rejected"),
