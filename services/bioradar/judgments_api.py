@@ -157,7 +157,7 @@ def post_revoke(body: RevokeBody, user=Depends(_require("reviewer"))):
     return {**out, "follow": follow}
 
 
-FIRST_BATCH_LAST_TIER = 3  # M69 part two: tiers 0-3 of the drug list (4 is the long tail); a row Atlas marks teacher_only is never handed to a student
+# Atlas decides what may go to a student (audience=student: tiers 0-3 of the drug list, nothing teacher-only); the radar no longer filters.
 # What goes into a student's handout: a company's country, the same-drug pair, a spelling to link to a drug (drug_link) and "is it a drug name" (not_drug_name, R7).
 # Same-company has no judgment a student can make and send here yet, so it is not handed out.
 STUDENT_KINDS = ("country", "same_drug", "drug_link", "not_drug_name")
@@ -205,7 +205,8 @@ def _top_up(a, user, ranked: list, mine: set, done: set) -> set:
         rows = [r for r in ranked if _row_key(r) not in mine and (side is None or _side(r["kind"]) == side)]
         if side in ("drug", None):  # stable: the importance order holds inside a tier; a country row has no tier and counts as 0
             rows.sort(key=lambda r: _order(r) if _side(r["kind"]) == "drug" else 0)
-        return [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": (r.get("other") or {}).get("id")} for r in rows][:300]
+        # the whole pool: the adapter sends it to Atlas a few hundred at a time until enough are handed out (once only the first 300 were asked)
+        return [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": (r.get("other") or {}).get("id")} for r in rows]
 
     for side in ("drug", "country"):
         want = min(HALF - held[side], OPEN_TARGET - len(mine - done))  # never more than ten held, whatever the halves say
@@ -238,34 +239,33 @@ PENDING_TTL = 30  # seconds the per-kind lists Atlas gave are kept (each takes a
 _pending_cache: dict = {}
 
 
-def _student_pending() -> dict:
-    """What a student is handed from: the lists of the kinds a student can act on, each read whole by itself. One call for everything is cut at 2000
-    rows by Atlas, and the long list of names not yet judged to be drugs fills all of them, so the spellings to link and part of the countries never showed."""
-    a, now, rows, counts = atlas(), time.monotonic(), [], {}
-    for kind in STUDENT_KINDS:
-        hit = _pending_cache.get(kind)
-        if hit and PENDING_TTL and now - hit[0] < PENDING_TTL:
-            got = hit[1]
-        else:
-            got = _call(a.judgments_pending, kind)
-            _pending_cache[kind] = (now, got)
-        counts = counts or got.get("counts", {})
-        rows += [r for r in got["rows"] if r["kind"] == kind]  # every row of the kind, no cut (the R7 rows are ranked without their trials, see _student_page)
-    return {"counts": counts, "rows": rows}
-
-
-def _pending_of(kind: str) -> dict:
-    """One kind's whole list from Atlas, kept for PENDING_TTL seconds (shared by the student hand-out and the teacher's list)."""
-    hit = _pending_cache.get(kind)
+def _pending_of(kind: str, audience: str | None = None) -> dict:
+    """One kind's whole list for whom (audience) as Atlas filtered it, kept for PENDING_TTL seconds (shared by the student hand-out and the
+    teacher's list). Atlas does the filtering (T1-03): the radar asks for "what may go to a student" or "what only a teacher judges" and is
+    given exactly that, read to the end; an answer not filtered for the audience asked is refused rather than handed out."""
+    hit = _pending_cache.get((kind, audience))
     if hit and PENDING_TTL and time.monotonic() - hit[0] < PENDING_TTL:
         return hit[1]
-    got = _call(atlas().judgments_pending, kind)
-    _pending_cache[kind] = (time.monotonic(), got)
+    got = _call(atlas().judgments_pending, kind, audience)
+    if audience and got.get("audience") != audience:
+        raise HTTPException(503, "对象册还没按给谁筛清单，没有分条")
+    _pending_cache[(kind, audience)] = (time.monotonic(), got)
     return got
 
 
+def _student_pending() -> dict:
+    """What a student is handed from: per kind a student can act on, the whole list Atlas filtered for students (the first four tiers of the
+    drug list, nothing only a teacher judges). The R7 rows are ranked without their trials, see _student_page."""
+    rows, counts = [], {}
+    for kind in STUDENT_KINDS:
+        got = _pending_of(kind, "student")
+        counts = counts or got.get("counts", {})
+        rows += [r for r in got["rows"] if r["kind"] == kind]
+    return {"counts": counts, "rows": rows}
+
+
 def _teacher_only_rows() -> list:
-    return [r for r in _pending_of("drug_link")["rows"] if r["kind"] == "drug_link" and r.get("teacher_only")]  # all of them, whatever the tier
+    return [r for r in _pending_of("drug_link", "teacher_only")["rows"] if r["kind"] == "drug_link"]  # all of them, whatever the tier
 
 
 def teacher_only_keys() -> set[str]:
@@ -329,8 +329,7 @@ def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     """What a student is given: only the ones handed to this student (each goes to two people at most), of the kinds a
     student can act on, and of the drug list the first four tiers only. No totals. Atlas decides who gets which one and
     skips those with no visible origin on either side."""
-    cands = [r for r in pending["rows"] if r["kind"] in STUDENT_KINDS and r.get("tier", 0) <= FIRST_BATCH_LAST_TIER and not r.get("teacher_only")]
-    # the whole list: a 500 cut here once dropped 51 countries and 159 spellings from what a student is handed
+    cands = pending["rows"]  # Atlas filtered them for students (kinds, the first four tiers, nothing teacher-only); the whole list, no cut
     main = [r for r in cands if r["kind"] != "not_drug_name"]
     # R7 goes after every link anyway: its rows are ranked by their trial count only, so thousands of them do not make the ranking
     # read the signals of their trials (that cost is why the list was once cut to its first 1000 rows)
@@ -360,7 +359,7 @@ def get_pending(
         return _student_page(_student_pending(), user, offset, limit)
     if kind == "drug_link" and user is not None and user.role in ("teacher", "admin"):
         return _teacher_page(user, offset, limit)
-    got = _call(atlas().judgments_pending, kind)
+    got = _pending_of(kind)  # the whole list (all kinds: some 42,000 rows on 12-02), kept PENDING_TTL seconds so the next pages do not read it again
     return judgments.ranked(got, offset=offset, limit=limit)
 
 

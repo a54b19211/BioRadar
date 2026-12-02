@@ -193,7 +193,7 @@ class FakeAtlas:
             "affected": {"object_id": body["drug_a"], "scope": "drug"},
         }
 
-    def judgments_pending(self, kind=None):
+    def judgments_pending(self, kind=None, audience=None):
         return {"counts": {"country": 0, "same_drug": 0, "not_drug_name": 0, "total": 0}, "rows": []}
 
 

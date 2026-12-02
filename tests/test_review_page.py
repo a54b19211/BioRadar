@@ -5,7 +5,7 @@ the progress numbers, and the public allow-list. Fake Atlas, SQLite; no network.
 import json
 from pathlib import Path
 
-from test_review import COUNTRY, world  # noqa: F401  (fixtures)
+from test_review import COUNTRY, atlas_filters, world  # noqa: F401  (fixtures)
 
 ORG = "org:registry_name:alpha pharma"
 OPS = Path(__file__).resolve().parents[1] / "ops" / "public9997"
@@ -18,7 +18,7 @@ def _country_pending():
 
 
 def _rig(atlas, monkeypatch):
-    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: _country_pending(), raising=False)
+    monkeypatch.setattr(atlas, "judgments_pending", atlas_filters(lambda kind=None: _country_pending()), raising=False)
     monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
     monkeypatch.setattr(atlas, "panel", lambda kind, a, b=None: {"kind": kind, "object": {"id": a}, "sections": [{"key": "class", "empty": True}]}, raising=False)
     monkeypatch.setattr(atlas, "initial", lambda kind, a, b=None, answer=None: {"has_initial": True, "pick": "CN", "how": "上网查的，没人核过", "differs": answer == "US"}, raising=False)

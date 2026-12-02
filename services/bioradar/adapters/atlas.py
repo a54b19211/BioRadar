@@ -97,10 +97,30 @@ class Atlas:
 
         return self._call("POST", f"/api/judgments/{kind}", json=body, headers={"X-Admin-User": quote(by, safe="")})
 
-    def judgments_pending(self, kind=None):
-        """GET /api/judgments/pending. Without a kind Atlas answers the first 2000 rows of everything, and the long "is it a drug name" list fills
-        them all; asking per kind (the whole kind, up to 100000 rows) is how a whole kind is read."""
-        return self._call("GET", "/api/judgments/pending", params={"kind": kind, "limit": 100000} if kind else None, timeout=120)
+    def _whole(self, path, params, page, timeout=120):
+        """A list Atlas gives page by page, read to the end (T1-03: no list is cut at its first N rows any more). Atlas says with each page how
+        many rows are left (remaining) and where the next page starts (next_offset); a list that still has rows left but no next page is an
+        error, never a shorter list. The counts and the other fields are those of the last page; rows are all of them."""
+        params = {k: v for k, v in params.items() if v is not None}
+        rows, offset = [], 0
+        while True:
+            got = self._call("GET", path, params={**params, "limit": page, "offset": offset}, timeout=timeout)
+            if not isinstance(got, dict):
+                return {"rows": got or [], "remaining": 0}
+            rows += got.get("rows") or []
+            left, nxt = got.get("remaining", 0), got.get("next_offset")
+            if not left:
+                return {**got, "rows": rows}
+            if nxt is None or nxt <= offset:
+                raise AtlasError("cut", f"{path}: {left} rows left and no next page")
+            offset = nxt
+
+    def judgments_pending(self, kind=None, audience=None):
+        """GET /api/judgments/pending: the whole list of one kind (or of all kinds), for whom (audience: student, teacher_only; none is
+        everything) as Atlas filtered it, read to the end in pages of up to 100,000 rows. The answer says the audience it was filtered for."""
+        return self._whole("/api/judgments/pending", {"kind": kind, "audience": audience}, page=self.PENDING_PAGE)
+
+    PENDING_PAGE = 100000  # Atlas's own cap for one page of the pending list
 
     def judgments_trail(self, **params):
         return self._call("GET", "/api/judgments/trail", params={k: v for k, v in params.items() if v is not None})
@@ -142,10 +162,9 @@ class Atlas:
         return self._call("POST", "/api/judgments/submissions", json=body)
 
     def submissions(self, **params):
-        """GET /api/judgments/submissions?group_id=&submitter=&status=: {rows: [...]} or a bare list."""
+        """GET /api/judgments/submissions?group_id=&submitter=&status=: every row (Atlas pages at 2,000; read to the end)."""
         params = {**params, "group_id": self._g(params.get("group_id"))}
-        got = self._call("GET", "/api/judgments/submissions", params={k: v for k, v in params.items() if v is not None})
-        return got.get("rows", []) if isinstance(got, dict) else (got or [])
+        return self._whole("/api/judgments/submissions", params, page=2000)["rows"]
 
     def submission_decide(self, sid, verdict, body, by):
         return self._call("POST", f"/api/judgments/submissions/{int(sid)}/{verdict}", json=body)
@@ -159,17 +178,24 @@ class Atlas:
 
     def labels(self, **params):
         params = {**params, "group_id": self._g(params.get("group_id"))}
-        got = self._call("GET", "/api/labels", params={k: v for k, v in params.items() if v is not None})
-        return got.get("rows", []) if isinstance(got, dict) else (got or [])
+        return self._whole("/api/labels", params, page=5000)["rows"]
 
     def label_disputes(self, group_id):
-        got = self._call("GET", "/api/labels/disputes", params={"group_id": self._g(group_id)} if group_id is not None else None)
-        return got.get("rows", []) if isinstance(got, dict) else (got or [])
+        return self._whole("/api/labels/disputes", {"group_id": self._g(group_id)}, page=5000)["rows"]
+
+    CLAIM_CHUNK = 300  # Atlas takes 500 candidates a call at most
 
     def claim(self, task, assignee, group_id, want, candidates):
-        """POST /api/assignments/claim: hand this person up to `want` more of the candidates (each goes to two people at most)."""
-        body = {"task": task, "assignee": assignee, "group_id": self._g(group_id), "want": want, "candidates": candidates}
-        return self._call("POST", "/api/assignments/claim", json=body, timeout=120)
+        """POST /api/assignments/claim: hand this person up to `want` more of the candidates (each goes to two people at most). The candidates
+        go over CLAIM_CHUNK at a time until `want` are handed out or every one was looked at (T1-03: once only the first 300 were ever asked)."""
+        got, new, i = {}, 0, 0
+        while True:
+            part = candidates[i : i + self.CLAIM_CHUNK]
+            body = {"task": task, "assignee": assignee, "group_id": self._g(group_id), "want": max(want - new, 0), "candidates": part}
+            got = self._call("POST", "/api/assignments/claim", json=body, timeout=120)
+            new, i = new + got.get("new", 0), i + len(part)
+            if new >= want or i >= len(candidates):
+                return {**got, "new": new}
 
     def assigned(self, task, assignee):
         return self._call("GET", "/api/assignments", params={"task": task, "assignee": assignee})
@@ -198,10 +224,15 @@ class Atlas:
     def drug_links(self, object_ids):
         """M69: GET /api/judgments/drug-link?objects=a,b: for each spelling (representative drug object) its candidates (at most five, each with where it
         comes from and a card), the evidence on the spelling side, how many same-spelling objects follow, and which reasons cannot hold. Internal only."""
-        out = []
-        for i in range(0, len(object_ids), 20):  # Atlas answers 20 at a time; more are asked in batches (a teacher's page has 36)
-            got = self._call("GET", "/api/judgments/drug-link", params={"objects": ",".join(object_ids[i : i + 20])}, timeout=120)
+        out, queue = [], list(object_ids)
+        while queue:  # Atlas answers 20 at a time and names the ones it did not answer; those are asked again (a teacher's page has 36)
+            part, queue = queue[:20], queue[20:]
+            got = self._call("GET", "/api/judgments/drug-link", params={"objects": ",".join(part)}, timeout=120)
             out += got.get("rows", []) if isinstance(got, dict) else (got or [])
+            left = (got.get("not_answered") or []) if isinstance(got, dict) else []
+            if left and len(left) >= len(part):
+                raise AtlasError("cut", "drug-link answered none of the spellings asked")
+            queue = left + queue
         return out
 
     def label_decide(self, item_id, body, by):
