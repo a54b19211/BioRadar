@@ -24,6 +24,7 @@ const dlg = ref<{ row: PendingRow | null; action: string; revokeId: number | nul
 const KIND: Record<string, string> = {
   country: "公司国别要复核",
   same_drug: "两个药是不是同一个",
+  drug_link: "这个写法是哪个药",
   not_drug_name: "是不是药名",
   same_company: "两家公司是不是同一家",
 };
@@ -66,8 +67,8 @@ const mineCount = (st: string) => mine.value.filter((m) => m.status === st).leng
 const STATUS: Record<string, string> = { pending_teacher: "等老师", approved: "已通过", rejected: "被驳回" };
 const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
 const stamp = (t?: string | null) => (t ? new Date(t).toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
-const CHOICE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名" };
-const verdictText = (m: MineRow) => (m.choice ? CHOICE[m.choice] : m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
+const CHOICE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名", none_of_these: "都不是" };
+const verdictText = (m: MineRow) => (m.choice ? CHOICE[m.choice] : m.kind === "drug_link" ? `认成 ${m.candidate?.name ?? ""}` : m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
 function submitted() {
   close();
   notice.value = "已交给老师，通过之前对象不会变。";

@@ -3,6 +3,7 @@
 // 学生模式（submit）：不直接写，只提交给老师；先在框里选"是/不是"，提交后发 submitted。
 import { computed, ref, watch } from "vue";
 import EvidenceBlock from "./EvidenceBlock.vue";
+import CandidateCard from "./CandidateCard.vue";
 import {
   getTrialEvidence,
   getReasons,
@@ -30,6 +31,9 @@ const reasons = ref<Reasons | null>(null);
 const evidence = ref<EvidenceSide[] | null>(null);
 const evLoading = ref(false);
 const openedAt = ref(0); // 打开这一屏的时刻，提交时算用时
+const suggested = ref(""); // 认药：选“都不是”时，填一个自己认为对的药名
+const isCand = computed(() => act.value.startsWith("cand:")); // 认药：选了某一个候选
+const curCand = computed(() => props.row?.candidates?.find((c) => `cand:${c.anchor}` === act.value) ?? null);
 // 两边都要有看得见的出处（试验，或清单那行的来历说明）才能判
 const noEvidence = computed(() => !!evidence.value && evidence.value.some((s) => s.trials_n === 0 && !s.origin));
 
@@ -52,6 +56,7 @@ const open = computed(() => !!props.row || !!props.revokeId);
 watch(open, (v) => {
   if (v) {
     reason.value = "";
+    suggested.value = "";
     openedAt.value = Date.now();
     loadEvidence();
     note.value = "";
@@ -93,7 +98,7 @@ const sameWhenSquashed = computed(() => {
   const s = evidence.value;
   return !!s && s.length >= 2 && !!s[0].name && squash(s[0].name) === squash(s[1].name);
 });
-const isChoice = () => act.value === "unsure" || act.value === "not_drug";
+const isChoice = () => act.value === "unsure" || act.value === "not_drug" || act.value === "none_of_these";
 
 const title = computed(
   () =>
@@ -110,13 +115,21 @@ const title = computed(
 function submitBody(r: PendingRow, n: string): SubmitBody {
   const extra = {
     seconds: Math.max(0, Math.round((Date.now() - openedAt.value) / 1000)),
-    reason_code: act.value === "same" ? reason.value : undefined,
-    choice: isChoice() ? (act.value as "unsure" | "not_drug") : undefined,
+    reason_code: act.value === "same" || isCand.value ? reason.value : undefined,
+    choice: isChoice() ? (act.value as "unsure" | "not_drug" | "none_of_these") : undefined,
   };
   return { ...bodyOf(r, n), ...extra };
 }
 
 function bodyOf(r: PendingRow, n: string): SubmitBody {
+  if (r.kind === "drug_link")
+    return {
+      kind: "drug_link",
+      drug: r.object.id,
+      anchor: isCand.value ? act.value.slice(5) : undefined,
+      suggested_name: act.value === "none_of_these" ? suggested.value.trim() || undefined : undefined,
+      note: n,
+    };
   if (r.kind === "country") return { kind: "country", org_id: r.object.id, country: country.value.trim().toUpperCase(), note: n };
   if (r.kind === "same_drug")
     return { kind: "same_drug", drug_a: r.object.id, drug_b: r.other!.id, verdict: isChoice() ? undefined : act.value, keep: act.value === "same" ? keep.value : undefined, note: n };
@@ -144,13 +157,17 @@ async function submit() {
     error.value = "这一条有一边看不到出处，先不能判";
     return;
   }
-  if (props.asStudent && act.value === "same" && props.row?.kind !== "country") {
-    if (reason.value === "case_space_hyphen" && !sameWhenSquashed.value) {
+  if (props.asStudent && (isCand.value || (act.value === "same" && props.row?.kind !== "country"))) {
+    if (!isCand.value && reason.value === "case_space_hyphen" && !sameWhenSquashed.value) {
       error.value = "这两个写法去掉大小写、空格、连字符后并不相同，不能选这一条";
       return;
     }
+    if (isCand.value && reason.value && curCand.value?.reasons_allowed?.[reason.value] === false) {
+      error.value = "这条理由对这个写法和候选不成立，换一条";
+      return;
+    }
     if (!reason.value) {
-      error.value = "选“是同一个”要从理由里选一条";
+      error.value = isCand.value ? "认到某一个候选要从理由里选一条" : "选“是同一个”要从理由里选一条";
       return;
     }
     if (reason.value === "other" && note.value.trim().length < (reasons.value?.other_note_min ?? 6)) {
@@ -205,17 +222,38 @@ async function submit() {
         <template v-if="row.other"> ／ <strong>{{ row.other.name }}</strong></template>
       </p>
       <EvidenceBlock :sides="evidence" :loading="evLoading" />
+      <p v-if="row.kind === 'drug_link'" class="muted">
+        {{ row.tier_label }}　确认后，同写法的另外 {{ row.follow_n ?? 0 }} 个药对象跟着连上这个药。
+      </p>
       <p v-if="asStudent" class="muted">你的判断先交给老师，老师通过后才生效；通过之前对象不会变。</p>
       <el-form label-position="top">
-        <el-form-item v-if="asStudent" label="你的判断">
+        <el-form-item v-if="asStudent && row.kind === 'drug_link'" label="这个写法是哪个药？">
+          <el-radio-group v-model="act" class="stack">
+            <el-radio v-for="c in row.candidates ?? []" :key="c.anchor" :value="`cand:${c.anchor}`"><CandidateCard :cand="c" /></el-radio>
+            <el-radio value="none_of_these">都不是</el-radio>
+            <el-radio value="not_drug">这不是药名</el-radio>
+            <el-radio value="unsure">拿不准</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="asStudent && act === 'none_of_these'" label="你认为是哪个药（可不填）">
+          <el-input v-model="suggested" maxlength="120" placeholder="写一个药名给老师看" />
+        </el-form-item>
+        <el-form-item v-if="asStudent && row.kind !== 'drug_link'" label="你的判断">
           <el-radio-group v-model="act">
             <el-radio v-for="o in studentOptions(row.kind)" :key="o.v" :value="o.v">{{ o.t }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item v-if="asStudent && act === 'same' && row.kind !== 'country'" label="为什么是同一个（必选一条）">
+        <el-form-item v-if="asStudent && ((act === 'same' && row.kind !== 'country') || isCand)" :label="isCand ? '为什么认到这个药（必选一条）' : '为什么是同一个（必选一条）'">
           <el-radio-group v-model="reason">
-            <el-radio v-for="r in reasons?.same_reasons ?? []" :key="r.code" :value="r.code" :disabled="r.code === 'case_space_hyphen' && !sameWhenSquashed">{{ r.label }}</el-radio>
+            <el-radio
+              v-for="r in reasons?.same_reasons ?? []"
+              :key="r.code"
+              :value="r.code"
+              :disabled="isCand ? curCand?.reasons_allowed?.[r.code] === false : r.code === 'case_space_hyphen' && !sameWhenSquashed"
+              >{{ r.label }}</el-radio
+            >
           </el-radio-group>
+          <div v-if="isCand" class="muted">灰的理由对这个写法和这个候选不成立。</div>
         </el-form-item>
         <el-form-item v-if="act === 'country_other'" label="改成哪个国家（两位代码，如 US）">
           <el-input v-model="country" maxlength="2" style="width: 100px" />
@@ -244,3 +282,17 @@ async function submit() {
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.stack :deep(.el-radio) {
+  height: auto;
+  white-space: normal;
+  align-items: flex-start;
+}
+</style>

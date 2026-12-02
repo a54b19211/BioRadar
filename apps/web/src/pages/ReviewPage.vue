@@ -2,6 +2,7 @@
 // 审核台（老师看本组，管理员看全部）：待过队列一条一屏，通过/驳回（理由必填），不批量；标注分歧由老师定；左边每人一行。
 import { computed, onMounted, ref, watch } from "vue";
 import EvidenceBlock from "../components/EvidenceBlock.vue";
+import CandidateCard from "../components/CandidateCard.vue";
 import {
   getTrialEvidence,
   getLabelEvidence,
@@ -63,9 +64,9 @@ watch(disputes, (rows) => {
 const STATUS: Record<string, string> = { pending_teacher: "等老师", approved: "已通过", rejected: "被驳回" };
 const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
 const ANSWER: Record<string, string> = { same: "是同一个", different: "不是同一个", unsure: "拿不准", not_drug: "这不是药名" };
-const CHOICE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名" };
-const KIND: Record<string, string> = { country: "公司国别", same_drug: "两个药是不是同一个", same_company: "两家公司是不是同一家" };
-const verdictText = (m: GroupSubmission) => (m.choice ? CHOICE[m.choice] : m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是中国企业（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
+const CHOICE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名", none_of_these: "都不是" };
+const KIND: Record<string, string> = { country: "公司国别", same_drug: "两个药是不是同一个", same_company: "两家公司是不是同一家", drug_link: "这个写法是哪个药" };
+const verdictText = (m: GroupSubmission) => (m.choice ? CHOICE[m.choice] : m.kind === "drug_link" ? `认成 ${m.candidate?.name ?? ""}` : m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是中国企业（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
 const object = (id: string) => `/object/${encodeURIComponent(id)}`;
 const fail = (e: unknown) => (error.value = e instanceof Error ? e.message : "出错了");
 
@@ -84,22 +85,34 @@ async function loadAll() {
   }
 }
 
-async function act(fn: () => Promise<unknown>, ok: string) {
+const sameDone = ref(false); // 认药：同一条已由另一份通过，这份只能关闭
+async function act(fn: () => Promise<unknown>, ok: string | ((out: any) => string)) {
   busy.value = true;
   error.value = "";
+  sameDone.value = false;
   try {
-    await fn();
-    notice.value = ok;
+    const out = await fn();
+    notice.value = typeof ok === "function" ? ok(out) : ok;
     await loadAll();
     if (person.value) await openPerson(person.value);
   } catch (e) {
     fail(e);
+    sameDone.value = cur.value?.kind === "drug_link" && error.value.includes("已经有人判过");
   } finally {
     busy.value = false;
   }
 }
 
-const approve = () => cur.value && act(() => approveSubmission(cur.value!.id), "已通过，对象已按这条判断更新。");
+const approve = () =>
+  cur.value &&
+  act(
+    () => approveSubmission(cur.value!.id),
+    (out) => "已通过，对象已按这条判断更新。" + (out?.followed ? `同写法另外 ${out.followed} 个药对象跟着连上了。` : ""),
+  );
+async function closeThis() {
+  const id = cur.value!.id;
+  await act(() => rejectSubmission(id, "同一条已由另一份通过"), "已关闭这份（同一条已由另一份通过）。");
+}
 function askReject() {
   reason.value = "";
   error.value = "";
@@ -214,13 +227,17 @@ onMounted(() => {
                 <template v-if="cur.other"> ／ <router-link :to="object(cur.other.id)" target="_blank">{{ cur.other.name }}</router-link></template>
               </p>
               <EvidenceBlock :sides="curEvidence" />
+              <div v-if="cur.candidate" class="picked"><div class="muted">他选的候选</div><CandidateCard :cand="cur.candidate" /></div>
+              <p v-if="cur.suggested_name" class="muted">他认为是：{{ cur.suggested_name }}</p>
               <p>备注：{{ cur.note }}</p>
               <p v-if="cur.reason_code" class="muted">理由：{{ reasonText(cur.reason_code) }}<span v-if="cur.seconds != null">　用时 <span :class="{ fast: fast(cur.seconds) }">{{ cur.seconds }} 秒</span></span></p>
               <p v-else-if="cur.seconds != null" class="muted">用时 <span :class="{ fast: fast(cur.seconds) }">{{ cur.seconds }} 秒</span></p>
               <p v-if="cur.object_state" class="muted">对象现状：{{ cur.object_state }}</p>
               <p v-if="cur.impact" class="muted">影响 {{ cur.impact.trials }} 个试验<span v-if="cur.impact.cards != null">，{{ cur.impact.cards }} 张卡</span></p>
               <el-alert v-if="cur.stale" type="warning" show-icon :closable="false" title="对象已被别人改过，通过会失败，请驳回让学生重提。" style="margin-bottom: 12px" />
-              <el-button type="primary" :loading="busy" :disabled="cur.stale" @click="approve">通过</el-button>
+              <el-alert v-if="sameDone" type="warning" show-icon :closable="false" title="同一条已由另一份通过，这份不用再通过了。" style="margin-bottom: 12px" />
+              <el-button v-if="sameDone" type="primary" :loading="busy" @click="closeThis">关闭这份</el-button>
+              <el-button v-else type="primary" :loading="busy" :disabled="cur.stale" @click="approve">通过</el-button>
               <el-button :disabled="busy" @click="askReject">驳回</el-button>
             </el-card>
           </template>
@@ -281,6 +298,12 @@ section {
 .person:hover,
 .person.on {
   background: #e3efea;
+}
+.picked {
+  margin: 8px 0;
+  padding: 8px 12px;
+  background: #f2f7f5;
+  border-radius: 6px;
 }
 .pair {
   font-size: 18px;

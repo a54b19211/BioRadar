@@ -879,8 +879,12 @@ export interface ObjRef {
   name: string;
 }
 export interface PendingRow {
-  kind: "country" | "same_drug" | "not_drug_name" | "same_company";
+  kind: "country" | "same_drug" | "not_drug_name" | "same_company" | "drug_link";
   relation?: "same" | "member_of";
+  tier?: number; // 认药：第几档（0 带剂量真药、1 卡里的药…）
+  tier_label?: string;
+  follow_n?: number; // 认药：确认后同写法另外几个药对象跟着连
+  candidates?: DrugCandidate[]; // 认药：学生页带着，最多 5 个
   object: ObjRef;
   other: ObjRef | null;
   reason: string;
@@ -888,6 +892,16 @@ export interface PendingRow {
   evidence?: string;
   impact: { trials: number; signals: number; cards: number; applications?: number };
   score: number;
+}
+// 认药的候选（M69）：从哪来、候选卡；reasons_allowed 里为 false 的理由对这个写法和候选不成立（置灰）
+export interface DrugCandidate {
+  cid: string;
+  anchor: string;
+  name: string;
+  source: string;
+  source_text: string;
+  card: { name?: string; aliases?: string[]; ids?: Record<string, string | string[]>; targets?: string[]; diseases?: string[]; definition?: string };
+  reasons_allowed?: Record<string, boolean>;
 }
 export interface Pending {
   assigned?: number; // 学生：分给他几条
@@ -937,10 +951,10 @@ export const revokeJudgment = (judgment_id: number, note: string) =>
   request<JudgmentResult>("POST", "/api/judgments/revoke", { judgment_id, note });
 
 // ---- 公网审核：学生提交、老师审核、两人标注 ------------------------------------------------------------------
-export type SubmitKind = "country" | "same_drug" | "same_company";
+export type SubmitKind = "country" | "same_drug" | "same_company" | "drug_link";
 export type SubmissionStatus = "pending_teacher" | "approved" | "rejected";
 export interface SubmitBody {
-  choice?: "unsure" | "not_drug"; // 拿不准 / 这不是药名：只记意见，不写说法
+  choice?: "unsure" | "not_drug" | "none_of_these"; // 拿不准 / 这不是药名 / 都不是：只记意见，不写说法
   reason_code?: string; // 选"是同一个"时必选的理由
   seconds?: number; // 从打开这一屏到提交，前端记
   kind: SubmitKind;
@@ -949,6 +963,9 @@ export interface SubmitBody {
   country?: string;
   drug_a?: string;
   drug_b?: string;
+  drug?: string; // 认药：写法的代表药对象
+  anchor?: string; // 认药：选的候选
+  suggested_name?: string; // 认药：都不是时，学生认为对的药名
   org_a?: string;
   org_b?: string;
   keep?: string;
@@ -957,7 +974,9 @@ export interface SubmitBody {
 }
 export interface MineRow {
   id: number;
-  choice?: "unsure" | "not_drug" | null;
+  candidate?: DrugCandidate | null; // 认药：学生选的候选（提交时的样子）
+  suggested_name?: string | null;
+  choice?: "unsure" | "not_drug" | "none_of_these" | null;
   reason_code?: string | null;
   seconds?: number | null;
   kind: SubmitKind;
@@ -1005,7 +1024,7 @@ const q = (o: Record<string, string | undefined>) => {
 };
 export const getGroupSubmissions = (o: { status?: string; by?: string; group?: string }) =>
   request<{ rows: GroupSubmission[] }>("GET", `/api/judgments/group/submissions${q(o)}`);
-export const approveSubmission = (sid: number) => request<{ ok: boolean }>("POST", `/api/judgments/group/${sid}/approve`, {});
+export const approveSubmission = (sid: number) => request<{ ok: boolean; followed?: number }>("POST", `/api/judgments/group/${sid}/approve`, {});
 export const rejectSubmission = (sid: number, reason: string) =>
   request<{ ok: boolean }>("POST", `/api/judgments/group/${sid}/reject`, { reason });
 export const getPeople = (group?: string) => request<{ people: PersonRow[] }>("GET", `/api/judgments/group/people${q({ group })}`);
