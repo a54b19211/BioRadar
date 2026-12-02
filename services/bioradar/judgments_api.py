@@ -4,6 +4,7 @@ the one that signed in (never from the body). Atlas does the writing and keeps t
 
 import json
 import re
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -214,6 +215,26 @@ def _with_candidates(a, rows: list) -> list:
     return out
 
 
+PENDING_TTL = 30  # seconds the per-kind lists Atlas gave are kept (each takes a second or two to build)
+_pending_cache: dict = {}
+
+
+def _student_pending() -> dict:
+    """What a student is handed from: the lists of the kinds a student can act on, each read whole by itself. One call for everything is cut at 2000
+    rows by Atlas, and the long list of names not yet judged to be drugs fills all of them, so the spellings to link and part of the countries never showed."""
+    a, now, rows, counts = atlas(), time.monotonic(), [], {}
+    for kind in STUDENT_KINDS:
+        hit = _pending_cache.get(kind)
+        if hit and PENDING_TTL and now - hit[0] < PENDING_TTL:
+            got = hit[1]
+        else:
+            got = _call(a.judgments_pending, kind)
+            _pending_cache[kind] = (now, got)
+        counts = counts or got.get("counts", {})
+        rows += [r for r in got["rows"] if r["kind"] == kind]
+    return {"counts": counts, "rows": rows}
+
+
 def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     """What a student is given: only the ones handed to this student (each goes to two people at most), of the kinds a
     student can act on, and of the drug list the first four tiers only. No totals. Atlas decides who gets which one and
@@ -238,10 +259,10 @@ def get_pending(
 ):
     from bioradar.app import current_user
 
-    got = _call(atlas().judgments_pending, kind)
     user = current_user(request)
     if user is not None and user.role == "student":
-        return _student_page(got, user, offset, limit)
+        return _student_page(_student_pending(), user, offset, limit)
+    got = _call(atlas().judgments_pending, kind)
     return judgments.ranked(got, offset=offset, limit=limit)
 
 

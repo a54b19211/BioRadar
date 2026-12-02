@@ -142,6 +142,8 @@ def sign_in(name, password=None):
 def world(monkeypatch):
     atlas = FakeAtlas()
     monkeypatch.setattr(judgments_api, "atlas", lambda: atlas)
+    monkeypatch.setattr(judgments_api, "PENDING_TTL", 0)
+    judgments_api._pending_cache.clear()
     ids = {}
     for name, role, group in (
         ("甲同学", "student", "第1组"),
@@ -893,3 +895,24 @@ def test_a_student_submits_a_link_and_the_teacher_sees_the_candidate_picked(worl
     assert people["乙同学"].post("/api/judgments/submit", json={**link, "kind": "same_drug"}).status_code == 422  # the body must fit the kind
     rows = people["张老师"].get("/api/judgments/group/submissions").json()["rows"]
     assert {r["verdict"] for r in rows} >= {"none_of_these"} and all(r["kind"] == "drug_link" for r in rows)
+
+
+def test_a_list_longer_than_atlas_cuts_still_hands_out_every_kind(world, monkeypatch):
+    """Atlas answers 2000 rows when no kind is asked; the long not-yet-a-drug-name list used to fill them and no spelling to link reached a student."""
+    atlas, ids, people = world
+    rows = [{"kind": "not_drug_name", "object": {"id": f"drug:n{i}", "name": f"n{i}"}, "other": None, "reason": "r", "trials": 5, "ncts": ["NCT1"]} for i in range(2100)]
+    rows += [{"kind": "country", "object": {"id": f"org:c{i}", "name": f"c{i}"}, "other": None, "reason": "r", "trials": 90 - i, "ncts": ["NCT2"]} for i in range(12)]
+    rows += _links(12, 0)
+    asked = []
+
+    def pending(kind=None):  # the way Atlas cuts: everything together stops at 2000 rows; one kind comes whole
+        asked.append(kind)
+        got = rows if kind is None else [r for r in rows if r["kind"] == kind]
+        return {"counts": {"total": len(rows)}, "rows": got[:2000]}
+
+    monkeypatch.setattr(atlas, "judgments_pending", pending, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    kinds = sorted({r["kind"] for r in got["rows"]})
+    assert kinds == ["country", "drug_link"] and got["assigned"] == 10  # five of each; the list that is far past 2000 rows does not crowd them out
+    assert None not in asked and set(asked) == {"country", "same_drug", "drug_link"}
