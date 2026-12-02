@@ -4,11 +4,11 @@ python -m bioradar.ops monitor   live monitoring loop (BIORADAR_MONITOR_ENABLED=
 python -m bioradar.ops select-display --cutoff T1
                                  prints, as JSON, the group the first judgment is about and every group
                                  visible at T1 (research/groups.select_display); reads, writes nothing
-python -m bioradar.ops import-accounts LIST.csv [--out-dir DIR]
+python -m bioradar.ops import-accounts LIST.csv [--out-dir DIR] [--ask-credential]
                                  makes the groups and accounts of a list (account, role, group), gives each new
                                  account a one-time credential into a mode 600 file (default ~/bioradar-accounts/),
                                  prints only counts; an account that exists is left alone
-python -m bioradar.ops set-credential ACCOUNT [--must-change]
+python -m bioradar.ops set-credential ACCOUNT [--must-change] [--allow-short]
                                  asks twice (no echo) for a new credential of an existing account, at least 10
                                  characters; ends its older sessions, clears the lock; prints only the account name
 python -m bioradar.ops retriage [--source S] [--since T] [--until T] [--limit N]
@@ -106,11 +106,26 @@ def import_accounts(argv) -> None:
     parser = argparse.ArgumentParser(prog="bioradar.ops import-accounts")
     parser.add_argument("list", help="CSV: account name, role (student|teacher|admin), group name")
     parser.add_argument("--out-dir", default=str(accounts_import.DEFAULT_DIR))
+    parser.add_argument(
+        "--ask-credential",
+        action="store_true",
+        help="ask twice (no echo) for one shared initial credential for every new account; no file is written",
+    )
     arguments = parser.parse_args(argv)
+    shared = None
+    if arguments.ask_credential:
+        import getpass
+
+        shared = getpass.getpass("统一初始口令：")
+        if not shared or shared != getpass.getpass("再输一遍："):
+            sys.exit("两次输入不一致或为空，没有建任何账号")
     try:
-        done = accounts_import.import_accounts(arguments.list, Path(arguments.out_dir))
+        done = accounts_import.import_accounts(arguments.list, Path(arguments.out_dir), shared=shared)
     except accounts_import.BadList as exc:
         sys.exit(f"名单有问题，没有建任何账号：{exc}")
+    if shared is not None:
+        sys.stdout.write(f"新建 {done['made']} 个、已存在跳过 {done['kept']} 个\n")
+        return
     sys.stdout.write(
         f"新建账号 {done['made']} 个、新建组 {done['groups_made']} 个，已有账号 {done['kept']} 个未动。"
         + (f"初始口令在 {done['file']}（权限 600）。\n" if done["file"] else "没有新账号，没写口令文件。\n")
@@ -125,8 +140,9 @@ def set_credential_command(argv) -> None:
     parser.add_argument(
         "--must-change", action="store_true", help="the account must change it at the next sign-in"
     )
+    parser.add_argument("--allow-short", action="store_true", help="no minimum length (default 10)")
     arguments = parser.parse_args(argv)
-    set_credential.run(arguments.account, arguments.must_change)
+    set_credential.run(arguments.account, arguments.must_change, allow_short=arguments.allow_short)
 
 
 def retriage(argv) -> None:

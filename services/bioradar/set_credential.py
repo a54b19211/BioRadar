@@ -15,10 +15,10 @@ class BadCredential(Exception):
     pass
 
 
-def check(first: str, second: str) -> None:
+def check(first: str, second: str, allow_short: bool = False) -> None:
     if first != second:
         raise BadCredential("两次输入不一致")
-    if len(first) < MIN_LENGTH:
+    if not first or (len(first) < MIN_LENGTH and not allow_short):
         raise BadCredential(f"口令至少 {MIN_LENGTH} 位")
 
 
@@ -40,14 +40,14 @@ def set_credential(name: str, credential: str, must_change: bool = False) -> boo
     return True
 
 
-def run(name: str, must_change: bool = False, ask=getpass.getpass) -> None:
+def run(name: str, must_change: bool = False, ask=getpass.getpass, allow_short: bool = False) -> None:
     with db.session() as s:
         if s.scalar(select(db.User.id).where(db.User.name == name)) is None:
             sys.exit(f"账号不存在：{name}")
     first = ask("新口令：")
     second = ask("再输一遍：")
     try:
-        check(first, second)
+        check(first, second, allow_short)
     except BadCredential as exc:
         sys.exit(str(exc))
     if not set_credential(name, first, must_change):

@@ -79,3 +79,48 @@ def test_must_change_flag_and_unknown_account(capsys):
 def test_ops_dispatch_takes_no_credential_argument():
     with pytest.raises(SystemExit):
         ops.set_credential_command(["carol", NEW])
+
+
+def test_allow_short_lifts_the_minimum_only_when_asked():
+    make()
+    with pytest.raises(SystemExit):
+        set_credential.run("carol", ask=answers("abc", "abc"))
+    set_credential.run("carol", ask=answers("abc", "abc"), allow_short=True)
+    assert login("carol", "abc")[1].status_code == 200
+    with pytest.raises(SystemExit):
+        set_credential.run("carol", ask=answers("", ""), allow_short=True)
+
+
+def test_import_with_a_shared_credential_writes_no_file(tmp_path):
+    from bioradar import accounts_import
+
+    lst = tmp_path / "l.csv"
+    lst.write_text(
+        "账号名,角色,组名\nstu1,student,第1组\nstu2,student,第1组\ntea1,teacher,第1组\n", encoding="utf-8"
+    )
+    make("stu1")
+    out = tmp_path / "out"
+    done = accounts_import.import_accounts(lst, out, shared="abc")
+    assert (done["made"], done["kept"], done["file"]) == (2, 1, None)
+    assert not out.exists()
+    for n in ("stu2", "tea1"):
+        assert row(n).must_change_password and row(n).credential_hash.startswith("scrypt$")
+        assert login(n, "abc")[1].status_code == 200
+    assert login("stu1", "abc")[1].status_code == 401  # the existing one is left alone
+
+
+def test_ops_ask_credential_needs_two_equal_answers(tmp_path, monkeypatch, capsys):
+    import getpass
+
+    lst = tmp_path / "l.csv"
+    lst.write_text("stu9,student,第1组\n", encoding="utf-8")
+    it = iter(["abc", "abd"])
+    monkeypatch.setattr(getpass, "getpass", lambda _p: next(it))
+    with pytest.raises(SystemExit):
+        ops.import_accounts([str(lst), "--ask-credential", "--out-dir", str(tmp_path / "o")])
+    with db.session() as s:
+        assert s.scalar(select(db.User).where(db.User.name == "stu9")) is None
+    it = iter(["abc", "abc"])
+    ops.import_accounts([str(lst), "--ask-credential", "--out-dir", str(tmp_path / "o")])
+    out = capsys.readouterr().out
+    assert out == "新建 1 个、已存在跳过 0 个\n" and "abc" not in out

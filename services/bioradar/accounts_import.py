@@ -79,8 +79,11 @@ def write_credentials(rows: list[tuple[str, str, str, str]], folder: Path, day: 
     return path
 
 
-def import_accounts(list_path, folder=DEFAULT_DIR, today: date | None = None) -> dict:
-    """Make what is missing; returns counts and the credentials file (None when nothing new was made)."""
+def import_accounts(
+    list_path, folder=DEFAULT_DIR, today: date | None = None, shared: str | None = None
+) -> dict:
+    """Make what is missing; returns counts and the credentials file (None when nothing new was made).
+    With `shared` every new account gets that one initial credential (hash only) and no file is written."""
     from bioradar.app import hash_credential  # late: app imports a lot
 
     wanted = read_list(list_path)
@@ -100,7 +103,7 @@ def import_accounts(list_path, folder=DEFAULT_DIR, today: date | None = None) ->
                     s.flush()
                     groups_made += 1
                 row = groups[group]
-            credential = new_credential()
+            credential = shared if shared is not None else new_credential()
             s.add(
                 db.User(
                     name=name,
@@ -110,7 +113,8 @@ def import_accounts(list_path, folder=DEFAULT_DIR, today: date | None = None) ->
                     must_change_password=True,
                 )
             )
-            secrets_out.append((name, role, group, credential))
+            if shared is None:
+                secrets_out.append((name, role, group, credential))
             made += 1
         s.flush()
         # the file first: when it cannot be written nothing is committed, and no account exists without its credential
