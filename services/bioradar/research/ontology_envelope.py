@@ -40,11 +40,29 @@ NATURE_LEAD = "lead"
 
 HISTORY_CLOSED_MESSAGE = "该历史口径尚未开放"
 DRUG_IDENTITY_DISCLOSURE = "认药依据为对上公开库编号、AI 抽检通过、待老师复看（当前 0）"
+UNRESOLVED_DRUG_IDENTITY_DISCLOSURE = (
+    "本库已认药口径为：对上公开库编号、AI 抽检通过、待老师复看（当前 0）；本例标的尚未过认药门"
+)
 TRIAL_COUNT_SCOPE_DISCLOSURE = "试验数与最高分期仅计本库已认上试验，非全球全量数"
 SKELETON_SOURCE_TIER = "公开库收录"
 DEFAULT_SKELETON_NAME = "OptimusKG 3.2"
 DEFAULT_SKELETON_DATE = "2026-09-09"
+DEFAULT_SKELETON_LICENSE_ZH = "CC BY-NC-SA 非商用"
 CARD_DISCLAIMER = "初步观点，结论由研究员下"
+
+
+def format_skeleton_citation(
+    name: str = DEFAULT_SKELETON_NAME,
+    skel_date: str = DEFAULT_SKELETON_DATE,
+    license_raw: str | None = None,
+) -> str:
+    """格式化底图出处含版本日期与授权声明，如 OptimusKG 3.2（2026-09-09，CC BY-NC-SA 非商用）。"""
+    lic = str(license_raw or "").strip()
+    if not lic or "CC BY-NC-SA" in lic.upper():
+        lic_label = DEFAULT_SKELETON_LICENSE_ZH
+    else:
+        lic_label = lic
+    return f"{name or DEFAULT_SKELETON_NAME}（{skel_date or DEFAULT_SKELETON_DATE}，{lic_label}）"
 PENETRATION_DISCLAIMER = (
     "试验变更（推迟/终止/调整）不等于机制失败，不推导至同靶点其他药物；"
     "同靶点/同成分/同厂对象仅作「可能相关、值得接着看」线索，不计入受影响对象数；"

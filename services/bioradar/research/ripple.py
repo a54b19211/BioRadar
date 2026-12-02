@@ -42,7 +42,9 @@ from bioradar.research.ontology_envelope import (
     STATUS_OK,
     STATUS_UNRESOLVED_OBJECT,
     TRIAL_COUNT_SCOPE_DISCLOSURE,
+    UNRESOLVED_DRUG_IDENTITY_DISCLOSURE,
     build_envelope,
+    format_skeleton_citation,
     normalize_params,
     today_beijing,
     validate_temporal_params,
@@ -53,6 +55,8 @@ from bioradar.research.ripple_facts import (
     build_trial_fact_sentences,
     compare_action_direction,
     extract_trial_changes,
+    format_drug_title_label,
+    format_skeleton_common_name,
     format_skeleton_indications,
     sanitize_sponsor_list,
     sanitize_sponsor_name,
@@ -159,6 +163,10 @@ def _format_peer_lead(row: dict, skeleton_name: str, skeleton_date: str) -> dict
     }
 
 
+def _missing_source_names(not_connected: list[dict]) -> list[str]:
+    return [n["name"] for n in not_connected if isinstance(n, dict) and n.get("name")]
+
+
 def _scope_text(
     *,
     ref_day: date,
@@ -167,8 +175,10 @@ def _scope_text(
     include_judgments: bool,
     skeleton_name: str,
     skeleton_date: str,
+    skeleton_license: str | None = None,
     build_id: int | None,
     not_connected: list[dict],
+    target_resolved: bool = True,
     extra_notes: list[str] | None = None,
 ) -> str:
     org_label = "按法人" if org_scope != "group" else "按集团（当前集团关系未接入时退回单法人）"
@@ -176,15 +186,17 @@ def _scope_text(
     judg_label = (
         "阶段 1 机构内部研判层尚未接入，未带出机构研判" if include_judgments else "不含机构内部研判层"
     )
+    identity_note = DRUG_IDENTITY_DISCLOSURE if target_resolved else UNRESOLVED_DRUG_IDENTITY_DISCLOSURE
+    citation = format_skeleton_citation(skeleton_name, skeleton_date, skeleton_license)
     build_txt = f"（图构建 #{build_id}）" if build_id is not None else ""
     parts = [
         f"按今天（{ref_day.isoformat()}）归属与所知算（历史业务日与历史所知日口径尚未开放）",
         f"口径：{org_label}、{ver_label}、{judg_label}",
-        DRUG_IDENTITY_DISCLOSURE,
-        f"底图来源：{skeleton_name}（{skeleton_date}）{build_txt}，来路为{SKELETON_SOURCE_TIER}",
+        identity_note,
+        f"底图来源：{citation}{build_txt}，来路为{SKELETON_SOURCE_TIER}",
         TRIAL_COUNT_SCOPE_DISCLOSURE,
     ]
-    missing = [n.get("name") for n in not_connected if isinstance(n, dict) and n.get("name")]
+    missing = _missing_source_names(not_connected)
     if missing:
         parts.append(f"尚未接入来源：{'、'.join(missing)}")
     if extra_notes:
@@ -222,9 +234,11 @@ def _fallback_envelope(
     ref_day: date,
     params: dict,
     not_connected: list[dict],
+    target_resolved: bool = True,
     extra_notes: list[str] | None = None,
     extra: dict | None = None,
 ) -> dict:
+    missing = _missing_source_names(not_connected)
     scope = _scope_text(
         ref_day=ref_day,
         org_scope=params["org_scope"],
@@ -234,6 +248,7 @@ def _fallback_envelope(
         skeleton_date=DEFAULT_SKELETON_DATE,
         build_id=None,
         not_connected=not_connected,
+        target_resolved=target_resolved,
         extra_notes=extra_notes,
     )
     return build_envelope(
@@ -244,7 +259,7 @@ def _fallback_envelope(
         total_count=0,
         scope_statement=scope,
         params=params,
-        extra={"display_columns": DISPLAY_COLUMNS, **(extra or {})},
+        extra={"missing_sources": missing, "display_columns": DISPLAY_COLUMNS, **(extra or {})},
     )
 
 
@@ -274,7 +289,9 @@ def _pack_peers_result(
     graph_meta = peers_resp.get("graph") or {}
     skel_name = graph_meta.get("skeleton") or DEFAULT_SKELETON_NAME
     skel_date = _skeleton_date_of(peers_resp)
+    skel_license = graph_meta.get("skeleton_license")
     not_conn = list(peers_resp.get("not_connected") or [])
+    missing_sources = _missing_source_names(not_conn)
     kept, unverified = _partition_leads(
         peers_resp, skel_name=skel_name, skel_date=skel_date, verified_only=params["verified_only"]
     )
@@ -284,8 +301,7 @@ def _pack_peers_result(
     page = kept[start : start + max(limit, 0)]
     raw_targets = peers_resp.get("own_targets") or []
     target_status = peers_resp.get("target_status") or ("known" if raw_targets else "unknown")
-    is_incomplete = target_status != "known" or (total_count == 0 and bool(not_conn))
-    status = STATUS_INCOMPLETE_COVERAGE if is_incomplete else STATUS_OK
+    status = STATUS_INCOMPLETE_COVERAGE if (target_status != "known" or missing_sources) else STATUS_OK
     own_targets = [
         {
             "gene": t.get("gene"),
@@ -301,8 +317,10 @@ def _pack_peers_result(
         include_judgments=params["include_judgments"],
         skeleton_name=skel_name,
         skeleton_date=skel_date,
+        skeleton_license=skel_license,
         build_id=graph_meta.get("build_id"),
         not_connected=not_conn,
+        target_resolved=True,
         extra_notes=note,
     )
     return build_envelope(
@@ -315,12 +333,18 @@ def _pack_peers_result(
         params=params,
         extra={
             "drug": peers_resp.get("drug") or [],
-            "graph": {**graph_meta, "skeleton_date": skel_date, "source_tier": SKELETON_SOURCE_TIER},
+            "graph": {
+                **graph_meta,
+                "skeleton_date": skel_date,
+                "skeleton_citation": format_skeleton_citation(skel_name, skel_date, skel_license),
+                "source_tier": SKELETON_SOURCE_TIER,
+            },
             "own_targets": own_targets,
             "target_status": target_status,
             "recognized_with_trials_count": with_trials,
             "skeleton_only_count": total_count - with_trials,
             "not_connected": not_conn,
+            "missing_sources": missing_sources,
             "unverified_leads": unverified,
             "display_columns": DISPLAY_COLUMNS,
         },
@@ -373,6 +397,7 @@ def event_possibly_related(
             ref_day=ref_day,
             params=params,
             not_connected=[],
+            target_resolved=False,
             extra_notes=["命中多个同名候选药，须先人工选定对象"],
             extra={"candidates": exc.candidates},
         )
@@ -382,6 +407,7 @@ def event_possibly_related(
             ref_day=ref_day,
             params=params,
             not_connected=[{"name": f"图谱服务暂不可用（{exc.code}）"}],
+            target_resolved=False,
             extra={"error_code": exc.code},
         )
     if peers_resp is None:
@@ -392,6 +418,7 @@ def event_possibly_related(
             ref_day=ref_day,
             params=params,
             not_connected=[{"name": "骨架外药的靶点线（drug.target.*）"}],
+            target_resolved=False,
             extra_notes=notes,
             extra={"candidates": cands, "coverage_gaps": gaps},
         )
@@ -635,6 +662,24 @@ def _fetch_regulatory_bundle(
     return materials, facts, evidence
 
 
+def _enrich_primary_drug(primary_drug: dict | None, possibly_related: dict) -> dict | None:
+    """用骨架常用名补全主研药展示名（未认上骨架时保持原件名）。"""
+    if not primary_drug:
+        return None
+    skel_drugs = possibly_related.get("drug") or []
+    orig_name = primary_drug.get("name") or primary_drug.get("object_id") or ""
+    display = format_drug_title_label(orig_name, skel_drugs)
+    common_raw = next(
+        (d.get("name") for d in skel_drugs if isinstance(d, dict) and d.get("name")), None
+    )
+    out = dict(primary_drug)
+    if common_raw:
+        out["skeleton_name"] = format_skeleton_common_name(common_raw)
+    if display and display != orig_name:
+        out["display_name"] = display
+    return out
+
+
 def _build_chips_and_affected(
     nct: str,
     primary_drug: dict | None,
@@ -645,7 +690,7 @@ def _build_chips_and_affected(
     chips = [{"ref": f"trial:nct:{nct}", "kind": "trial", "label": nct}]
     affected = [{"ref": f"trial:nct:{nct}", "kind": "trial", "label": nct, "basis": "原件直接覆盖试验"}]
     if primary_drug and primary_drug.get("object_id"):
-        label = primary_drug.get("name") or primary_drug["object_id"]
+        label = primary_drug.get("display_name") or primary_drug.get("name") or primary_drug["object_id"]
         chips.append({"ref": primary_drug["object_id"], "kind": "drug", "label": label})
         affected.append(
             {"ref": primary_drug["object_id"], "kind": "drug", "label": label, "basis": "本试验登记受试药物"}
@@ -667,7 +712,8 @@ def _build_chips_and_affected(
 
 
 def _make_title_zh(nct: str, primary_drug: dict | None, changes: list[dict], reg_evidence: list[dict]) -> str:
-    drug_label = (primary_drug or {}).get("name") or nct
+    drug_label = (primary_drug or {}).get("display_name") or (primary_drug or {}).get("name") or nct
+    head = f"{drug_label} · {nct} " if "（" in drug_label else f"{drug_label}（{nct}）"
     change_tag = "试验登记更新"
     if any(c.get("field") in ("primary_completion_date", "completion_date") for c in changes):
         change_tag = "试验完成日期调整"
@@ -677,8 +723,8 @@ def _make_title_zh(nct: str, primary_drug: dict | None, changes: list[dict], reg
         change_tag = "试验首次公布结果"
     if reg_evidence:
         reg_tag = reg_evidence[0].get("list_zh") or "监管认定"
-        return f"{drug_label}（{nct}）{change_tag}，并关联{reg_tag}"
-    return f"{drug_label}（{nct}）{change_tag}与同靶点线索"
+        return f"{head}{change_tag}，并关联{reg_tag}"
+    return f"{head}{change_tag}与同靶点线索"
 
 
 def _sponsor_activity_bg(atlas: Atlas, atlas_trial: dict | None) -> dict | None:
@@ -781,6 +827,7 @@ def assemble_ripple_card(
         trial_limit=trial_limit,
         today=ref_day,
     )
+    primary_drug = _enrich_primary_drug(primary_drug, possibly_related)
     biocheck_result = (
         verify_facts_with_biocheck(cfg or settings(), facts, materials, client=biocheck_client)
         if run_biocheck

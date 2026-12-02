@@ -21,11 +21,13 @@ from bioradar.research.ontology_envelope import (
     STATUS_OK,
     STATUS_UNRESOLVED_OBJECT,
     TRIAL_COUNT_SCOPE_DISCLOSURE,
+    UNRESOLVED_DRUG_IDENTITY_DISCLOSURE,
 )
 from bioradar.research.ripple_facts import (
     PERSONAL_SPONSOR_LABEL,
     compare_action_direction,
     describe_date_change,
+    format_drug_title_label,
     format_skeleton_indications,
     sanitize_sponsor_list,
     sanitize_sponsor_name,
@@ -371,31 +373,43 @@ def test_historical_business_or_known_date_is_explicitly_rejected_without_callin
 def test_four_states_pagination_and_scope_disclosures():
     today = date(2026, 12, 2)
 
-    # ok + 翻页 total_count 不变 + 脱敏 + 作用方向 + 试验数口径声明
-    atlas_ok = FakeAtlas(peers_data=_sample_peers_payload())
-    res_ok = ripple.event_possibly_related("drug:name:sample", atlas=atlas_ok, limit=2, offset=0, today=today)
-    assert res_ok["function_id"] == "radar.event.possibly_related" and res_ok["function_version"] == "1.0"
-    assert res_ok["status"] == STATUS_OK
-    assert res_ok["total_count"] == 3 and len(res_ok["items"]) == 2
-    assert res_ok["recognized_with_trials_count"] == 2
-    assert all(it["result_nature"] == NATURE_LEAD for it in res_ok["items"])
-    assert DRUG_IDENTITY_DISCLOSURE in res_ok["scope_statement"]
-    assert TRIAL_COUNT_SCOPE_DISCLOSURE in res_ok["scope_statement"]
-    assert "OptimusKG 3.2（2026-09-09）" in res_ok["scope_statement"]
-    assert SKELETON_SOURCE_TIER in res_ok["scope_statement"]
-    assert "本库已认试验数" in res_ok["display_columns"]["recognized_trial_count"]
-    assert "本库已认最高分期" in res_ok["display_columns"]["recognized_max_phase_zh"]
+    # 存在 missing_sources（如骨架外靶点线未接入）时，即使有同行线索也必须返回 incomplete_coverage
+    atlas_partial = FakeAtlas(peers_data=_sample_peers_payload())
+    res_partial = ripple.event_possibly_related(
+        "drug:name:sample", atlas=atlas_partial, limit=2, offset=0, today=today
+    )
+    assert res_partial["function_id"] == "radar.event.possibly_related"
+    assert res_partial["function_version"] == "1.0"
+    assert res_partial["status"] == STATUS_INCOMPLETE_COVERAGE
+    assert res_partial["status_label"] == "覆盖不全"
+    assert res_partial["can_claim_zero"] is False
+    assert res_partial["missing_sources"] == ["骨架外药的靶点线（drug.target.*）"]
+    assert res_partial["total_count"] == 3 and len(res_partial["items"]) == 2
+    assert res_partial["recognized_with_trials_count"] == 2
+    assert all(it["result_nature"] == NATURE_LEAD for it in res_partial["items"])
+    assert DRUG_IDENTITY_DISCLOSURE in res_partial["scope_statement"]
+    assert UNRESOLVED_DRUG_IDENTITY_DISCLOSURE not in res_partial["scope_statement"]
+    assert TRIAL_COUNT_SCOPE_DISCLOSURE in res_partial["scope_statement"]
+    assert "OptimusKG 3.2（2026-09-09，CC BY-NC-SA 非商用）" in res_partial["scope_statement"]
+    assert SKELETON_SOURCE_TIER in res_partial["scope_statement"]
+    assert "本库已认试验数" in res_partial["display_columns"]["recognized_trial_count"]
+    assert "本库已认最高分期" in res_partial["display_columns"]["recognized_max_phase_zh"]
     # 个人申办方已脱敏
-    assert "Jane Doe" not in json.dumps(res_ok, ensure_ascii=False)
-    assert "John A. Smith" not in json.dumps(res_ok, ensure_ascii=False)
-    assert PERSONAL_SPONSOR_LABEL in res_ok["items"][0]["sponsors"]
-    assert res_ok["items"][0]["trials"][0]["sponsor"] == PERSONAL_SPONSOR_LABEL
+    assert "Jane Doe" not in json.dumps(res_partial, ensure_ascii=False)
+    assert "John A. Smith" not in json.dumps(res_partial, ensure_ascii=False)
+    assert PERSONAL_SPONSOR_LABEL in res_partial["items"][0]["sponsors"]
+    assert res_partial["items"][0]["trials"][0]["sponsor"] == PERSONAL_SPONSOR_LABEL
     # 作用方向护栏：第 1 行明写 AGONIST -> 输出不同；第 2 行仅 TARGET -> 不输出
-    assert res_ok["items"][0]["action_direction"]["direction_differs"] is True
-    assert res_ok["items"][1]["action_direction"]["direction_differs"] is False
-    assert res_ok["items"][1]["action_direction"]["note"] is None
+    assert res_partial["items"][0]["action_direction"]["direction_differs"] is True
+    assert res_partial["items"][1]["action_direction"]["direction_differs"] is False
+    assert res_partial["items"][1]["action_direction"]["note"] is None
 
-    # unresolved_object（未认准药，绝不报假零）
+    # 无 missing_sources 且靶点已知 → ok（翻页 total_count 不变）
+    atlas_ok = FakeAtlas(peers_data=_sample_peers_payload(not_connected=[]))
+    res_ok = ripple.event_possibly_related("drug:name:sample", atlas=atlas_ok, limit=2, offset=1, today=today)
+    assert res_ok["status"] == STATUS_OK and res_ok["total_count"] == 3 and len(res_ok["items"]) == 2
+
+    # unresolved_object（未认准药，绝不报假零，且口径声明防自相矛盾）
     atlas_unres = FakeAtlas(
         peers_data=None,
         search_data={
@@ -408,6 +422,9 @@ def test_four_states_pagination_and_scope_disclosures():
     )
     assert res_unres["status"] == STATUS_UNRESOLVED_OBJECT
     assert res_unres["can_claim_zero"] is False
+    assert UNRESOLVED_DRUG_IDENTITY_DISCLOSURE in res_unres["scope_statement"]
+    assert DRUG_IDENTITY_DISCLOSURE not in res_unres["scope_statement"]
+    assert "OptimusKG 3.2（2026-09-09，CC BY-NC-SA 非商用）" in res_unres["scope_statement"]
     assert "成分待核、靶点覆盖不全" in res_unres["scope_statement"]
 
     # incomplete_coverage：空清单但存在 not_connected 绝不报假零
@@ -429,12 +446,27 @@ def test_four_states_pagination_and_scope_disclosures():
     assert len(res_amb["candidates"]) == 2 and res_amb["can_claim_zero"] is False
 
 
-# ── 6. 底图适应症绝不出现“已获批” ────────────────────────────────────
+# ── 6. 底图适应症授权与禁写“已获批” + 标题骨架常用名与原件名比对 ───────
 def test_skeleton_indications_never_claim_approved():
     block = format_skeleton_indications(["obesity", "type 2 diabetes mellitus"])
     text = json.dumps(block, ensure_ascii=False)
     assert SKELETON_SOURCE_TIER in text
+    assert "OptimusKG 3.2（2026-09-09，CC BY-NC-SA 非商用）" in text
     assert "已获批" not in text
+
+
+def test_title_drug_label_shows_skeleton_common_name_and_original_name():
+    # 骨架常用名与原件名不同 -> 显出「常用名（原件名 xxx）」
+    diff_label = format_drug_title_label("exendin-(9-39)", [{"key": "CHEMBL4297949", "name": "AVEXITIDE"}])
+    assert diff_label == "Avexitide（原件名 exendin-(9-39)）"
+
+    # 骨架名与原件名归一相同 -> 直接显示原件名不重复
+    same_label = format_drug_title_label("Rilzabrutinib", [{"key": "CHEMBL3702854", "name": "RILZABRUTINIB"}])
+    assert same_label == "Rilzabrutinib"
+
+    # 未认上骨架 -> 直接显示原件名
+    unres_label = format_drug_title_label("D3S-001", [])
+    assert unres_label == "D3S-001"
 
 
 # ── 7. 完整链二穿透卡装配、穿透四铁律隔离、动态流序列化与监管 version_id ──
@@ -493,7 +525,7 @@ def test_assemble_ripple_card_hard_isolation_and_feed_item():
             "sponsor": {"object_id": "org:registry_name:sample pharma", "name": "Sample Pharma Inc."},
             "test_drugs": [{"object_id": "drug:dev_code:SMP001", "name": "SampleDrug"}],
         },
-        peers_data=_sample_peers_payload(),
+        peers_data={**_sample_peers_payload(), "drug": [{"key": "CHEMBL4297949", "name": "COMMONNAME"}]},
         detail_data={"graph": {"diseases": ["obesity"]}},
         reg_data={
             "regulatory": [
@@ -535,6 +567,11 @@ def test_assemble_ripple_card_hard_isolation_and_feed_item():
     assert "score" not in feed and "ai_score" not in feed
     assert feed["affected_count"] == 3
     assert feed["possibly_related_summary"]["result_nature"] == NATURE_LEAD
+    assert feed["possibly_related_summary"]["status"] == STATUS_INCOMPLETE_COVERAGE
+    assert feed["possibly_related_summary"]["can_claim_zero"] is False
+    assert "覆盖不全" in feed["ripple_hint"] and "3 项" in feed["ripple_hint"]
+    assert "Commonname（原件名 SampleDrug）" in card["title_zh"]
+    assert "Commonname（原件名 SampleDrug）" in feed["title_zh"]
     assert any(sv["version_id"] == vid_reg for sv in feed["source_versions"])
     assert any(c["kind"] == "application" for c in feed["object_chips"])
 

@@ -25,6 +25,7 @@ from bioradar.research.ontology_envelope import (
     SKELETON_SOURCE_TIER,
     STATUS_LABELS,
     TRIAL_COUNT_SCOPE_DISCLOSURE,
+    format_skeleton_citation,
 )
 from bioradar.vocab import phase_zh, zh
 
@@ -249,8 +250,9 @@ def format_skeleton_indications(
     *,
     skeleton_name: str = DEFAULT_SKELETON_NAME,
     skeleton_date: str = DEFAULT_SKELETON_DATE,
+    skeleton_license: str | None = None,
 ) -> dict:
-    """格式化底图收录的适应症：明示来路「公开库收录」，绝不写「已获批」。"""
+    """格式化底图收录的适应症：明示来路「公开库收录」与授权声明，绝不写「已获批」。"""
     items = [
         {
             "name": str(d).strip(),
@@ -261,11 +263,42 @@ def format_skeleton_indications(
         if str(d).strip()
     ]
     return {
-        "source_name": f"{skeleton_name}（{skeleton_date}）",
+        "source_name": format_skeleton_citation(skeleton_name, skeleton_date, skeleton_license),
         "source_tier": SKELETON_SOURCE_TIER,
         "note": "仅来自公开底图收录，仅供参考，不代表官方获批适应症。",
         "items": items,
     }
+
+
+def _norm_drug_key(name: str | None) -> str:
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", str(name or "").lower())
+
+
+def format_skeleton_common_name(raw: str | None) -> str:
+    """将全大写纯英文药名（如 AVEXITIDE）转为可读首字母大写（Avexitide）；代号/混合写法保持原样。"""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if re.fullmatch(r"[A-Z][A-Z\s-]{3,}", text):
+        return " ".join(w.capitalize() if w.isalpha() and len(w) >= 3 else w for w in text.split())
+    return text
+
+
+def format_drug_title_label(original_name: str | None, skeleton_drugs: list[dict] | None) -> str:
+    """通用药名标题格式：已认骨架且常用名与原件名不同时显出「常用名（原件名 xxx）」，否则用原件名。"""
+    orig = str(original_name or "").strip()
+    common_raw = next(
+        (
+            str(d.get("name") or "").strip()
+            for d in (skeleton_drugs or [])
+            if isinstance(d, dict) and d.get("name")
+        ),
+        "",
+    )
+    common = format_skeleton_common_name(common_raw)
+    if common and orig and _norm_drug_key(common) != _norm_drug_key(orig):
+        return f"{common}（原件名 {orig}）"
+    return orig or common
 
 
 def _side_val(side):
@@ -482,6 +515,11 @@ def _feed_ripple_hint(possibly_related: dict) -> str:
             f"可能相关（待核对）：同靶点 {gene_txt} 骨架线索 {total} 项"
             f"（其中本库已认试验同行 {with_trials} 项，仅作线索、非全球全量）"
         )
+    if status == "incomplete_coverage" and total > 0:
+        return (
+            f"可能相关（待核对，覆盖不全）：同靶点 {gene_txt} 骨架线索 {total} 项"
+            f"（其中本库已认试验同行 {with_trials} 项，仅作线索、非全球全量；尚有未接入来源）"
+        )
     if status == "ok" and total == 0:
         return "可能相关（待核对）：同靶点未发现相关线索（0）。"
     if status == "unresolved_object":
@@ -563,6 +601,7 @@ def to_feed_item(ripple_card: dict) -> dict:
             "total_count": pr.get("total_count"),
             "recognized_with_trials_count": pr.get("recognized_with_trials_count"),
             "can_claim_zero": bool(pr.get("can_claim_zero")),
+            "missing_sources": list(pr.get("missing_sources") or []),
             "scope_statement": pr.get("scope_statement"),
             "trial_count_scope_note": TRIAL_COUNT_SCOPE_DISCLOSURE,
             "preview_leads": [_preview_lead_row(it) for it in leads[:5]],
