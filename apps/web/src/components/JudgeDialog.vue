@@ -87,6 +87,12 @@ const studentOptions = (kind: string) => [
   ...(kind === "country" ? [] : [{ v: "unsure", t: "拿不准" }]),
   ...(kind === "same_drug" ? [{ v: "not_drug", t: "这不是药名" }] : []),
 ];
+// “只差大小写、空格、连字符”只在两个写法去掉大小写、空格、连字符后相同时才能选（后端同样拒）
+const squash = (n?: string | null) => (n ?? "").toLowerCase().replace(/[\s\-\u2010-\u2015\u2212_]/g, "");
+const sameWhenSquashed = computed(() => {
+  const s = evidence.value;
+  return !!s && s.length >= 2 && !!s[0].name && squash(s[0].name) === squash(s[1].name);
+});
 const isChoice = () => act.value === "unsure" || act.value === "not_drug";
 
 const title = computed(
@@ -139,6 +145,10 @@ async function submit() {
     return;
   }
   if (props.asStudent && act.value === "same" && props.row?.kind !== "country") {
+    if (reason.value === "case_space_hyphen" && !sameWhenSquashed.value) {
+      error.value = "这两个写法去掉大小写、空格、连字符后并不相同，不能选这一条";
+      return;
+    }
     if (!reason.value) {
       error.value = "选“是同一个”要从理由里选一条";
       return;
@@ -204,7 +214,7 @@ async function submit() {
         </el-form-item>
         <el-form-item v-if="asStudent && act === 'same' && row.kind !== 'country'" label="为什么是同一个（必选一条）">
           <el-radio-group v-model="reason">
-            <el-radio v-for="r in reasons?.same_reasons ?? []" :key="r.code" :value="r.code">{{ r.label }}</el-radio>
+            <el-radio v-for="r in reasons?.same_reasons ?? []" :key="r.code" :value="r.code" :disabled="r.code === 'case_space_hyphen' && !sameWhenSquashed">{{ r.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="act === 'country_other'" label="改成哪个国家（两位代码，如 US）">

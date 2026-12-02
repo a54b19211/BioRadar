@@ -761,3 +761,16 @@ def test_export_card_drugs_collects_trial_drugs_and_writes_the_file_whole(world,
     out = tmp_path / "sub" / "card_drugs.txt"
     card_drugs.write(got["drugs"], out)
     assert out.read_text(encoding="utf-8").splitlines() == got["drugs"] and not list(out.parent.glob("*.tmp"))
+
+
+def test_atlas_refusal_of_the_case_space_hyphen_reason_reaches_the_student_as_422(world, monkeypatch):
+    from bioradar.adapters.atlas import AtlasError
+
+    atlas, ids, people = world
+
+    def refuse(body, by):
+        raise AtlasError("http_422", json.dumps({"detail": {"error": "reason_mismatch", "message": "这两个写法去掉大小写、空格、连字符后并不相同，不能选这条"}}))
+
+    monkeypatch.setattr(atlas, "submission_create", refuse)
+    got = people["甲同学"].post("/api/judgments/submit", json={**SAME_DRUG, "reason_code": "case_space_hyphen"})
+    assert got.status_code == 422 and "并不相同" in got.json()["detail"]
