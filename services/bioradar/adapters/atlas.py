@@ -12,6 +12,14 @@ class AtlasError(Exception):
         self.code = code
 
 
+class AtlasAmbiguousError(AtlasError):
+    """Atlas matched more than one candidate object (HTTP 409)."""
+
+    def __init__(self, candidates: list[dict]):
+        super().__init__("http_409", "ambiguous_candidates")
+        self.candidates = list(candidates or [])
+
+
 class Atlas:
     def __init__(self, settings: Settings, client: httpx.Client | None = None):
         self.client = client or httpx.Client(base_url=settings.atlas_url, timeout=600)
@@ -237,3 +245,111 @@ class Atlas:
 
     def label_decide(self, item_id, body, by):
         return self._call("POST", f"/api/labels/{int(item_id)}/decide", json=body)
+
+    # ---- chain-2 read-only graph & ontology endpoints (1 号线只读增量，严格脱敏) ----
+
+    def _safe_read_json(
+        self,
+        path: str,
+        params: dict | None = None,
+        *,
+        timeout: float = 30,
+        allow_ambiguous: bool = False,
+    ):
+        """Read-only GET with strict error redaction: only error type or HTTP status code is surfaced."""
+        guard.check()
+        try:
+            response = self.client.request(
+                "GET", path, params=params, headers=dict(self.headers), timeout=timeout
+            )
+        except httpx.HTTPError as exc:
+            raise AtlasError("unreachable", type(exc).__name__) from None
+        if response.status_code == 404:
+            return None
+        if response.status_code == 409 and allow_ambiguous:
+            try:
+                detail = response.json().get("detail")
+            except ValueError:
+                detail = {}
+            cands = detail.get("candidates") if isinstance(detail, dict) else []
+            raise AtlasAmbiguousError(cands or [])
+        if response.status_code >= 400:
+            raise AtlasError(f"http_{response.status_code}", f"HTTP {response.status_code}")
+        try:
+            return response.json()
+        except ValueError:
+            raise AtlasError("invalid_json", "ValueError") from None
+
+    def drug_peers(self, ref: str, *, limit: int = 200, trial_limit: int = 20):
+        """GET /api/graph/drugs/{ref}/peers (read-only): same-target peer drugs with skeleton edges."""
+        from urllib.parse import quote
+
+        encoded = quote(str(ref).strip(), safe=":")
+        return self._safe_read_json(
+            f"/api/graph/drugs/{encoded}/peers",
+            params={"limit": limit, "trial_limit": trial_limit},
+            timeout=30,
+            allow_ambiguous=True,
+        )
+
+    def drug_timeline(self, ref: str, *, limit: int = 500):
+        """GET /api/graph/drugs/{ref}/timeline (read-only): ordered drug trials/events from the graph."""
+        from urllib.parse import quote
+
+        encoded = quote(str(ref).strip(), safe=":")
+        return self._safe_read_json(
+            f"/api/graph/drugs/{encoded}/timeline",
+            params={"limit": limit},
+            timeout=30,
+            allow_ambiguous=True,
+        )
+
+    def org_activity(self, ref: str, *, limit: int = 200):
+        """GET /api/graph/orgs/{ref}/activity (read-only): sponsor/group activity from the graph."""
+        from urllib.parse import quote
+
+        encoded = quote(str(ref).strip(), safe=":")
+        return self._safe_read_json(
+            f"/api/graph/orgs/{encoded}/activity",
+            params={"limit": limit},
+            timeout=30,
+        )
+
+    def search_objects(
+        self,
+        q: str,
+        *,
+        limit: int = 20,
+        business_date: str | None = None,
+        known_date: str | None = None,
+    ):
+        """GET /api/object-page/search (read-only, redacted errors, optional stage-1 date params)."""
+        params = {"q": q, "limit": limit}
+        if business_date:
+            params["business_date"] = business_date
+        if known_date:
+            params["known_date"] = known_date
+        return self._safe_read_json("/api/object-page/search", params=params, timeout=10)
+
+    def object_detail(
+        self,
+        ref: str,
+        *,
+        block: str | None = None,
+        group: str | None = None,
+        cursor: int | None = None,
+        limit: int = 20,
+    ):
+        """GET /api/object-page/object (read-only, redacted errors)."""
+        params = {"ref": ref, "limit": limit}
+        if block:
+            params["block"] = block
+        if group:
+            params["group"] = group
+        if cursor is not None:
+            params["cursor"] = cursor
+        return self._safe_read_json("/api/object-page/object", params=params, timeout=15)
+
+    def sponsor_region(self, name: str):
+        """GET /api/regions/sponsor?name= (read-only, redacted errors)."""
+        return self._safe_read_json("/api/regions/sponsor", params={"name": name}, timeout=10)

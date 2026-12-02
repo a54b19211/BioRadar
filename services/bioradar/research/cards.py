@@ -246,18 +246,19 @@ def _regulatory_material(signal: dict) -> list[dict]:
     pages = detectors.rules("s2")["list_pages"] if rows else {}
     out = []
     for i, code in enumerate(dict.fromkeys(r.get("list") for r in rows), 1):
+        matched = [r for r in rows if r.get("list") == code]
         lines = [
             f"药品：{r.get('drug')}；名单日期：{r.get('list_date')}；公示阶段：{zh('reg_stage', r.get('stage'))}"
-            for r in rows
-            if r.get("list") == code
+            for r in matched
         ]
+        version_id = next((r.get("version_id") for r in matched if r.get("version_id")), "")
         text = "\n".join(
             [f"名单：{zh('reg_list', code)}", *lines, f"原文网址：{pages.get(code)}（{REG_URL_NOTE}）"]
         )
         out.append(
             {
                 "id": f"m{2 + i}",
-                "version_id": "",
+                "version_id": version_id,
                 "url": pages.get(code),
                 "label": "可直接引用（官方栏目）",
                 "text": text,

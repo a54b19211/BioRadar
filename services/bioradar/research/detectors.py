@@ -329,6 +329,25 @@ def site_countries_abroad(facts: dict) -> tuple[list[str], list[str]]:
 DEV_CODE_PREFIX = "drug:dev_code:"
 
 
+def _reg_evidence_row(drug: dict, item: dict, day: str, cfg: dict) -> dict | None:
+    listed = str(item.get("source_date") or "")[:10]
+    if item.get("list") not in cfg["lists"] or item.get("stage") not in cfg["stages"]:
+        return None
+    if not listed or listed > day:  # a list date after the event is not back-written onto it
+        return None
+    row = {
+        "drug": drug.get("name"),
+        "drug_id": drug["object_id"],
+        "list": item["list"],
+        "stage": item["stage"],
+        "list_date": listed,
+        "regulatory_id": item.get("object_id"),
+    }
+    if item.get("version_id"):
+        row["version_id"] = item["version_id"]
+    return row
+
+
 def regulatory_designations(
     trial: dict | None, event_date, cfg: dict, atlas
 ) -> tuple[list[dict], str | None]:
@@ -348,21 +367,11 @@ def regulatory_designations(
         except AtlasError:
             return [], "failed"
         for item in (answer or {}).get("regulatory") or []:
-            listed = str(item.get("source_date") or "")[:10]
-            if item.get("list") not in cfg["lists"] or item.get("stage") not in cfg["stages"]:
+            row = _reg_evidence_row(drug, item, day, cfg)
+            if row is None:
                 continue
-            if not listed or listed > day:  # a list date after the event is not back-written onto it
-                continue
-            row = {
-                "drug": drug.get("name"),
-                "drug_id": drug["object_id"],
-                "list": item["list"],
-                "stage": item["stage"],
-                "list_date": listed,
-                "regulatory_id": item.get("object_id"),
-            }
-            key = (drug["object_id"], item["list"])
-            if key not in best or listed < best[key]["list_date"]:
+            key = (drug["object_id"], row["list"])
+            if key not in best or row["list_date"] < best[key]["list_date"]:
                 best[key] = row
     return sorted(best.values(), key=lambda r: (r["list"], r["list_date"], r["drug_id"])), None
 
