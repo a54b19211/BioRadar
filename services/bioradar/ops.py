@@ -8,6 +8,9 @@ python -m bioradar.ops import-accounts LIST.csv [--out-dir DIR]
                                  makes the groups and accounts of a list (account, role, group), gives each new
                                  account a one-time credential into a mode 600 file (default ~/bioradar-accounts/),
                                  prints only counts; an account that exists is left alone
+python -m bioradar.ops set-credential ACCOUNT [--must-change]
+                                 asks twice (no echo) for a new credential of an existing account, at least 10
+                                 characters; ends its older sessions, clears the lock; prints only the account name
 python -m bioradar.ops retriage [--source S] [--since T] [--until T] [--limit N]
                                  asks the triage model about the observations no model judged (relevance
                                  null) and writes the answer to them (research/triage.retriage); real data"""
@@ -114,6 +117,18 @@ def import_accounts(argv) -> None:
     )
 
 
+def set_credential_command(argv) -> None:
+    from bioradar import set_credential
+
+    parser = argparse.ArgumentParser(prog="bioradar.ops set-credential")
+    parser.add_argument("account")
+    parser.add_argument(
+        "--must-change", action="store_true", help="the account must change it at the next sign-in"
+    )
+    arguments = parser.parse_args(argv)
+    set_credential.run(arguments.account, arguments.must_change)
+
+
 def retriage(argv) -> None:
     """Judge again, with the triage model, the observations of real data that no model judged (the old leads
     of a database from before leads were triaged among them), and print the counts as JSON. A call does at
@@ -144,6 +159,8 @@ if __name__ == "__main__":
         select_display(arguments)
     elif command == "import-accounts":
         import_accounts(arguments)
+    elif command == "set-credential":
+        set_credential_command(arguments)
     elif command == "retriage":
         retriage(arguments)
     else:
