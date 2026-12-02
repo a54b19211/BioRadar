@@ -92,3 +92,20 @@ def test_the_public_allow_list_has_the_three_new_routes_with_their_queries():
     assert allow["/api/judgments/panel"]["query"] == ["kind", "a", "b"]
     assert allow["/api/judgments/initial"]["query"] == ["kind", "a", "b", "answer"]
     assert "/api/judgments/progress" in allow and "methods" not in allow["/api/judgments/progress"]
+
+
+def test_teacher_only_sections_are_cut_for_a_student_and_same_drug_answers_pass_as_given(world, monkeypatch):
+    atlas, ids, people = world
+    _rig(atlas, monkeypatch)
+    secs = [{"key": "spelling", "trials_n": 3}, {"key": "r7", "teacher_only": True, "reason": "复方或多个药写在一起"}]
+    monkeypatch.setattr(atlas, "panel", lambda kind, a, b=None: {"kind": kind, "object": {"id": a}, "sections": secs}, raising=False)
+    seen = []
+    monkeypatch.setattr(atlas, "initial", lambda kind, a, b=None, answer=None: seen.append(answer) or {"has_initial": True, "pick": "same", "differs": answer != "same"}, raising=False)
+    a = people["甲同学"]
+    a.get("/api/judgments/pending")
+    q = {"kind": "country", "a": ORG}
+    assert [x["key"] for x in a.get("/api/judgments/panel", params=q).json()["sections"]] == ["spelling"]
+    assert [x["key"] for x in people["张老师"].get("/api/judgments/panel", params=q).json()["sections"]] == ["spelling", "r7"]
+    people["张老师"].get("/api/judgments/initial", params={"kind": "same_drug", "a": ORG, "b": "drug:x", "answer": "different"})
+    a.get("/api/judgments/initial", params={**q, "answer": "us"})
+    assert seen == ["different", "US"]

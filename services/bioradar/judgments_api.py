@@ -361,18 +361,23 @@ def _may_see(request: Request, kind: str, a: str, b: str | None):
 def get_panel(request: Request, kind: str = Query(pattern="^(country|same_drug|same_company|drug_link|not_drug_name)$"), a: str = Query(max_length=300),
               b: str | None = Query(None, max_length=300)):
     """The evidence a person sees before judging one item; no first guess in it."""
-    _may_see(request, kind, a, b)
-    return _call(atlas().panel, kind, a, b)
+    user = _may_see(request, kind, a, b)
+    got = _call(atlas().panel, kind, a, b)
+    if user.role == "student":  # the program's own reason (R7) is for the teacher; a student judges without it
+        got = {**got, "sections": [x for x in got.get("sections", []) if not x.get("teacher_only")]}
+    return got
 
 
 @read_router.get("/initial")
 def get_initial(request: Request, kind: str = Query(pattern="^(country|same_drug|same_company|drug_link|not_drug_name)$"), a: str = Query(max_length=300),
-                b: str | None = Query(None, max_length=300), answer: str | None = Query(None, min_length=2, max_length=2)):
+                b: str | None = Query(None, max_length=300), answer: str | None = Query(None, min_length=2, max_length=20)):
     """The program's first guess; a student gets it only with an answer (after choosing), and says so back as `shown`."""
     user = _may_see(request, kind, a, b)
     if user.role == "student" and not answer:
         raise HTTPException(422, "先选完再看程序的初判")
-    return {**_call(atlas().initial, kind, a, b, answer.upper() if answer else None), "shown": True}
+    if answer and kind == "country":
+        answer = answer.upper()
+    return {**_call(atlas().initial, kind, a, b, answer), "shown": True}
 
 
 @read_router.get("/progress")
