@@ -17,6 +17,7 @@ const teacher = computed(() => !!props.review);
 // 同药、认药的面板是 object / other + 按 key 的栏（见 面板接口-同药认药.md），没有 subject / items
 const isDrug = computed(() => props.row.kind === "same_drug" || props.row.kind === "drug_link");
 const isName = computed(() => props.row.kind === "not_drug_name"); // 是不是药名（R7）：面板按普通栏画，判断走药这一支
+const isRaw = computed(() => isDrug.value || isName.value); // 按 key 原样渲染的面板（同药、认药、药名）
 const isJudge = computed(() => isDrug.value || isName.value); // 用“同药、认药”这套判断控件的类别
 const drugSections = computed(() => (panel.value?.sections ?? []) as unknown as DrugSection[]);
 const subjectParts = computed(() => [panel.value?.object?.name ?? props.row.object.name, panel.value?.other?.name ?? props.row.other?.name ?? ""]);
@@ -236,14 +237,14 @@ const programText = computed(() => {
       </div>
       <div v-if="panel.rule" class="rule"><b>怎么算：</b>{{ panel.rule }}</div>
 
-      <template v-if="isDrug">
-        <p v-if="panel.ok === false" class="err">没有足够依据：这个写法没有出处，或候选里没有带资料卡的。</p>
+      <template v-if="isRaw">
+        <p v-if="isDrug && panel.ok === false" class="err">没有足够依据：这个写法没有出处，或候选里没有带资料卡的。</p>
         <template v-for="s in drugSections" :key="s.key">
           <PanelCompareTable v-if="s.key === 'compare'" :compare="s" :warning="drugSections.find((x) => x.key === 'sponsor_warning')" :a-name="subjectParts[0]" :b-name="subjectParts[1] ?? ''" />
-          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
+          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key) || (s.key === 'r7' && teacher)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
         </template>
       </template>
-      <PanelSection v-for="s in (isDrug ? [] : panel.sections.filter((x) => teacher || x.key !== 'r7'))" :key="s.key" :section="s" @open="onOpen" />
+      <PanelSection v-for="s in (isRaw ? [] : panel.sections.filter((x) => teacher || x.key !== 'r7'))" :key="s.key" :section="s" @open="onOpen" />
 
       <details v-if="panel.trials?.length" class="trials">
         <summary>它的试验（{{ panel.trials_n ?? panel.trials.length }} 个）</summary>

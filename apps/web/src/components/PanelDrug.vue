@@ -8,6 +8,7 @@ import CandidateCard from "./CandidateCard.vue";
 defineProps<{ section: DrugSection; pickedAnchor?: string; pickedLabel?: string; selectable?: boolean }>();
 const emit = defineEmits<{ (e: "choose", anchor: string): void }>();
 type Tr = { nct: string; sponsor?: string; conditions?: string[]; phase?: string[]; quote?: string };
+const R7: Record<string, string> = { unsure: "拿不准", is_drug: "是药名", not_drug: "不是药名" };
 const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr[]) : []);
 </script>
 
@@ -25,17 +26,40 @@ const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr
     </template>
 
     <template v-else-if="section.key === 'origin'">
-      <div v-if="section.empty || !section.origins?.length" class="box none">这一项没有资料。</div>
-      <div v-else class="box"><p v-for="o in section.origins" :key="o.ref" class="o">{{ o.text }}</p></div>
+      <div v-if="section.empty || (!section.origins?.length && !section.text)" class="box none">这一项没有资料。</div>
+      <div v-else class="box">
+        <p v-if="section.text" class="o">{{ section.text }}</p>
+        <p v-for="o in section.origins ?? []" :key="o.ref" class="o">{{ o.text }}</p>
+      </div>
+    </template>
+
+    <template v-else-if="section.key === 'r7'">
+      <div v-if="section.empty" class="box none">这一项没有资料。</div>
+      <div v-else class="box r7">
+        <p class="o">程序的结论：<b>{{ R7[section.verdict ?? ""] ?? section.verdict ?? "没有" }}</b></p>
+        <p v-if="section.reason" class="o">原因：{{ section.reason }}</p>
+        <p class="m">只给老师看，不给学生。</p>
+      </div>
     </template>
 
     <template v-else-if="section.key === 'spelling'">
       <div v-if="section.empty" class="box none">这一项没有资料。</div>
       <div v-else class="box">
         <p v-if="section.origin" class="o">{{ section.origin }}</p>
-        <p class="m">在 {{ section.trials_n ?? trialList(section).length }} 个试验里写作 {{ section.name }}</p>
+        <p class="m">写法：{{ section.name }}　出现在 {{ section.trials_n ?? trialList(section).length }} 个试验里</p>
         <div v-for="t in trialList(section)" :key="t.nct" class="tr">
           <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ t.phase.join("、") }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
+          <q v-if="t.quote" class="quote">{{ t.quote }}</q>
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="section.key === 'trials' && Array.isArray(section.trials)">
+      <div v-if="section.empty || !section.trials.length" class="box none">这一项没有资料。</div>
+      <div v-else class="box">
+        <p v-if="section.trials_n" class="m">共 {{ section.trials_n }} 个试验，下面是前 {{ section.trials.length }} 个</p>
+        <div v-for="t in trialList(section).slice(0, 5)" :key="t.nct" class="tr">
+          <code>{{ t.nct }}</code><span v-if="t.sponsor">　{{ t.sponsor }}</span>
           <q v-if="t.quote" class="quote">{{ t.quote }}</q>
         </div>
       </div>
