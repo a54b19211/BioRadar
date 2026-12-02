@@ -64,6 +64,14 @@ class DrugLinkBody(BaseModel):
     expect_claim_id: int | None = None
 
 
+class NotDrugNameBody(BaseModel):
+    """M69 R7: is this spelling a drug name at all. The answer is the choice (is_drug / not_drug / unsure / insufficient), not a field here."""
+
+    drug: str = Field(min_length=5, max_length=300)
+    note: str = Field(min_length=1, max_length=500)
+    expect_claim_id: int | None = None
+
+
 class RevokeBody(BaseModel):
     judgment_id: int = Field(ge=1)
     note: str = Field(min_length=1, max_length=500)
@@ -149,10 +157,12 @@ def post_revoke(body: RevokeBody, user=Depends(_require("reviewer"))):
     return {**out, "follow": follow}
 
 
-FIRST_BATCH_LAST_TIER = 1  # M69 first part: of the drug list only tier 0 (real drugs with a dose, over-revoked) and tier 1 (drugs on cards); the later tiers come with part two
-# What goes into a student's handout: a company's country, the same-drug pair, and a spelling to link to a drug (drug_link, M69).
-# "Is it a drug name" (not_drug_name) and same-company have no judgment a student can make and send here yet, so neither is handed out.
-STUDENT_KINDS = ("country", "same_drug", "drug_link")
+FIRST_BATCH_LAST_TIER = 3  # M69 part two: tiers 0-3 of the drug list (4 is the long tail); a row Atlas marks teacher_only is never handed to a student
+# What goes into a student's handout: a company's country, the same-drug pair, a spelling to link to a drug (drug_link) and "is it a drug name" (not_drug_name, R7).
+# Same-company has no judgment a student can make and send here yet, so it is not handed out.
+STUDENT_KINDS = ("country", "same_drug", "drug_link", "not_drug_name")
+R7_HANDOUT_ROWS = 1000  # of the (long) R7 list only the first rows Atlas ranks (by trial count) are taken: ranking all of them reads ten thousands of trials for nothing
+TEACHER_ONLY_LAST_TIER = 3
 OPEN_TARGET = 10  # a student has this many undecided ones at hand; the next are handed out as these are done
 
 
@@ -171,7 +181,17 @@ HALF = OPEN_TARGET // 2
 
 def _side(kind: str) -> str:
     """Two sides share what a student holds: the drug side (same-drug pairs and spellings to link) and the country side."""
-    return "drug" if kind in ("same_drug", "drug_link") else "country"
+    return "drug" if kind in ("same_drug", "drug_link", "not_drug_name") else "country"
+
+
+def _order(r: dict) -> int:
+    """Where a row of the drug side stands in the hand-out: the same-drug pair first, then the spellings to link tier 0 to 3, then R7 (it has no tier,
+    and a default of 0 would put all of it ahead of everything). A country row counts as 0 (it is on the other side, never compared with these)."""
+    if r["kind"] == "same_drug":
+        return -1
+    if r["kind"] == "not_drug_name":
+        return 9
+    return r.get("tier", 0) if r["kind"] == "drug_link" else 0
 
 
 def _top_up(a, user, ranked: list, mine: set, done: set) -> set:
@@ -186,7 +206,7 @@ def _top_up(a, user, ranked: list, mine: set, done: set) -> set:
     def pool(side: str | None) -> list:
         rows = [r for r in ranked if _row_key(r) not in mine and (side is None or _side(r["kind"]) == side)]
         if side in ("drug", None):  # stable: the importance order holds inside a tier; a country row has no tier and counts as 0
-            rows.sort(key=lambda r: r.get("tier", 0) if _side(r["kind"]) == "drug" else 0)
+            rows.sort(key=lambda r: _order(r) if _side(r["kind"]) == "drug" else 0)
         return [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": (r.get("other") or {}).get("id")} for r in rows][:300]
 
     for side in ("drug", "country"):
@@ -232,8 +252,44 @@ def _student_pending() -> dict:
             got = _call(a.judgments_pending, kind)
             _pending_cache[kind] = (now, got)
         counts = counts or got.get("counts", {})
-        rows += [r for r in got["rows"] if r["kind"] == kind]
+        got_rows = [r for r in got["rows"] if r["kind"] == kind]
+        rows += got_rows[:R7_HANDOUT_ROWS] if kind == "not_drug_name" else got_rows
     return {"counts": counts, "rows": rows}
+
+
+def _pending_of(kind: str) -> dict:
+    """One kind's whole list from Atlas, kept for PENDING_TTL seconds (shared by the student hand-out and the teacher's list)."""
+    hit = _pending_cache.get(kind)
+    if hit and PENDING_TTL and time.monotonic() - hit[0] < PENDING_TTL:
+        return hit[1]
+    got = _call(atlas().judgments_pending, kind)
+    _pending_cache[kind] = (time.monotonic(), got)
+    return got
+
+
+def _teacher_only_rows() -> list:
+    return [r for r in _pending_of("drug_link")["rows"] if r["kind"] == "drug_link" and r.get("teacher_only") and r.get("tier", 0) <= TEACHER_ONLY_LAST_TIER]
+
+
+def teacher_only_keys() -> set[str]:
+    """The spelling keys Atlas marks teacher_only (tiers up to TEACHER_ONLY_LAST_TIER): what a teacher may submit."""
+    return {_row_key(r) for r in _teacher_only_rows()}
+
+
+def _teacher_page(user, offset: int, limit: int) -> dict:
+    """A teacher's own list of the teacher-only spellings (development codes): the ones in tiers 0-3 that nobody of the group has sent in yet (waiting or approved),
+    ranked like the students', with the candidates. A teacher gets them through the same submit and approve as a student's, and another account approves."""
+    rows = _teacher_only_rows()
+    taken = {
+        judgment_key(r["kind"], r["object_id"], r.get("other_id"))
+        for r in _call(atlas().submissions, group_id=user.group_id if user.role == "teacher" else None)
+        if r.get("status") in ("pending_teacher", "approved")
+    }
+    rows = [r for r in rows if _row_key(r) not in taken]
+    ranked = judgments.ranked({"counts": {}, "rows": rows}, offset=0, limit=max(len(rows), 1))["rows"]
+    ranked.sort(key=_order)  # stable: the importance order holds inside a tier
+    shown = _with_candidates(atlas(), ranked[offset : offset + limit])
+    return {"counts": {"teacher_only": len(rows)}, "rows": shown, "next": offset + limit if offset + limit < len(ranked) else None}
 
 
 URL = re.compile(r"https?://[^\s)）]+")
@@ -259,7 +315,7 @@ def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     """What a student is given: only the ones handed to this student (each goes to two people at most), of the kinds a
     student can act on, and of the drug list the first four tiers only. No totals. Atlas decides who gets which one and
     skips those with no visible origin on either side."""
-    cands = [r for r in pending["rows"] if r["kind"] in STUDENT_KINDS and r.get("tier", 0) <= FIRST_BATCH_LAST_TIER]
+    cands = [r for r in pending["rows"] if r["kind"] in STUDENT_KINDS and r.get("tier", 0) <= FIRST_BATCH_LAST_TIER and not r.get("teacher_only")]
     # the whole list: a 500 cut here once dropped 51 countries and 159 spellings from what a student is handed
     ranked = judgments.ranked({**pending, "rows": cands}, offset=0, limit=max(len(cands), 1))["rows"]
     a = atlas()
@@ -274,7 +330,7 @@ def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
 @read_router.get("/pending")
 def get_pending(
     request: Request,
-    kind: str | None = Query(None, pattern="^(country|same_drug|not_drug_name|same_company)$"),
+    kind: str | None = Query(None, pattern="^(country|same_drug|not_drug_name|same_company|drug_link)$"),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
 ):
@@ -283,6 +339,8 @@ def get_pending(
     user = current_user(request)
     if user is not None and user.role == "student":
         return _student_page(_student_pending(), user, offset, limit)
+    if kind == "drug_link" and user is not None and user.role in ("teacher", "admin"):
+        return _teacher_page(user, offset, limit)
     got = _call(atlas().judgments_pending, kind)
     return judgments.ranked(got, offset=offset, limit=limit)
 
@@ -300,7 +358,7 @@ def _may_see(request: Request, kind: str, a: str, b: str | None):
 
 
 @read_router.get("/panel")
-def get_panel(request: Request, kind: str = Query(pattern="^(country|same_drug|same_company|drug_link)$"), a: str = Query(max_length=300),
+def get_panel(request: Request, kind: str = Query(pattern="^(country|same_drug|same_company|drug_link|not_drug_name)$"), a: str = Query(max_length=300),
               b: str | None = Query(None, max_length=300)):
     """The evidence a person sees before judging one item; no first guess in it."""
     _may_see(request, kind, a, b)
@@ -308,7 +366,7 @@ def get_panel(request: Request, kind: str = Query(pattern="^(country|same_drug|s
 
 
 @read_router.get("/initial")
-def get_initial(request: Request, kind: str = Query(pattern="^(country|same_drug|same_company|drug_link)$"), a: str = Query(max_length=300),
+def get_initial(request: Request, kind: str = Query(pattern="^(country|same_drug|same_company|drug_link|not_drug_name)$"), a: str = Query(max_length=300),
                 b: str | None = Query(None, max_length=300), answer: str | None = Query(None, min_length=2, max_length=2)):
     """The program's first guess; a student gets it only with an answer (after choosing), and says so back as `shown`."""
     user = _may_see(request, kind, a, b)

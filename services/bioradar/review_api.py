@@ -17,6 +17,7 @@ from bioradar.app import require, require_any
 router = APIRouter(prefix="/api")
 
 STUDENT = Depends(require_any("student"))
+STUDENT_OR_TEACHER = Depends(require_any("student", "teacher"))  # only for submit: a teacher sends in the teacher-only spellings (see submit)
 TEACHER = Depends(require_any("teacher", "admin"))  # a teacher sees only the own group; an admin sees all
 ID_KEYS = ("submitter", "decided_by", "labeler")
 STATUS = "^(pending_teacher|approved|rejected)$"
@@ -123,13 +124,13 @@ def _found(got):
 
 
 class Submit(BaseModel):
-    kind: Literal["country", "same_drug", "same_company", "drug_link"]
+    kind: Literal["country", "same_drug", "same_company", "drug_link", "not_drug_name"]
     payload: dict
     note: str = Field(min_length=1, max_length=500)
     expect_claim_id: int | None = None
     object_id: str | None = None  # optional: derived from the payload; a different one is refused
     other_id: str | None = None
-    choice: Literal["unsure", "not_drug", "none_of_these", "insufficient"] | None = None  # no yes/no: only the opinion is kept (none_of_these: a spelling that fits none of the candidates)
+    choice: Literal["unsure", "not_drug", "none_of_these", "insufficient", "is_drug"] | None = None  # no yes/no: only the opinion is kept (none_of_these: a spelling that fits none of the candidates)
     reason_code: str | None = Field(None, max_length=40)  # required with "same", one of the configured reasons
     seconds: int | None = Field(None, ge=0, le=86400)  # from opening the screen to sending
     source_opened: list[str] = Field(default_factory=list, max_length=30)  # the source links the person clicked
@@ -150,7 +151,12 @@ def _checked(body: Submit) -> tuple[dict, str, str | None]:
         "same_drug": (judgments_api.SameDrugBody, "drug_a", "drug_b"),
         "same_company": (judgments_api.SameCompanyBody, "org_a", "org_b"),
         "drug_link": (judgments_api.DrugLinkBody, "drug", None),
+        "not_drug_name": (judgments_api.NotDrugNameBody, "drug", None),
     }[body.kind]
+    if body.kind == "not_drug_name" and body.choice not in ("is_drug", "not_drug", "unsure", "insufficient"):
+        raise HTTPException(422, "这类要选：是药名、不是药名、拿不准或依据不够")
+    if body.choice == "is_drug" and body.kind != "not_drug_name":
+        raise HTTPException(422, "“是药名”只用于药名判断")
     try:
         parsed = model(**payload).model_dump()
     except ValueError as exc:
@@ -162,8 +168,11 @@ def _checked(body: Submit) -> tuple[dict, str, str | None]:
 
 
 @router.post("/judgments/submit")
-def submit(body: Submit, user: db.User = STUDENT):
+def submit(body: Submit, user: db.User = STUDENT_OR_TEACHER):
     payload, object_id, other_id = _checked(body)
+    if user.role == "teacher":  # no new write route: a teacher sends in only what Atlas marks teacher-only, and another account approves it
+        if body.kind != "drug_link" or judgments_api.judgment_key("drug_link", object_id, None) not in judgments_api.teacher_only_keys():
+            raise HTTPException(403, "老师只提交标为“只给老师”的研发代号")
     group = _own_group(user)
     return _call(
         _atlas().submission_create,
@@ -275,6 +284,8 @@ def _pending_row(sid: int, user: db.User) -> dict:
 @router.post("/judgments/group/{sid}/approve")
 def group_approve(sid: int, user: db.User = TEACHER):
     row = _pending_row(sid, user)
+    if row.get("submitter") == user.public_id:
+        raise HTTPException(403, "不能通过自己提交的这一条，请本组另一位老师或管理员来通过")
     out = _found(
         _call(_atlas().submission_decide, sid, "approve", {"decided_by": user.public_id}, user.public_id)
     )

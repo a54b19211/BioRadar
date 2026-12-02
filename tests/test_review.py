@@ -679,7 +679,7 @@ def test_a_student_is_handed_at_most_ten_open_ones_and_no_totals(world, monkeypa
     monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
     got = people["甲同学"].get("/api/judgments/pending").json()
     names = [r["object"]["name"] for r in got["rows"]]
-    assert names == [f"d{i}" for i in range(10)]  # the ten that matter most; drug_link tier 4 and not-a-drug-name never
+    assert names == [f"d{i}" for i in range(10)]  # the ten that matter most (same-drug pairs before the R7 row); drug_link tier 4 never
     assert (got["assigned"], got["done"], got["counts"]) == (10, 0, {})
     assert people["甲同学"].get("/api/judgments/pending").json()["assigned"] == 10  # asking again hands out nothing new
     claims = [c for c in atlas.calls if c[0] == "claim"]
@@ -693,7 +693,7 @@ def test_the_same_one_goes_to_two_students_at_most_and_a_done_one_makes_room(wor
     monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
     seen = {who: {r["object"]["name"] for r in people[who].get("/api/judgments/pending").json()["rows"]} for who in ("甲同学", "乙同学", "丙同学")}
     assert seen["甲同学"] == seen["乙同学"] == {f"d{i}" for i in range(10)}  # two people share the same ten
-    assert seen["丙同学"] == {f"d{i}" for i in range(10, 14)}  # the third gets what is left: nobody holds a third copy
+    assert seen["丙同学"] == {f"d{i}" for i in range(10, 14)} | {"n"}  # the third gets what is left (the R7 row comes last): nobody holds a third copy
     assert max(len(w) for w in atlas.assign.values()) == 2
     # 甲 submits one: that one is done, so one more is handed to 甲 (never one already held by two)
     people["甲同学"].post("/api/judgments/submit", json={"kind": "same_drug", "payload": {"drug_a": "drug:a0", "drug_b": "drug:b0", "verdict": "different"}, "note": "不是"})
@@ -839,7 +839,7 @@ def test_new_handouts_follow_the_halves_and_what_was_handed_out_stays(world, mon
     assert sum(n.startswith("d") for n in names) == 8 + 3 and sum(n.startswith("c") for n in names) == 2 + 3
 
 
-def test_only_country_same_drug_and_the_first_two_tiers_of_links_are_handed_to_a_student(world, monkeypatch):
+def test_country_same_drug_links_and_r7_are_handed_to_a_student_same_company_is_not(world, monkeypatch):
     atlas, ids, people = world
     rows = _mixed_rows(drugs=3, countries=3)["rows"]
     rows += [{"kind": "same_company", "object": {"id": "org:k1", "name": "k1"}, "other": {"id": "org:k2", "name": "k2"}, "reason": "r", "trials": 99, "ncts": ["NCT3"]}]
@@ -848,7 +848,7 @@ def test_only_country_same_drug_and_the_first_two_tiers_of_links_are_handed_to_a
     monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": rows}, raising=False)
     monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
     got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
-    assert got["assigned"] == 7 and _names(got) == ["c0", "c1", "c2", "d0", "d1", "d2", "l1"]  # spellings to link join the drug side (tier 0); nothing else is made up with
+    assert got["assigned"] == 10 and _names(got)[:7] == ["c0", "c1", "c2", "d0", "d1", "d2", "l1"] and sum(n.startswith("n") for n in _names(got)) == 3  # spellings to link join the drug side (tier 0); R7 rows make up the rest, after them
     assert {r["kind"] for r in people["张老师"].get("/api/judgments/pending?limit=200").json()["rows"]} >= {"same_company", "not_drug_name", "drug_link"}  # teachers see all
 
 
@@ -856,14 +856,22 @@ def _links(n, tier):
     return [{"kind": "drug_link", "object": {"id": f"drug:t{tier}x{i}", "name": f"t{tier}x{i}"}, "other": None, "reason": "r", "trials": 90 - i, "ncts": ["NCT9"], "tier": tier, "follow_n": 1} for i in range(n)]
 
 
-def test_m69_links_come_in_tier_order_with_candidates_and_only_tiers_zero_and_one(world, monkeypatch):
+def test_m69_links_come_in_tier_order_with_candidates_and_tiers_zero_to_three(world, monkeypatch):
     atlas, ids, people = world
     rows = _links(8, 1) + _links(8, 0) + _links(4, 2) + _links(4, 3) + _links(4, 4)
     monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": rows}, raising=False)
     monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
     got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
     names = sorted(r["object"]["name"] for r in got["rows"])
-    assert got["assigned"] == 10 and names == sorted([f"t0x{i}" for i in range(8)] + ["t1x0", "t1x1"])  # all of tier 0 first, then the best of tier 1; tiers 2, 3, 4 not yet
+    assert got["assigned"] == 10 and names == sorted([f"t0x{i}" for i in range(8)] + ["t1x0", "t1x1"])  # all of tier 0 first, then the best of tier 1''
+    # the tiers go on one after the other: 1 (rest), then 2, then 3; tier 4 never
+    every = set()
+    for i in range(6):
+        w = people["甲同学"]
+        for r in w.get("/api/judgments/pending?limit=50").json()["rows"]:
+            w.post("/api/judgments/submit", json={"kind": "drug_link", "payload": {"drug": r["object"]["id"]}, "note": "x", "choice": "unsure"})
+            every.add(r["object"]["name"])
+    assert {"t2x0", "t3x0"} <= every and not any(n.startswith("t4") for n in every)
     assert all(r["candidates"][0]["anchor"] == "skeleton:CHEMBL1" and r["follow_n"] == 2 for r in got["rows"])
     asked = [c[1] for c in atlas.calls if c[0] == "drug_links"][0]
     assert sorted(asked) == sorted(f"drug:{n}" for n in names)  # one call to Atlas for the page
@@ -915,4 +923,63 @@ def test_a_list_longer_than_atlas_cuts_still_hands_out_every_kind(world, monkeyp
     got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
     kinds = sorted({r["kind"] for r in got["rows"]})
     assert kinds == ["country", "drug_link"] and got["assigned"] == 10  # five of each; the list that is far past 2000 rows does not crowd them out
-    assert None not in asked and set(asked) == {"country", "same_drug", "drug_link"}
+    assert None not in asked and set(asked) == {"country", "same_drug", "drug_link", "not_drug_name"}
+
+
+# ---- M69 part two: teacher-only rows, R7 ---------------------------------------------------------------
+
+
+def _teacher_only(n, tier=2):
+    return [{**r, "teacher_only": True} for r in _links(n, tier)]
+
+
+def test_teacher_only_rows_never_reach_a_student(world, monkeypatch):
+    atlas, ids, people = world
+    rows = _links(3, 0) + [{**r, "object": {"id": f"drug:code{i}", "name": f"code{i}"}} for i, r in enumerate(_teacher_only(12, 1))]
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": [r for r in rows if kind in (None, r["kind"])]}, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    assert sorted(r["object"]["name"] for r in got["rows"]) == ["t0x0", "t0x1", "t0x2"]
+    kinds = {r["object"]["id"] for r in people["张老师"].get("/api/judgments/pending?kind=drug_link&limit=50").json()["rows"]}
+    assert kinds == {f"drug:code{i}" for i in range(12)}  # the teacher's list is those only
+
+
+def test_r7_rows_are_handed_to_students_after_every_link_and_a_student_can_submit_one(world, monkeypatch):
+    atlas, ids, people = world
+    r7 = [{"kind": "not_drug_name", "object": {"id": f"drug:n{i}", "name": f"n{i}"}, "other": None, "reason": "r", "trials": 99, "ncts": ["NCT4"]} for i in range(30)]
+    rows = _links(3, 3) + _links(2, 0) + r7
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": [r for r in rows if kind in (None, r["kind"])]}, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    names = [r["object"]["name"] for r in got["rows"]]
+    assert got["assigned"] == 10 and sum(n.startswith("t") for n in names) == 5 and sum(n.startswith("n") for n in names) == 5  # all five links first, R7 does not jump ahead
+    sub = {"kind": "not_drug_name", "payload": {"drug": "drug:n0"}, "note": "是药", "choice": "is_drug"}
+    assert people["甲同学"].post("/api/judgments/submit", json=sub).status_code == 200
+    sent = [c[1] for c in atlas.calls if c[0] == "create"][-1]
+    assert (sent["kind"], sent["object_id"], sent["choice"]) == ("not_drug_name", "drug:n0", "is_drug")
+    assert people["甲同学"].post("/api/judgments/submit", json={**sub, "choice": "not_drug", "reason_code": "arm"}).status_code == 200
+    assert people["甲同学"].post("/api/judgments/submit", json={**sub, "choice": None}).status_code == 422
+    assert people["甲同学"].post("/api/judgments/submit", json={**sub, "choice": "none_of_these"}).status_code == 422
+    assert people["甲同学"].post("/api/judgments/submit", json={"kind": "drug_link", "payload": {"drug": "drug:t0x0"}, "note": "x", "choice": "is_drug"}).status_code == 422
+
+
+def test_a_teacher_submits_a_teacher_only_row_and_cannot_approve_it_herself(world, monkeypatch):
+    atlas, ids, people = world
+    rows = [{**r, "object": {"id": f"drug:code{i}", "name": f"code{i}"}} for i, r in enumerate(_teacher_only(3, 2))] + _links(1, 0)
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": [r for r in rows if kind in (None, r["kind"])]}, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    t, other = people["张老师"], people["admin"]
+    mine = lambda: t.get("/api/judgments/pending?kind=drug_link&limit=50").json()  # noqa: E731
+    assert mine()["counts"] == {"teacher_only": 3}
+    link = {"kind": "drug_link", "payload": {"drug": "drug:code0", "anchor": "skeleton:CHEMBL1"}, "note": "代号对上", "reason_code": "salt_form"}
+    assert t.post("/api/judgments/submit", json=link).status_code == 200
+    assert [c[1]["submitter"] for c in atlas.calls if c[0] == "create"][-1] == ids["张老师"][0]
+    assert mine()["counts"] == {"teacher_only": 2}  # sent in: off her list
+    # a row that is not teacher-only, or another kind, is not for a teacher to send
+    assert t.post("/api/judgments/submit", json={**link, "payload": {"drug": "drug:t0x0", "anchor": "skeleton:CHEMBL1"}}).status_code == 403
+    assert t.post("/api/judgments/submit", json=COUNTRY).status_code == 403
+    sid = atlas.subs[-1]["id"]
+    assert t.post(f"/api/judgments/group/{sid}/approve").status_code == 403  # not her own
+    assert atlas.subs[-1]["status"] == "pending_teacher"
+    assert other.post(f"/api/judgments/group/{sid}/approve").status_code == 200  # an admin (or another teacher of the group) can
+    assert atlas.subs[-1]["status"] == "approved" and atlas.subs[-1]["decided_by"] == ids["admin"][0]
