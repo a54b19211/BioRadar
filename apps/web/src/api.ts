@@ -895,11 +895,13 @@ export interface ProductRow {
   address?: string;
   site?: string;
   link?: "已连上" | "缺关联";
+  origin: string; // 来路五档的中文档名：人核过 / 授权数据 / 官方栏目原样 / 公开库收录 / 模型或规则判定（只是候选）
+  skeleton?: string | null; // 骨架内 / 骨架外 / 还没认准，不知在不在底图
   ref?: string;
   linked_name?: string;
   basis?: string;
   reason?: string;
-  candidates?: { ref: string; name: string; found_by?: string; state?: string }[];
+  candidates?: { ref: string; name: string; found_by?: string; state?: string; origin?: string; skeleton?: string | null }[];
 }
 export interface ProductProfile {
   function: string;
@@ -909,8 +911,8 @@ export interface ProductProfile {
   statement_detail: string;
   total: Record<string, number> | null;
   rows: ProductRow[];
-  clues: { text: string; ref: string; nature: "线索"; note: string }[];
-  slots: { direction: string; slots: { name: string; value: string; source: ProductSource | null }[] }[];
+  clues: { text: string; ref: string; nature: "线索"; note: string; origin: string }[];
+  slots: { direction: string; slots: { name: string; value: string; source: ProductSource | null; origin: string | null }[] }[];
   approval_no: string;
   country: string;
 }
@@ -931,8 +933,10 @@ export interface IngredientProducts {
     combo: boolean;
     nature: "事实";
     source: ProductSource;
+    origin: string;
   }[];
-  clues: { ref: string; name: string; approval_no: string; written: string; text: string; nature: "线索"; note: string }[];
+  skeleton?: string | null;
+  clues: { ref: string; name: string; approval_no: string; written: string; text: string; nature: "线索"; note: string; origin: string }[];
   refused?: string;
 }
 export const searchObjects = (q: string) =>

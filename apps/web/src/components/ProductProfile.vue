@@ -57,6 +57,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
       <el-table-column prop="section" label="类" width="70" />
       <el-table-column prop="label" label="说的是什么" width="170" />
       <el-table-column prop="text" label="原件写的" min-width="240" />
+      <el-table-column prop="origin" label="来路" width="120" />
       <el-table-column label="出处" min-width="230">
         <template #default="{ row }"><SourceCell :s="row.source" /></template>
       </el-table-column>
@@ -72,17 +73,19 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
           <template v-if="row.link === '已连上'">
             <el-tag size="small" type="success">已连上</el-tag>
             <router-link :to="to(row.ref)">{{ row.linked_name }}</router-link>（原件写：{{ row.text }}）
+            <el-tag v-if="row.skeleton" size="small" effect="plain">{{ row.skeleton }}</el-tag>
             <div class="muted">{{ row.basis }}</div>
           </template>
           <template v-else>
             <el-tag size="small" type="warning">缺关联</el-tag>
             <span>{{ row.reason }}</span>
             <div v-for="c in row.candidates ?? []" :key="c.ref" class="muted">
-              候选：<router-link :to="to(c.ref)">{{ c.name }}</router-link>（原件写：{{ row.text }}），待人核<span v-if="c.found_by">；怎么找到的：{{ c.found_by }}</span><span v-if="c.state">；{{ c.state }}</span>
+              候选：<router-link :to="to(c.ref)">{{ c.name }}</router-link>（原件写：{{ row.text }}），待人核<span v-if="c.found_by">；怎么找到的：{{ c.found_by }}</span><span v-if="c.state">；{{ c.state }}</span><span v-if="c.skeleton">；{{ c.skeleton }}</span>
             </div>
           </template>
         </template>
       </el-table-column>
+      <el-table-column prop="origin" label="来路" width="120" />
       <el-table-column label="生效起止" width="150"><template #default="{ row }">{{ valid(row) }}</template></el-table-column>
       <el-table-column label="出处" min-width="200"><template #default="{ row }"><SourceCell :s="row.source" /></template></el-table-column>
     </el-table>
@@ -92,6 +95,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
     <el-table v-else :data="holders" size="small">
       <el-table-column prop="text" label="名称（原件写的）" min-width="240" />
       <el-table-column prop="company" label="公司" width="110" />
+      <el-table-column prop="origin" label="来路" width="120" />
       <el-table-column label="生效起止" width="150"><template #default="{ row }">{{ valid(row) }}</template></el-table-column>
       <el-table-column label="出处" min-width="200"><template #default="{ row }"><SourceCell :s="row.source" /></template></el-table-column>
     </el-table>
@@ -103,6 +107,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
       <el-table-column prop="address" label="地址" width="90" />
       <el-table-column prop="site" label="厂区" width="70" />
       <el-table-column prop="company" label="公司" width="110" />
+      <el-table-column prop="origin" label="来路" width="120" />
       <el-table-column label="生效起止" width="150"><template #default="{ row }">{{ valid(row) }}</template></el-table-column>
       <el-table-column label="出处" min-width="200"><template #default="{ row }"><SourceCell :s="row.source" /></template></el-table-column>
     </el-table>
@@ -111,7 +116,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
     <template v-if="p.clues.length">
       <h3>可能相关，待核对（不算进上面的数）</h3>
       <div v-for="c in p.clues" :key="c.ref" class="linkrow">
-        <el-tag size="small" type="info" effect="plain">线索</el-tag>
+        <el-tag size="small" type="info" effect="plain">线索 · {{ c.origin }}</el-tag>
         <router-link :to="to(c.ref)">{{ c.text }}</router-link>
       </div>
     </template>
@@ -121,6 +126,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
       <el-table-column prop="direction" label="方向" width="100" />
       <el-table-column prop="name" label="槽位" width="160" />
       <el-table-column prop="value" label="原件写的" min-width="160" />
+      <el-table-column prop="origin" label="来路" width="120" />
       <el-table-column label="出处" min-width="230"><template #default="{ row }"><SourceCell :s="row.source" /></template></el-table-column>
     </el-table>
     <p class="muted">

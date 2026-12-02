@@ -202,6 +202,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             <template #default="{ row }"><router-link :to="`/object/${encodeURIComponent(row.ref)}`">{{ row.name }}</router-link><span v-if="row.combo" class="muted">（复方）</span></template>
           </el-table-column>
           <el-table-column prop="approval_no" label="批准文号" width="160" />
+          <el-table-column prop="origin" label="来路" width="110" />
           <el-table-column prop="dosage_form" label="剂型" width="80" />
           <el-table-column prop="strength" label="规格" width="140" />
           <el-table-column label="上市许可持有人" min-width="170"><template #default="{ row }">{{ row.holders.join("、") || "原件没写" }}</template></el-table-column>
@@ -211,7 +212,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
           </el-table-column>
         </el-table>
         <div v-for="c in page.products.clues" :key="c.ref" class="linkrow">
-          <el-tag size="small" type="info" effect="plain">线索：可能相关，待核对</el-tag>
+          <el-tag size="small" type="info" effect="plain">线索：可能相关，待核对 · {{ c.origin }}</el-tag>
           <router-link :to="`/object/${encodeURIComponent(c.ref)}`">{{ c.text }}</router-link>
         </div>
         <p class="muted">合计：剂型 {{ page.products.total?.["剂型"] }} 种；持有人 {{ page.products.total?.["上市许可持有人"] }} 家；生产企业 {{ page.products.total?.["生产企业"] }} 家（按原件写的名字数，公司未认准）。</p>
