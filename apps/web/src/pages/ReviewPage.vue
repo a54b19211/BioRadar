@@ -46,7 +46,7 @@ async function loadAll() {
     const [q, d, p] = await Promise.all([getGroupSubmissions({ status: "pending_teacher" }), getDisputes(), getPeople()]);
     queue.value = q.rows;
     disputes.value = d.rows;
-    people.value = p.rows;
+    people.value = p.people;
   } catch (e) {
     fail(e);
   } finally {
@@ -84,12 +84,13 @@ async function reject() {
   rejecting.value = false;
   await act(() => rejectSubmission(id, reason.value.trim()), "已驳回，学生能看到你的理由。");
 }
+const mine = (row: LabelRow) => row.answers.find((a) => a.labeler === person.value?.id);
 const decide = (r: LabelRow, a: LabelAnswer) => act(() => decideLabel(r.item_id, a), "已定。");
 
 async function openPerson(p: PersonRow) {
   person.value = p;
   try {
-    const [s, l] = await Promise.all([getGroupSubmissions({ by: p.public_id }), getGroupLabels({ labeler: p.public_id })]);
+    const [s, l] = await Promise.all([getGroupSubmissions({ by: p.id }), getGroupLabels({ labeler: p.id })]);
     theirSubs.value = s.rows;
     theirLabels.value = l.rows;
   } catch (e) {
@@ -110,9 +111,9 @@ onMounted(loadAll);
         <div class="muted" style="margin-bottom: 6px">本组每人</div>
         <div
           v-for="p in people"
-          :key="p.public_id"
+          :key="p.id"
           class="person"
-          :class="{ on: person?.public_id === p.public_id }"
+          :class="{ on: person?.id === p.id }"
           @click="openPerson(p)"
         >
           <strong>{{ p.name }}</strong>
@@ -147,13 +148,13 @@ onMounted(loadAll);
               <template #default="{ row }">{{ row.a.name }} ／ {{ row.b.name }}</template>
             </el-table-column>
             <el-table-column label="他选的" width="120">
-              <template #default="{ row }">{{ ANSWER[row.answers.find((a: LabelRow['answers'][number]) => a.public_id === person!.public_id)?.answer ?? ""] ?? "" }}</template>
+              <template #default="{ row }">{{ ANSWER[mine(row)?.answer ?? ""] ?? "" }}</template>
             </el-table-column>
             <el-table-column label="两人一致" width="90">
               <template #default="{ row }">{{ row.agree == null ? "等另一人" : row.agree ? "一致" : "不一致" }}</template>
             </el-table-column>
             <el-table-column label="已知答案" width="90">
-              <template #default="{ row }">{{ row.correct == null ? "—" : row.correct ? "对" : "错" }}</template>
+              <template #default="{ row }">{{ mine(row)?.correct == null ? "—" : mine(row)?.correct ? "对" : "错" }}</template>
             </el-table-column>
           </el-table>
         </template>
@@ -169,7 +170,7 @@ onMounted(loadAll);
             <el-card v-else-if="cur" shadow="never">
               <p class="muted">还有 {{ queue.length }} 条　{{ KIND[cur.kind] }}</p>
               <p>
-                <strong>{{ cur.submitter.name }}</strong>　{{ cur.submitted_at.slice(0, 10) }}　判了：
+                <strong>{{ cur.submitter_name ?? cur.submitter }}</strong>　{{ cur.submitted_at.slice(0, 10) }}　判了：
                 <el-tag>{{ verdictText(cur) }}</el-tag>
               </p>
               <p class="pair">
@@ -178,7 +179,7 @@ onMounted(loadAll);
               </p>
               <p>备注：{{ cur.note }}</p>
               <p v-if="cur.object_state" class="muted">对象现状：{{ cur.object_state }}</p>
-              <p class="muted">影响 {{ cur.impact.trials }} 个试验<span v-if="cur.impact.cards != null">，{{ cur.impact.cards }} 张卡</span></p>
+              <p v-if="cur.impact" class="muted">影响 {{ cur.impact.trials }} 个试验<span v-if="cur.impact.cards != null">，{{ cur.impact.cards }} 张卡</span></p>
               <el-alert v-if="cur.stale" type="warning" show-icon :closable="false" title="对象已被别人改过，通过会失败，请驳回让学生重提。" style="margin-bottom: 12px" />
               <el-button type="primary" :loading="busy" :disabled="cur.stale" @click="approve">通过</el-button>
               <el-button :disabled="busy" @click="askReject">驳回</el-button>
@@ -189,8 +190,8 @@ onMounted(loadAll);
             <el-empty v-if="!disputes.length && !loading" description="没有待定的分歧" />
             <el-card v-for="r in disputes" :key="r.item_id" shadow="never" style="margin-bottom: 12px">
               <p class="pair">{{ r.a.name }} ／ {{ r.b.name }}</p>
-              <p v-for="a in r.answers" :key="a.public_id" class="muted">
-                {{ a.name }}：{{ ANSWER[a.answer] }}<span v-if="a.note">（{{ a.note }}）</span>
+              <p v-for="a in r.answers" :key="a.labeler" class="muted">
+                {{ a.labeler_name ?? a.labeler }}：{{ ANSWER[a.answer] }}<span v-if="a.note">（{{ a.note }}）</span>
               </p>
               <el-button type="primary" size="small" :disabled="busy" @click="decide(r, 'same')">定为：是同一个</el-button>
               <el-button size="small" :disabled="busy" @click="decide(r, 'different')">定为：不是</el-button>

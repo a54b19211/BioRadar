@@ -512,3 +512,82 @@ def test_import_run_twice_changes_nothing_and_a_bad_list_makes_nothing(tmp_path,
 def test_import_accepts_a_list_without_a_header_line(tmp_path):
     done = accounts_import.import_accounts(write_list(tmp_path, ROWS[:2], header=False), tmp_path / "v")
     assert (done["made"], done["kept"], done["groups_made"]) == (2, 0, 1)
+
+
+# ---- the shapes Atlas really has (a41f0a1): group as text, rows with object ids, label rows with answers -----------
+
+
+def test_the_adapter_sends_the_group_as_text_and_no_account_header():
+    import httpx
+
+    from bioradar.adapters.atlas import Atlas
+    from bioradar.config import Settings
+
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, request.url.path, dict(request.url.params), request.content, request.headers))
+        return httpx.Response(200, json={"count": 0, "rows": []})
+
+    atlas = Atlas(Settings(), client=httpx.Client(base_url="http://atlas", transport=httpx.MockTransport(handler)))
+    atlas.submission_create({"kind": "country", "group_id": 3, "submitter": "u7f3a21"}, "u7f3a21")
+    atlas.submissions(group_id=3, submitter="u7f3a21", status=None)
+    atlas.label_next("u7f3a21", 3)
+    atlas.label_answer(7, {"labeler": "u7f3a21", "group_id": 3, "answer": "same", "note": ""}, "u7f3a21")
+    atlas.labels(group_id=3, labeler=None)
+    atlas.label_disputes(None)
+    assert json.loads(seen[0][3])["group_id"] == "g3" and seen[1][2]["group_id"] == "g3"
+    assert seen[2][2] == {"labeler": "u7f3a21", "group_id": "g3"}
+    assert json.loads(seen[3][3])["group_id"] == "g3" and seen[4][2] == {"group_id": "g3"}
+    assert seen[5][2] == {}
+    assert all("x-admin-user" not in s[4] for s in seen)
+
+
+def test_submission_rows_carry_object_names_and_hide_internal_numbers(world, monkeypatch):
+    atlas, ids, people = world
+    atlas.object_page = lambda ref, *a: {"name": "名称-" + ref[-4:]}
+    people["甲同学"].post("/api/judgments/submit", json=SAME_DRUG)
+    for who in ("甲同学", "张老师"):
+        url = "/api/judgments/mine" if who == "甲同学" else "/api/judgments/group/submissions"
+        row = people[who].get(url).json()["rows"][0]
+        assert row["object"] == {"id": "drug:inn:aaaa", "name": "名称-aaaa"}
+        assert row["other"] == {"id": "drug:inn:bbbb", "name": "名称-bbbb"}
+        assert row["verdict"] == "same" and row["submitter"] == ids["甲同学"][0]
+        assert not {"group_id", "judgment_id", "expect_claim_id", "payload"} & set(row)
+
+
+def test_label_next_without_a_question_and_label_rows_without_group_numbers(world):
+    atlas, ids, people = world
+    atlas.label_next = lambda labeler, group_id: {"item_id": None, "a": None, "b": None, "remaining": 0}
+    assert people["甲同学"].get("/api/labels/next").json() == {"item_id": None, "done": True}
+    atlas.label_next = lambda labeler, group_id: {
+        "item_id": 7, "a": {"name": "x"}, "b": {"name": "y"}, "remaining": 3, "known_answer": "same"
+    }
+    got = people["甲同学"].get("/api/labels/next").json()
+    assert got == {"item_id": 7, "a": {"name": "x"}, "b": {"name": "y"}, "remaining": 3}
+    atlas.labels = lambda **p: [
+        {
+            "item_id": 7, "agree": False, "known_answer": "same",
+            "answers": [{"labeler": ids["甲同学"][0], "group_id": "g1", "answer": "same", "correct": True}],
+            "decision": {"decided_by": ids["张老师"][0], "answer": "same"},
+        }
+    ]
+    row = people["张老师"].get("/api/labels/group").json()["rows"][0]
+    assert row["answers"][0] == {"labeler": ids["甲同学"][0], "answer": "same", "correct": True, "labeler_name": "甲同学"}
+    assert row["decision"]["decided_by_name"] == "张老师"
+    assert people["甲同学"].get("/api/labels/group").status_code == 403
+
+
+def test_a_country_approval_starts_the_follow_up_from_atlas_delta(world, monkeypatch):
+    from bioradar import judgments
+
+    atlas, ids, people = world
+    started = []
+    monkeypatch.setattr(judgments, "start_follow", lambda jid, obj, ncts: started.append((jid, obj, ncts)))
+    people["甲同学"].post("/api/judgments/submit", json=COUNTRY)
+    atlas.submission_decide = lambda sid, verdict, body, by: {
+        "ok": True, "id": sid, "status": "approved", "judgment_id": 55,
+        "affected": {"trials": ["NCT1"], "trials_n": 1, "china_orgs_delta": 1},
+    }
+    got = people["张老师"].post("/api/judgments/group/1/approve").json()
+    assert got["follow"] == {"state": "running"} and started == [(55, "org:registry_name:x", ["NCT1"])]

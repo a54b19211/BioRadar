@@ -948,14 +948,14 @@ export interface MineRow {
   reject_reason: string | null;
 }
 export interface GroupSubmission extends MineRow {
-  submitter: { public_id: string; name: string };
-  decided_by_name?: string | null;
-  object_state?: string; // 对象现状，雷达给的一句话
-  impact: { trials: number; cards?: number };
-  stale?: boolean; // 对象已被别人改过：通过会 409，请驳回让学生重提
+  submitter: string; // public_id；显示用 submitter_name
+  submitter_name: string | null;
+  object_state?: string; // 雷达目前不给；有就显示
+  impact?: { trials: number; cards?: number }; // 同上
+  stale?: boolean; // 同上
 }
 export interface PersonRow {
-  public_id: string;
+  id: string; // public_id
   name: string;
   submitted: number;
   approved: number;
@@ -963,8 +963,12 @@ export interface PersonRow {
   labeled: number;
   last_at: string | null;
 }
-export const submitJudgment = (body: SubmitBody) =>
-  request<{ id: number; status: SubmissionStatus }>("POST", "/api/judgments/submit", body);
+// 雷达要 {kind, payload, note}：内容字段放进 payload（备注由雷达并进去）。
+export const submitJudgment = (body: SubmitBody) => {
+  const { kind, note, ...rest } = body;
+  const payload = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== ""));
+  return request<{ id: number; status: SubmissionStatus }>("POST", "/api/judgments/submit", { kind, note, payload });
+};
 export const getMine = () => request<{ rows: MineRow[] }>("GET", "/api/judgments/mine");
 const q = (o: Record<string, string | undefined>) => {
   const p = Object.entries(o).filter(([, v]) => v);
@@ -975,12 +979,12 @@ export const getGroupSubmissions = (o: { status?: string; by?: string; group?: s
 export const approveSubmission = (sid: number) => request<{ ok: boolean }>("POST", `/api/judgments/group/${sid}/approve`, {});
 export const rejectSubmission = (sid: number, reason: string) =>
   request<{ ok: boolean }>("POST", `/api/judgments/group/${sid}/reject`, { reason });
-export const getPeople = (group?: string) => request<{ rows: PersonRow[] }>("GET", `/api/judgments/group/people${q({ group })}`);
+export const getPeople = (group?: string) => request<{ people: PersonRow[] }>("GET", `/api/judgments/group/people${q({ group })}`);
 
 export type LabelAnswer = "same" | "different" | "unsure";
 export interface LabelSide {
   name: string;
-  sub?: string | null; // 一句补充：类型、别名、所属等，雷达给什么显示什么
+  kind?: string | null; // 对象册给的类型，没有就不显示
 }
 export interface LabelItem {
   item_id: number | null; // null = 没有题了
@@ -992,10 +996,11 @@ export interface LabelRow {
   item_id: number;
   a: LabelSide;
   b: LabelSide;
-  answers: { public_id: string; name: string; answer: LabelAnswer; note: string; at: string }[];
+  answers: { labeler: string; labeler_name: string | null; answer: LabelAnswer; note: string; labeled_at: string; correct?: boolean }[];
   agree: boolean | null;
-  decided: LabelAnswer | null;
-  correct?: boolean | null;
+  disputed: boolean;
+  decision: { decided_by_name: string | null; answer: LabelAnswer; decided_at: string } | null;
+  known_answer?: LabelAnswer; // 只有老师和管理员的接口会带
 }
 export const getNextLabel = () => request<LabelItem>("GET", "/api/labels/next");
 export const postLabel = (item_id: number, answer: LabelAnswer, note: string) =>

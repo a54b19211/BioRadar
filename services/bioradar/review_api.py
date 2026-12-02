@@ -64,6 +64,47 @@ def _named(value, names):
     return value
 
 
+HIDDEN = ("group_id", "judgment_id", "expect_claim_id", "payload")  # nothing a reader needs; the rest stay
+
+
+def _object_name(ref: str) -> str:
+    """The object's name from its page (cached by the object page); the number itself when Atlas cannot say."""
+    from bioradar import object_page_api
+
+    try:
+        got = object_page_api._cached(("p", ref, None, None, None), lambda: _atlas().object_page(ref, None, None, None))
+        return (got or {}).get("name") or ref
+    except Exception:  # noqa: BLE001 -- a name that cannot be fetched must not stop the list
+        return ref
+
+
+def _shaped(rows: list) -> list:
+    """Submission rows as the page reads them: object / other with names, and the verdict (country: the answer)."""
+    names: dict[str, str] = {}
+    out = []
+    for row in rows:
+        row = dict(row)
+        payload = row.get("payload") or {}
+        for key, ref in (("object", row.get("object_id")), ("other", row.get("other_id"))):
+            row[key] = None if not ref else {"id": ref, "name": names.setdefault(ref, _object_name(ref))}
+        row["verdict"] = payload.get("verdict") or ("country" if row.get("kind") == "country" else None)
+        row["country"] = payload.get("country")
+        for key in HIDDEN:
+            row.pop(key, None)
+        out.append(row)
+    return out
+
+
+def _label_rows(rows: list) -> list:
+    """Label rows for the teacher: the answers without the group number; the known answer stays (teachers only)."""
+    out = []
+    for row in rows:
+        row = dict(row)
+        row["answers"] = [{k: v for k, v in a.items() if k != "group_id"} for a in row.get("answers") or []]
+        out.append(row)
+    return out
+
+
 def _found(got):
     if got is None:
         raise HTTPException(404, "没有这一条")
@@ -124,13 +165,15 @@ def submit(body: Submit, user: db.User = STUDENT):
 @router.get("/judgments/mine")
 def mine(status: str | None = Query(None, pattern=STATUS), user: db.User = STUDENT):
     rows = _call(_atlas().submissions, group_id=_own_group(user), submitter=user.public_id, status=status)
-    return {"rows": _named(rows, _names())}
+    return {"rows": _shaped(rows)}  # a student's own list: account numbers only, no names
 
 
 @router.get("/labels/next")
 def label_next(user: db.User = STUDENT):
     got = _call(_atlas().label_next, user.public_id, _own_group(user))
-    return got or {"item_id": None, "done": True}
+    if not got or got.get("item_id") is None:
+        return {"item_id": None, "done": True}
+    return {k: got[k] for k in ("item_id", "a", "b", "remaining") if k in got}  # never a known answer or another's
 
 
 class Answer(BaseModel):
@@ -174,7 +217,7 @@ def group_submissions(
     user: db.User = TEACHER,
 ):
     rows = _call(_atlas().submissions, group_id=_scope(user, group), submitter=by, status=status)
-    return {"rows": _named(rows, _names())}
+    return {"rows": _named(_shaped(rows), _names())}
 
 
 class Reject(BaseModel):
@@ -186,12 +229,8 @@ def _after_approve(row: dict, out):
     out = out if isinstance(out, dict) else {}
     affected, before, after = out.get("affected") or {}, out.get("before") or {}, out.get("after") or {}
     kind = row.get("kind", "")
-    if (
-        out.get("judgment_id")
-        and kind == "country"
-        and before.get("china") != after.get("china")
-        and affected.get("trials_n")
-    ):
+    changed = bool(affected.get("china_orgs_delta")) or before.get("china") != after.get("china")  # Atlas gives the delta
+    if out.get("judgment_id") and kind == "country" and changed and affected.get("trials_n"):
         judgments.start_follow(out["judgment_id"], row["object_id"], affected["trials"])
         return {**out, "follow": {"state": "running"}}
     if out.get("judgment_id"):
@@ -266,12 +305,13 @@ def labels_group(
     labeler: str | None = Query(None, pattern=PUBLIC_ID),
     user: db.User = TEACHER,
 ):
-    return {"rows": _named(_call(_atlas().labels, group_id=_scope(user, group), labeler=labeler), _names())}
+    rows = _call(_atlas().labels, group_id=_scope(user, group), labeler=labeler)
+    return {"rows": _named(_label_rows(rows), _names())}
 
 
 @router.get("/labels/disputes")
 def labels_disputes(group: int | None = Query(None, ge=1), user: db.User = TEACHER):
-    return {"rows": _named(_call(_atlas().label_disputes, _scope(user, group)), _names())}
+    return {"rows": _named(_label_rows(_call(_atlas().label_disputes, _scope(user, group))), _names())}
 
 
 class Decide(BaseModel):

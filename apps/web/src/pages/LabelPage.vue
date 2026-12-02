@@ -53,12 +53,12 @@ onMounted(next);
       <div class="pair">
         <el-card shadow="never" class="side">
           <div class="name">{{ item.a?.name }}</div>
-          <div v-if="item.a?.sub" class="muted">{{ item.a.sub }}</div>
+          <div v-if="item.a?.kind" class="muted">{{ item.a.kind }}</div>
         </el-card>
         <div class="vs">？</div>
         <el-card shadow="never" class="side">
           <div class="name">{{ item.b?.name }}</div>
-          <div v-if="item.b?.sub" class="muted">{{ item.b.sub }}</div>
+          <div v-if="item.b?.kind" class="muted">{{ item.b.kind }}</div>
         </el-card>
       </div>
       <div class="buttons">

@@ -130,33 +130,39 @@ class Atlas:
 
     # ---- public review (Atlas keeps submissions and labels; people are only ever account numbers, public_id) ----
 
-    def _by(self, who):
-        return {"X-Admin-User": who}
+    @staticmethod
+    def _g(group_id):
+        """Atlas wants the group as text of 2-40 letters/digits: the radar's number 3 goes over as g3."""
+        return None if group_id is None else f"g{int(group_id)}"
 
     def submission_create(self, body, by):
-        return self._call("POST", "/api/judgments/submissions", json=body, headers=self._by(by))
+        body = {**body, "group_id": self._g(body["group_id"])}
+        return self._call("POST", "/api/judgments/submissions", json=body)
 
     def submissions(self, **params):
         """GET /api/judgments/submissions?group_id=&submitter=&status=: {rows: [...]} or a bare list."""
+        params = {**params, "group_id": self._g(params.get("group_id"))}
         got = self._call("GET", "/api/judgments/submissions", params={k: v for k, v in params.items() if v is not None})
         return got.get("rows", []) if isinstance(got, dict) else (got or [])
 
     def submission_decide(self, sid, verdict, body, by):
-        return self._call("POST", f"/api/judgments/submissions/{int(sid)}/{verdict}", json=body, headers=self._by(by))
+        return self._call("POST", f"/api/judgments/submissions/{int(sid)}/{verdict}", json=body)
 
     def label_next(self, labeler, group_id):
-        return self._call("GET", "/api/labels/next", params={"labeler": labeler, "group_id": group_id})
+        return self._call("GET", "/api/labels/next", params={"labeler": labeler, "group_id": self._g(group_id)})
 
     def label_answer(self, item_id, body, by):
-        return self._call("POST", f"/api/labels/{int(item_id)}", json=body, headers=self._by(by))
+        body = {**body, "group_id": self._g(body["group_id"])}
+        return self._call("POST", f"/api/labels/{int(item_id)}", json=body)
 
     def labels(self, **params):
+        params = {**params, "group_id": self._g(params.get("group_id"))}
         got = self._call("GET", "/api/labels", params={k: v for k, v in params.items() if v is not None})
         return got.get("rows", []) if isinstance(got, dict) else (got or [])
 
     def label_disputes(self, group_id):
-        got = self._call("GET", "/api/labels/disputes", params={"group_id": group_id} if group_id is not None else None)
+        got = self._call("GET", "/api/labels/disputes", params={"group_id": self._g(group_id)} if group_id is not None else None)
         return got.get("rows", []) if isinstance(got, dict) else (got or [])
 
     def label_decide(self, item_id, body, by):
-        return self._call("POST", f"/api/labels/{int(item_id)}/decide", json=body, headers=self._by(by))
+        return self._call("POST", f"/api/labels/{int(item_id)}/decide", json=body)
