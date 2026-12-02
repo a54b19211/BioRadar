@@ -28,6 +28,26 @@ body {
   color: #fff;
   font-weight: 600;
 }
+#app > header a {
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  #app > header {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 6px 14px;
+    padding: 8px 12px;
+  }
+  #app > header nav {
+    order: 3;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  main {
+    padding: 12px;
+  }
+}
 main {
   max-width: 1200px;
   margin: 0 auto;

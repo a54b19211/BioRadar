@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 学生的等人核（审核页改版）：顶部进度和四个分类，左边卡片，右边固定的判断栏。
 // 国别用新判断栏（JudgePanel）；同药、认药的新栏在第二步，先沿用判断框。
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { getMine, getPending, getProgress, type MineRow, type PendingRow, type Progress } from "../api";
 import JudgeCard from "./JudgeCard.vue";
 import JudgeDialog from "./JudgeDialog.vue";
@@ -19,6 +19,17 @@ const error = ref("");
 const notice = ref("");
 const sel = ref<string>("");
 const dlgRow = ref<PendingRow | null>(null);
+const listEl = ref<HTMLElement | null>(null);
+const panelEl = ref<HTMLElement | null>(null);
+const narrow = () => window.matchMedia("(max-width: 1000px)").matches;
+// 手机上列表和判断栏上下排：点一张卡就跳到判断栏，判断栏顶上有“回到列表”
+async function open(id: string) {
+  sel.value = id;
+  if (!narrow()) return;
+  await nextTick();
+  panelEl.value?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+const toList = () => listEl.value?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 const KIND: Record<string, string> = { country: "公司国别", same_drug: "同一个药", drug_link: "认药", same_company: "同一家公司" };
 const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
@@ -94,12 +105,12 @@ onMounted(load);
 
 <template>
   <div class="wrap" v-loading="loading">
-    <div class="left">
+    <div ref="listEl" class="left">
       <h1>等人核</h1>
       <div class="sub">程序拿不准的地方，请你看过出处再下判断。你的判断交给老师，老师通过后才生效。</div>
       <div class="prog">
         <div>
-          <div class="num">{{ done }} / {{ assigned }}</div>
+          <div class="num">{{ loading && !assigned && !pending.length ? "正在取题…" : `${done} / ${assigned}` }}</div>
           <small>这一批已判</small>
         </div>
         <div class="bar"><i :style="{ width: pct + '%' }" /></div>
@@ -121,7 +132,7 @@ onMounted(load);
           :why="r.reason"
           :selected="key(r) === sel"
           :action="key(r) === sel ? '正在判断' : '判断'"
-          @pick="sel = key(r)"
+          @pick="open(key(r))"
         />
         <p v-if="!todo.length && !loading" class="muted">这一批都判完了。</p>
       </template>
@@ -138,13 +149,14 @@ onMounted(load);
           :done="true"
           :badge="m.status === 'approved' ? { text: '已通过', tone: 'ok' } : m.status === 'rejected' ? { text: '被驳回', tone: 'bad' } : { text: '等老师', tone: 'wait' }"
           action="看我判的"
-          @pick="sel = String(m.id)"
+          @pick="open(String(m.id))"
         />
         <p v-if="!mineBy(tab === 'waiting' ? 'pending_teacher' : tab).length" class="muted">这里还没有。</p>
       </template>
     </div>
 
-    <div class="right">
+    <div ref="panelEl" class="right">
+      <button v-if="selRow || selMine" type="button" class="back" @click="toList">← 回到列表</button>
       <JudgePanel v-if="tab === 'todo' && selRow && selRow.kind === 'country'" :row="selRow" @submitted="submitted" @skip="skip" />
       <aside v-else-if="tab === 'todo' && selRow" class="stub">
         <div class="obj">{{ selRow.object.name }}<template v-if="selRow.other"> ／ {{ selRow.other.name }}</template></div>
@@ -237,6 +249,26 @@ h1 {
   background: var(--rv-brand);
   border-color: var(--rv-brand);
   color: #fff;
+}
+.back {
+  display: none;
+  margin: 0 0 8px;
+  border: 1px solid var(--rv-line);
+  background: #fff;
+  color: var(--rv-ink2);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+@media (max-width: 1000px) {
+  .back {
+    display: block;
+  }
+  .right {
+    scroll-margin-top: 8px;
+    min-height: 100vh; /* 判断栏还在加载时页面也够长，跳过去能顶到最上面 */
+  }
 }
 .stub {
   background: #fff;
