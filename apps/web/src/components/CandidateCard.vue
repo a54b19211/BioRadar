@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 认药的候选卡（M69）：名字、怎么来的、别名、编号、打什么靶点、治什么病。学生判断和老师通过那一屏共用。
+// 认药的候选卡（M69）：正名、别名（对上的那个标亮）、药的类型、靶点、原研公司（有才画）、编号、为什么成了候选。
+// 底图的“药—病”线不等于这个药治什么病，不画。学生判断和老师通过那一屏共用。
 import { computed } from "vue";
 import type { DrugCandidate } from "../api";
 
@@ -14,11 +15,15 @@ const ids = computed(() =>
 <template>
   <div class="cand">
     <strong>{{ cand.name }}</strong>
+    <el-tag v-if="cand.card?.type" size="small" type="info" style="margin-left: 8px">{{ cand.card.type }}</el-tag>
     <el-tag size="small" type="success" style="margin-left: 8px">{{ cand.source_text }}</el-tag>
-    <div v-if="cand.card?.aliases?.length" class="muted">别名：{{ cand.card.aliases.join("、") }}</div>
-    <div v-if="ids" class="muted">编号：{{ ids }}</div>
+    <div v-if="cand.why" class="why">为什么是候选：{{ cand.why }}</div>
+    <div v-if="cand.card?.aliases?.length" class="muted">
+      别名：<template v-for="(a, i) in cand.card.aliases" :key="a"><span v-if="i">、</span><mark v-if="a === cand.card.matched_alias">{{ a }}</mark><span v-else>{{ a }}</span></template>
+    </div>
     <div class="muted">打什么靶点：{{ cand.card?.targets?.length ? cand.card.targets.join("、") : "底图没有" }}</div>
-    <div class="muted">治什么病：{{ cand.card?.diseases?.length ? cand.card.diseases.join("、") : cand.card?.definition || "底图没有" }}</div>
+    <div v-if="cand.card?.originator" class="muted">原研公司：{{ cand.card.originator }}</div>
+    <div v-if="ids" class="muted">编号：{{ ids }}</div>
   </div>
 </template>
 
@@ -26,5 +31,12 @@ const ids = computed(() =>
 .cand {
   line-height: 1.6;
   margin-bottom: 4px;
+}
+.why {
+  color: #2f5d50;
+}
+mark {
+  background: #fff3b0;
+  padding: 0 2px;
 }
 </style>

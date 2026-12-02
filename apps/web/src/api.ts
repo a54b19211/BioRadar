@@ -900,7 +900,17 @@ export interface DrugCandidate {
   name: string;
   source: string;
   source_text: string;
-  card: { name?: string; aliases?: string[]; ids?: Record<string, string | string[]>; targets?: string[]; diseases?: string[]; definition?: string };
+  why?: string; // 为什么成了候选（一句话）
+  card: {
+    name?: string;
+    aliases?: string[];
+    matched_alias?: string | null; // 写法对上的那个名字（在 aliases 里，标亮）
+    type?: string | null; // 药的类型
+    ids?: Record<string, string | string[]>;
+    targets?: string[];
+    originator?: string; // 原研公司；没有这项数据就没有这个字段，不画这一行
+    definition?: string;
+  };
   reasons_allowed?: Record<string, boolean>;
 }
 export interface Pending {
