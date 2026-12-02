@@ -74,6 +74,26 @@ const roleTab = ref("");
 watch(page, (p) => {
   roleTab.value = p?.roles?.groups.find((g) => g.count)?.role ?? p?.roles?.groups[0]?.role ?? "";
 });
+// 公司页的一句话：作为申请人出现在几个受理号上、作为持有人几个产品、作为生产企业几个产品
+const roleSentence = computed(() => {
+  const gs = page.value?.roles?.groups ?? [];
+  const n = (r: string) => gs.find((g) => g.role === r)?.count ?? 0;
+  const parts = [`它作为申请人出现在 ${n("申请人")} 个受理号上`, `作为上市许可持有人 ${n("上市许可持有人")} 个产品`, `作为生产企业 ${n("生产企业")} 个产品`];
+  for (const g of gs) if (!["申请人", "上市许可持有人", "生产企业"].includes(g.role)) parts.push(`作为${g.role} ${g.count} 个${g.what}`);
+  return parts.join("、");
+});
+// 公司页：时间线、它连着谁、相关的卡，没有就不显示（也不显示“暂时读不到”）
+const isOrg = computed(() => page.value?.kind === "org");
+const showTimeline = computed(() => !isOrg.value || !!page.value?.timeline.length);
+const showLinks = computed(() => !isOrg.value || !!page.value?.links.length || !!page.value?.graph);
+const showRelated = computed(() => !isOrg.value || !!page.value?.related?.cards?.length);
+// 同靶点页底：底图的线本来没有原件版本号，不算“版本未知”
+const skeletonSteps = computed(() => {
+  const p = peers.value;
+  if (!p) return 0;
+  const steps = [...p.own_targets.flatMap((t) => t.steps), ...p.peers.flatMap((r) => r.target_steps)];
+  return steps.filter((s) => (s.ref ?? "").startsWith("skel:") && !s.version_id).length;
+});
 const roleRows = computed(() => page.value?.roles?.groups.find((g) => g.role === roleTab.value)?.items ?? []);
 
 async function pick(b: "own" | "about", group: string) {
@@ -118,6 +138,9 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
           <span v-for="i in page.header.ids" :key="i.label + i.value" class="idpair">{{ i.label }} {{ i.value }}</span>
         </p>
         <p v-if="page.product" class="muted">国家或地区：{{ page.product.country }}。<router-link to="/object">查别的对象</router-link></p>
+        <p v-else-if="page.roles" class="muted">
+          {{ roleSentence }}。<router-link to="/object">查别的对象</router-link>
+        </p>
         <p v-else class="muted">
           共 {{ (own?.count ?? 0) + (about?.count ?? 0) }} 条说法：记在它名下 {{ own?.count ?? 0 }} 条，别的对象说到它 {{ about?.count ?? 0 }} 条。
           <router-link to="/object">查别的对象</router-link>
@@ -126,9 +149,6 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
 
       <!-- 公司页：按角色报数，分角色列（不把几十条角色平铺在说法表里） -->
       <section v-if="page.roles" class="roles">
-        <p>
-          <span v-for="g in page.roles.groups" :key="g.role" class="idpair">作为{{ g.role }}的{{ g.what }}：<b>{{ g.count }}</b> 个</span>
-        </p>
         <el-radio-group v-model="roleTab" size="small">
           <el-radio-button v-for="g in page.roles.groups" :key="g.role" :value="g.role">{{ g.role }}（{{ g.count }}）</el-radio-button>
         </el-radio-group>
@@ -266,6 +286,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
       </template>
 
       <!-- 时间线 -->
+      <template v-if="showTimeline">
       <h3>时间线（{{ page.timeline.length }}）</h3>
       <p v-if="!page.timeline.length" class="muted">没有带日期的记录。</p>
       <el-timeline v-else>
@@ -277,6 +298,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
       <el-button v-if="page.timeline.length > TIMELINE_SHOWN" size="small" @click="allTimeline = !allTimeline">
         {{ allTimeline ? "收起" : `展开全部 ${page.timeline.length} 条` }}
       </el-button>
+      </template>
 
       <!-- 同靶点（药页，线索）：每行带底图那条线的编号和我们自己的原件 -->
       <template v-if="page.kind === 'drug'">
@@ -311,11 +333,15 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
               </template>
             </el-table-column>
           </el-table>
-          <p class="muted">共 {{ peers.peer_count }} 个同靶点的药；出处里“版本未知”的 {{ peers.version_unknown }} 条（底图的线没有原件版本号）。</p>
+          <p class="muted">
+            共 {{ peers.peer_count }} 个同靶点的药；其中 {{ skeletonSteps }} 条出处是底图的线（底图的线本来没有原件版本号）<template
+              v-if="peers.version_unknown > skeletonSteps">，另有 {{ peers.version_unknown - skeletonSteps }} 条版本未知</template>。
+          </p>
         </template>
       </template>
 
       <!-- 它连着谁 -->
+      <template v-if="showLinks">
       <h3>它连着谁</h3>
       <p v-if="!page.links.length && !page.graph" class="muted">还没有相连的对象。</p>
       <div v-for="l in page.links" :key="l.kind" class="linkrow">
@@ -328,8 +354,10 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
         <span v-if="page.graph.targets.length">靶点：{{ page.graph.targets.join("、") }}</span>
         <span v-if="page.graph.diseases.length">相连的疾病：{{ page.graph.diseases.join("、") }}</span>
       </div>
+      </template>
 
       <!-- 相关的卡和清单 -->
+      <template v-if="showRelated">
       <h3>相关的卡和清单</h3>
       <p v-if="!page.related || page.related.cards === null" class="muted">暂时读不到。</p>
       <template v-else>
@@ -340,6 +368,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
         </div>
         <p v-if="page.related.weeks?.length" class="muted">出现在这几周的周简报：{{ page.related.weeks.join("、") }}</p>
         <p class="muted">{{ page.related.overdue ? "它现在在“到期没有动静”的清单里。" : "它不在“到期没有动静”的清单里。" }}</p>
+      </template>
       </template>
 
       <!-- 还没对上的 -->

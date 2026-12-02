@@ -46,7 +46,6 @@ const basic = computed(() => props.p.rows.filter((r) => ["身份", "名字", "�
 const ings = computed(() => part("成分"));
 const holders = computed(() => part("上市许可持有人"));
 const makers = computed(() => part("生产企业"));
-const tone = computed(() => (props.p.status?.text === "正常" ? "success" : "warning"));
 const showDetail = ref(false);
 const showUnknown = ref(false);
 // 药学方向：原件写明了的槽位照摆（带出处），没来源的收起来，只说有几个
@@ -58,10 +57,6 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
 
 <template>
   <section class="prod">
-    <div class="row">
-      <el-tag :type="tone" effect="dark">{{ p.status?.text }}</el-tag>
-      <span v-if="p.status?.note" class="muted">{{ p.status.note }}</span>
-    </div>
     <p class="muted">
       口径：{{ p.statement }}
       <el-link type="primary" :underline="false" @click="showDetail = !showDetail">{{ showDetail ? "收起" : "展开看口径" }}</el-link>
@@ -84,7 +79,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
     </el-table>
     <p class="muted">商品名和带剂型的药品名称是这个产品的别名，不当成分。</p>
 
-    <h3>成分（{{ ings.length }}）</h3>
+    <h3>成分（{{ ings.length }}）<span class="blockstate">{{ p.status_blocks?.["成分"] }}</span></h3>
     <el-table :data="ings" size="small">
       <el-table-column prop="label" label="" width="90" />
       <el-table-column prop="text" label="原件写的成分" width="140" />
@@ -110,7 +105,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
       <el-table-column label="出处" min-width="200"><template #default="{ row }"><SourceCell :s="row.source" /></template></el-table-column>
     </el-table>
 
-    <h3>上市许可持有人（{{ holders.length }}）</h3>
+    <h3>上市许可持有人（{{ holders.length }}）<span class="blockstate">{{ p.status_blocks?.["公司"] }}</span></h3>
     <p v-if="!holders.length" class="muted">原件没写。</p>
     <el-table v-else :data="holders" size="small">
       <el-table-column label="名称（原件写的）" min-width="260"><template #default="{ row }">{{ row.text }}<SameName :row="row" /></template></el-table-column>
@@ -120,7 +115,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
       <el-table-column label="出处" min-width="200"><template #default="{ row }"><SourceCell :s="row.source" /></template></el-table-column>
     </el-table>
 
-    <h3>生产企业（{{ makers.length }}）</h3>
+    <h3>生产企业（{{ makers.length }}）<span class="blockstate">{{ p.status_blocks?.["公司"] }}</span></h3>
     <p v-if="!makers.length" class="muted">原件没写。</p>
     <el-table v-else :data="makers" size="small">
       <el-table-column label="名称（原件写的）" min-width="260"><template #default="{ row }">{{ row.text }}<span v-if="row.label !== '生产企业'" class="muted">　{{ row.label.replace("生产企业", "") }}</span><SameName :row="row" /></template></el-table-column>
@@ -172,6 +167,12 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
 .muted {
   color: #777;
   font-size: 13px;
+}
+.blockstate {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: normal;
+  color: #9a6b00;
 }
 .cand {
   margin-right: 8px;

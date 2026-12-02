@@ -923,6 +923,7 @@ export interface ProductProfile {
   status: FnStatus | null;
   statement: string;
   statement_detail: string;
+  status_blocks?: Record<string, string>; // 分块的状态：产品 / 成分 / 公司
   total: Record<string, number> | null;
   rows: ProductRow[];
   clues: { text: string; ref: string; nature: "线索"; note: string; origin: string }[];
