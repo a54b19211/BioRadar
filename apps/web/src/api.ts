@@ -1084,6 +1084,7 @@ export interface EvidenceSide {
 export interface ReasonOpt {
   code: string;
   label: string;
+  side?: "cn" | "not_cn" | "any"; // 国别理由用：判中国、判不是中国、两边都行
 }
 export interface Reasons {
   same_reasons: ReasonOpt[];

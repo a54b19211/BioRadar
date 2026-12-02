@@ -3,21 +3,26 @@ import type { ReasonOpt, SubmitBody } from "./api";
 
 export type Pick = "" | "cn" | "other" | "unsure" | "insufficient";
 
-// 后端 config/review_reasons.json 的 country_basis（取不到理由接口时的备用，代码和短句与后端一致）
+// 后端 config/review_reasons.json 的 country_basis（取不到理由接口时的备用，代码、短句、side 与后端一致）
 export const DEFAULT_BASIS: ReasonOpt[] = [
-  { code: "hq_or_main_place_cn", label: "总部或主要营业地在中国" },
-  { code: "registered_cn", label: "注册地在中国" },
-  { code: "cn_group_subsidiary", label: "是中国集团的子公司" },
-  { code: "hospital_university_location", label: "医院、高校，所在地在中国" },
-  { code: "other", label: "其他（必写说明）" },
+  { code: "hq_or_main_place_cn", label: "总部或主要营业地在中国", side: "cn" },
+  { code: "registered_cn", label: "注册地在中国", side: "cn" },
+  { code: "cn_group_subsidiary", label: "是中国集团的子公司", side: "cn" },
+  { code: "hospital_university_location", label: "医院、高校，所在地在中国", side: "cn" },
+  { code: "hq_or_main_place_foreign", label: "总部或主要营业地不在中国", side: "not_cn" },
+  { code: "registered_foreign", label: "注册地不在中国", side: "not_cn" },
+  { code: "foreign_group_subsidiary", label: "是外国集团在华的子公司或分支（按母公司算）", side: "not_cn" },
+  { code: "hospital_university_abroad", label: "医院、高校，所在地不在中国", side: "not_cn" },
+  { code: "other", label: "其他（必写说明）", side: "any" },
 ];
 
 export const NOTE_MIN = 6;
 export const isOtherCode = (c: string) => c === "other";
 
-// “凭哪一条”的可选项：后端只有说“是中国”的理由和 other。选“是中国企业”给全部；选“不是”只能用 other（写说明）；拿不准、依据不够不要理由。
+// “凭哪一条”的可选项：选“是中国企业”给 cn 和 any；选“不是”给 not_cn 和 any；拿不准、依据不够不要理由。
 export function basisFor(p: Pick, all: ReasonOpt[]): ReasonOpt[] {
-  return p === "cn" ? all : p === "other" ? all.filter((b) => isOtherCode(b.code)) : [];
+  const side = p === "cn" ? "cn" : p === "other" ? "not_cn" : "";
+  return side ? all.filter((b) => b.side === side || b.side === "any" || !b.side) : [];
 }
 
 export interface CountryForm {

@@ -68,9 +68,9 @@ test("拿不准：不要理由，备注空用默认，不带国家", () => {
   assert.equal(u.reason_code, undefined);
   assert.equal(u.country, undefined);
 });
-test("理由选项：是中国给全部，不是只有“其他”，拿不准和依据不够没有", () => {
-  assert.equal(basisFor("cn", DEFAULT_BASIS).length, 5);
-  assert.deepEqual(basisFor("other", DEFAULT_BASIS).map((b) => b.code), ["other"]);
+test("理由选项：是中国给 cn+any，不是给 not_cn+any，拿不准和依据不够没有", () => {
+  assert.deepEqual(basisFor("cn", DEFAULT_BASIS).map((b) => b.side), ["cn", "cn", "cn", "cn", "any"]);
+  assert.deepEqual(basisFor("other", DEFAULT_BASIS).map((b) => b.side), ["not_cn", "not_cn", "not_cn", "not_cn", "any"]);
   assert.equal(basisFor("unsure", DEFAULT_BASIS).length, 0);
   assert.equal(basisFor("insufficient", DEFAULT_BASIS).length, 0);
 });
