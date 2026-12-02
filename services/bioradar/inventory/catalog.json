@@ -13,7 +13,7 @@
   "total_columns": "官方栏目",
   "total_collecting": "此刻有数据在写入的类别数",
   "total_recon": "最近一次对账",
-  "collecting": "正在采",
+  "collecting": "在跑",
   "routine": "，每天更新",
   "plain": "{total} 类里 {ok} 类已采齐，{live} 类正在采，{latest} 类只采最近一段",
   "plain_short": "，{n} 类还在补",
@@ -71,7 +71,12 @@
   "sample_official": "官方日期",
   "table_source_page": "官方来源页",
   "table_no_item_url": "这类资料没有单篇网址，这是官方来源页",
-  "table_arrived": "入库时间"
+  "table_arrived": "入库时间",
+  "unfiled_name": "未归栏",
+  "unfiled_note": "挂不到本类任何栏目的原件，单列在这里，各类合计和页面总数因此永远等于库里的数",
+  "unfiled_none": "没有",
+  "unfiled_some": "待归栏",
+  "unfiled_ok": "都已归栏"
  },
  "intro": "从官方公开渠道把原件一份份存下来。这一页是活的：采到一条，这里就多一条。点任何一类，能看到它每条记了什么、每项是干什么用的。",
  "provenance": {
@@ -493,7 +498,7 @@
     {
      "id": "crl",
      "name": "美国完整回应函",
-     "note": "药监局拒绝批准时给公司的信",
+     "note": "药监局拒绝批准时给公司的信；官方总数里有读时跳过的，对账已扣除",
      "plans": [
       "fda-crl"
      ],
@@ -546,7 +551,8 @@
      ],
      "since_text": "全部",
      "unit": "条",
-     "official_url": "https://www.accessdata.fda.gov/scripts/cder/daf/"
+     "official_url": "https://www.accessdata.fda.gov/scripts/cder/daf/",
+     "fixed_text": "整份已取，定期更新"
     },
     {
      "id": "drugsfda_files",
@@ -557,12 +563,13 @@
      ],
      "since_text": "全部",
      "unit": "条",
-     "official_url": "https://www.accessdata.fda.gov/scripts/cder/daf/"
+     "official_url": "https://www.accessdata.fda.gov/scripts/cder/daf/",
+     "fixed_text": "整份已取，定期更新"
     },
     {
      "id": "orangebook",
      "name": "美国橙皮书产品",
-     "note": "已批准药品的产品清单（接口读取）",
+     "note": "接口读取的产品清单；整份文件（含专利和独占期）在下一栏",
      "plans": [
       "fda-orangebook"
      ],
@@ -579,7 +586,19 @@
      ],
      "since_text": "全部",
      "unit": "条",
-     "official_url": "https://www.fda.gov/drugs/drug-approvals-and-databases/orange-book-data-files"
+     "official_url": "https://www.fda.gov/drugs/drug-approvals-and-databases/orange-book-data-files",
+     "fixed_text": "整份已取，定期更新"
+    },
+    {
+     "id": "ema_medicines",
+     "name": "欧洲药监局药品总表",
+     "note": "人用、兽用药品的总表",
+     "plans": [
+      "ema-medicines"
+     ],
+     "since_text": "全部",
+     "unit": "条",
+     "official_url": "https://www.ema.europa.eu/en/medicines"
     }
    ],
    "span_fixed": true
@@ -823,7 +842,7 @@
   {
    "id": "made",
    "name": "我们整理出来的",
-   "what": "上面七类是原件。这一类是我们从原件里认出来、对齐过的东西：同一家公司的各种写法归成一家，同一个药的各种叫法归成一个药。",
+   "what": "上面七类是原件。这一类是我们从原件里认出来的东西。把同一家公司的各种写法归成一家、同一个药的各种叫法归成一个药，这件事正在做，多数还没有人核过。",
    "unit": "个",
    "span_text": "随原件更新",
    "source_text": "从上面七类原件整理而来",
@@ -983,7 +1002,7 @@
     }
    ],
    "span_fixed": true,
-   "count_template": "公司 {org|家}，药名 {drug|个}，试验 {trial|项}，疾病 {condition|种}",
+   "count_template": "公司名 {org|个}，药名 {drug|个}（多数还没核过，正在筛），试验 {trial|项}，疾病 {condition|种}",
    "fresh_text": "随原件更新"
   }
  ]

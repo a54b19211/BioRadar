@@ -54,8 +54,8 @@ watch(categoryId, start);
 onBeforeUnmount(() => window.clearInterval(timer));
 
 const idx = (n: number) => (n < 9 ? "0" : "") + (n + 1);
-const dot = (kind: string, collecting: boolean) => (collecting ? "live" : kind);
-const label = (s: { text: string }, collecting: boolean) => (collecting ? ui.value.collecting : s.text);
+const dot = (kind: string, _collecting: boolean) => kind; // the status itself says 在跑; a daily re-read of a complete one stays 采完
+const label = (s: { text: string }, _collecting: boolean) => s.text;
 const where = (c: InvColumn) => (c.as_of ? ui.value.as_of?.replace("{t}", c.as_of) : "");
 
 // ---- the table window (R11): read only, 50 to a page, paged by cursor ----------------------------------------------
@@ -210,7 +210,7 @@ const sampleOf = (s: InvSample) => s;
               </div>
             </span>
             <span class="cnt"
-              ><div class="num n">{{ c.count }}</div>
+              ><div class="num n" :style="c.count.length > 14 ? { fontSize: '16px', lineHeight: '1.6' } : undefined">{{ c.count }}</div>
               <div class="sub">{{ c.fresh }}</div></span
             >
             <span class="arrow" aria-hidden="true">→</span>

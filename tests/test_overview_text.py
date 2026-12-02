@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / "apps" / "web" / "src"
-RULE_FIGURES = ["12 月 1 日"]  # the as-of date, in the section 5 lead and the graph line
+RULE_FIGURES = ["12 月 1 日", "12 月 2 日", "22.5 万项", "2 道题"]  # the as-of date, in the section 5 lead and the graph line
 BANNED = ["说法条数", "Fabric", "Atlas", "fabric_", "atlas_", "watch_id", "payload", "verdict", "PostgreSQL", "FastAPI", "Vue",
           "架构", "模块", "接口", "服务名"]
 

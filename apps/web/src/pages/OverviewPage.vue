@@ -96,7 +96,9 @@ const asOf = computed(() => {
   return `${Number(mo)} 月 ${Number(d)} 日 ${hm}`;
 });
 const chictrCount = computed(() => fmt(nums.value?.originals_by_column?.["trials/chictr"]));
-const s5Fill = (t: string) => t.replace("{asof}", asOf.value).replace("{chictr}", chictrCount.value);
+// the entry's state in the same words as the data-holdings page (never written by hand here)
+const chictrState = computed(() => nums.value?.status_by_column?.["trials/chictr"] ?? c.s3.unreadable);
+const s5Fill = (t: string) => t.replace("{asof}", asOf.value).replace("{chictr}", chictrCount.value).replace("{chictr_state}", chictrState.value);
 
 // 连起来: only what the graph counts say; nothing from a rules file
 // Atlas gives graph = { name, version, activated_at, nodes: { drug, gene, disease, pathway } }.

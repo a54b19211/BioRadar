@@ -85,7 +85,7 @@ def test_the_page_opens_on_an_empty_database_and_says_nothing_is_collected(monke
         assert page.status_code == 200
         body = page.json()
         assert body["samples"] == [] and body["no_samples"] == "暂时没有" and body["columns"]
-        assert all(col["count"] == "还没开始采" for col in body["columns"])
+        assert all(col["count"] == "还没开始采" for col in body["columns"] if col["id"] != "_unfiled")
     assert c.get("/api/inventory/trials").json()["fields"]["rows"], (
         "the field text comes from the hand-written file, not the database"
     )
@@ -190,7 +190,7 @@ def test_the_count_is_the_nightly_count_plus_what_arrived_and_is_marked_collecti
     first = page["columns"][0]
     assert (
         first["count"] == "112 项"
-        and first["status"]["text"] == "正在采"  # being written comes first
+        and first["status"]["text"].startswith("在跑，最后读取")  # being written comes first
         and first["collecting"]
         and page["collecting"]
     )
@@ -255,9 +255,9 @@ def test_the_lists_are_consistent_and_hold_no_hard_coded_counts():
     assert data.check_fields(catalog, fields) == []  # every field has name, use, example and where
     columns = [c for _, c in data.all_columns(catalog) if c.get("kind") != "atlas" and c.get("enabled", True)]
     assert (
-        sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 66
-    )  # 63 plans shown, 3 hidden; 12-02 挂上 cninfo、drugsfda 两个、orangebook 两个
-    assert len(columns) == 39  # the count on the page is worked out from the list
+        sum(len(c["plans"]) for c in columns) + len(catalog["hidden_plans"]) == 67
+    )  # 64 plans shown, 3 hidden; 12-02 挂上 cninfo、drugsfda 两个、orangebook 两个
+    assert len(columns) == 40  # the count on the page is worked out from the list
     shown = build.overview(None, None, None, NOW, catalog)["facts"][1]["value"]
     assert shown == f"{len(columns)} 个"
     urls = {c["id"]: c.get("official_url") for c in columns}
@@ -528,10 +528,10 @@ def test_an_empty_plan_the_reconciliation_calls_complete_does_not_make_the_colum
     column = {"id": "yx", "name": "优先审评", "plans": ["a", "a-ni"]}
     rows = build.plan_rows(snapshot(row("a", 1938), row("a-ni", 0)), None)
     got = build.fabric_column(column, rows, NOW, catalog["ui"])
-    assert got["status"]["text"] == "已采齐"
+    assert got["status"]["text"].startswith("采完")
     # a twin that is really short (nothing held, the site has more) still makes it 还在补
     rows = build.plan_rows(snapshot(row("a", 1938), row("a-ni", 0, verdict="short", gap=4)), None)
-    assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "还在补"
+    assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"].startswith("还在补")
     # nothing held at all stays 还没开始采 (a count of 0 is never shown)
     rows = build.plan_rows(snapshot(row("a", 0), row("a-ni", 0)), None)
     assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "还没开始采"
@@ -541,7 +541,7 @@ def test_every_column_says_what_the_reconciliation_says():
     """Over every plan the list knows: a column with data and only verdict ok plans says 已采齐, one with a
     short plan says 还在补, whatever the gap is."""
     catalog = data.load_catalog()
-    for kind, expect in (("ok", "已采齐"), ("short", "还在补")):
+    for kind, expect in (("ok", "采完"), ("short", "还在补")):
         for category in catalog["categories"]:
             for column in build.fabric_columns(category):
                 plans = column.get("plans") or []
@@ -654,7 +654,7 @@ def test_a_latest_only_column_says_only_the_newest_segment_once_read():
     catalog = data.load_catalog()
     column = {"id": "z", "name": "z", "plans": ["a", "b"], "fixed_status": "只看最新"}
     rows = build.plan_rows(snapshot(row("a", 5), row("b", 0, verdict="short", gap=3)), None)
-    assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "只采最近一段"
+    assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"].startswith("只采最近一段")
     rows = build.plan_rows(snapshot(row("a", 0), row("b", 0)), None)
     assert build.fabric_column(column, rows, NOW, catalog["ui"])["status"]["text"] == "还没开始采"
 
@@ -704,10 +704,10 @@ def test_a_plan_being_written_makes_its_column_and_its_category_collecting_befor
         return columns, build.category_summary(cat, columns, {}, NOW)
 
     columns, card = view(live_for("pb", 1))
-    assert card["status"] == {"kind": "live", "text": "正在采"} and card["collecting"] is True
-    assert [c["status"]["text"] for c in columns] == ["已采齐", "正在采"] and columns[1]["collecting"] is True
+    assert card["status"] == {"kind": "live", "text": "在跑"} and card["collecting"] is True
+    assert [c["status"]["text"].split("，")[0] for c in columns[:2]] == ["采完", "在跑"] and columns[1]["collecting"] is True
     columns, card = view(live_for("pa", 1))  # the plan that is complete, read again: the daily update (12-02 ruling)
-    assert columns[0]["status"]["text"] == "已采齐，每天更新" and columns[0]["collecting"] is True
+    assert columns[0]["status"]["text"].startswith("采完，每天更新，最后读取") and columns[0]["collecting"] is True
     assert card["status"]["text"] == "还在补" and card["collecting"] is True
     columns, card = view(None)
     assert card["status"]["text"] == "还在补" and columns[1]["status"]["text"].startswith("还在补")
@@ -892,7 +892,7 @@ def test_a_plan_off_the_daily_timer_that_holds_data_is_paused_unless_it_is_being
     got = build.fabric_column(column, build.plan_rows(snapshot(held), None), NOW, ui)
     assert got["status"]["text"].startswith("卡住，最后读取") and got["collecting"] is False
     writing = build.plan_rows(snapshot(held), live_for("hkex-reports", 3))
-    assert build.fabric_column(column, writing, NOW, ui)["status"]["text"] == "正在采"
+    assert build.fabric_column(column, writing, NOW, ui)["status"]["text"].startswith("在跑，最后读取")
 
 
 def test_the_trial_table_of_made_by_us_shows_drugs_and_conditions_in_words_and_no_internal_codes():
@@ -958,7 +958,7 @@ def test_a_complete_column_read_again_every_day_stays_complete_and_only_a_first_
         rows = build.plan_rows(snapshot(row("p", 9, **more)), live_for("p", 2))
         return build.fabric_column(column, rows, NOW, ui)["status"]
 
-    assert state() == {"kind": "ok", "text": "已采齐，每天更新"}
+    assert state()["kind"] == "ok" and state()["text"].startswith("采完，每天更新，最后读取")
     assert state(bottom_reached_at=None, verdict="short", gap=4)["kind"] == "live"  # first read, not at the bottom yet
     assert state(verdict="short", gap=4)["kind"] == "live"  # at the bottom once but still behind the site
     assert state(verdict="unknown", gap=None)["kind"] != "live"  # read to the bottom, the site gives no total: not "collecting"
@@ -1010,7 +1010,7 @@ def test_an_empty_answer_is_not_kept_and_the_last_good_snapshot_is_served_when_t
     assert source.cached("snapshot", lambda: next(answers), None) is good
 
 
-NEW_FDA = ("fda-drugsfda", "fda-drugsfda-files", "fda-orangebook", "fda-orangebook-files")  # 12-02: hung under 美欧监管
+NEW_FDA = ("fda-drugsfda", "fda-drugsfda-files", "fda-orangebook", "fda-orangebook-files", "ema-medicines")  # 12-02: hung under 美欧监管
 
 
 def test_stuck_entry_says_stuck_with_its_last_read_and_never_running():
@@ -1047,3 +1047,42 @@ def test_stuck_entry_says_stuck_with_its_last_read_and_never_running():
     snap["watches"][0]["verdict"] = "ok"  # complete: nothing to be stuck on
     cols = {c["id"]: c for c in build.category_page("filings", snap, live, None, now)["columns"]}
     assert cols["hkex_reports"]["status"]["kind"] != "stuck"
+
+
+def test_every_category_ends_with_an_unfiled_row_that_makes_the_total_equal_the_source_totals():
+    """12-02: originals that hang on no entry (a source with several plans holds more than its plans add up to) are a row of
+    their own, so the category total and the page total are what the database holds."""
+    plans = ("nmpa-fgwj", "nmpa-zhcjd")
+    snap = snapshot(row("nmpa-fgwj", 341), row("nmpa-zhcjd", 161))
+    live = {"asked_at": "2026-12-02T01:00:00+00:00", "sources": {"nmpa": {
+        "added": {p: 0 for p in plans}, "added_as_of": "2026-12-02T01:00:00+00:00", "total": 504,
+        "newest_at": None, "collecting_plan": None, "samples": []}}}
+    page = build.category_page("nmpa", snap, live, None, NOW)
+    last = page["columns"][-1]
+    assert last["name"] == "未归栏" and last["count"] == "2 条" and last["status"]["text"] == "待归栏"
+    assert page["columns"][0]["name"] != "未归栏" and all(c["name"] != "未归栏" for c in page["columns"][:-1])
+    got = build.numbers(snap, live, None, NOW)
+    assert got["originals_by_category"]["nmpa"] == 341 + 161 + 2 == 504 and got["originals_by_column"]["nmpa/_unfiled"] == 2
+    none = build.category_page("trials", snapshot(row("ct-drug-trials", 5)), live, None, NOW)["columns"][-1]
+    assert none["name"] == "未归栏" and none["count"] == "没有"
+    unknown = build.category_page("nmpa", snap, {**live, "sources": {"nmpa": {**live["sources"]["nmpa"], "total": None}}}, None, NOW)
+    assert unknown["columns"][-1]["count"] == "还没统计"  # not readable: said so, nothing made up
+
+
+def test_a_stopped_read_that_holds_the_whole_file_says_so_in_the_columns_own_words():
+    snap = snapshot(*[row(p, 9, scheduled=False, verdict="unknown", state=None, gap=None, bottom_reached_at=None) for p in NEW_FDA])
+    cols = {c["id"]: c for c in build.category_page("fda", snap, None, None, NOW)["columns"]}
+    assert cols["drugsfda_files"]["status"]["text"] == "整份已取，定期更新"
+    assert cols["orangebook_files"]["status"]["kind"] == "ok"
+
+
+def test_a_source_that_belongs_whole_to_its_plan_counts_what_the_database_holds_now():
+    """12-02: batches in flight when the nightly count was taken are not lost: the count is the source's current total."""
+    snap = snapshot(row("pubmed-drug-trials", 708, verdict="unknown", gap=None))
+    live = {"asked_at": "2026-12-02T01:00:00+00:00", "sources": {"pubmed": {
+        "added": {"pubmed-drug-trials": 10}, "added_as_of": "2026-12-02T01:00:00+00:00", "total": 8126, "whole": True,
+        "newest_at": None, "collecting_plan": None, "samples": []}}}
+    assert build.plan_rows(snap, live)["pubmed-drug-trials"]["stored"] == 8126
+    assert build.numbers(snap, live, None, NOW)["originals_by_column"]["papers/pubmed"] == 8126
+    live["sources"]["pubmed"]["total"] = None  # not readable: the nightly count plus what arrived
+    assert build.plan_rows(snap, live)["pubmed-drug-trials"]["stored"] == 718

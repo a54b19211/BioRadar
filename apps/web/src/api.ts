@@ -753,6 +753,7 @@ export interface InvNumbers {
   originals: number;
   originals_by_category: Record<string, number>;
   originals_by_column?: Record<string, number>; // one source alone, "category/column"
+  status_by_column?: Record<string, string>; // the column's state in the data-holdings page's own words
   objects: Record<string, number>; // Atlas object counts by kind: org, drug, trial, condition, application
   // the graph base when Atlas reports one, else null: name, version, day it went live, node counts by kind
   graph: {

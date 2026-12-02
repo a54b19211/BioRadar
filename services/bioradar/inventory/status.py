@@ -40,6 +40,15 @@ def plan_state(row: dict | None, fixed: str | None) -> tuple[str, int | None]:
     return SHORT, gap if isinstance(gap, int) and gap > 0 else None
 
 
+def with_last_read(shown: dict, moment: str | None) -> dict:
+    """The words of an entry's run, each with the time it was last read: 在跑, 采完 (a complete one, 已采齐 inside a
+    column), and the ones in between (还在补, 只采最近一段, 已暂停). Nothing read: the words alone."""
+    text = shown["text"].replace(WORDS[OK], "采完", 1) if shown["kind"] == OK else shown["text"]
+    if moment and shown["kind"] in ("live", OK, SHORT, LATEST, PAUSED):
+        text += f"，最后读取 {clock(moment, None)}"
+    return {**shown, "text": text}
+
+
 def run_problem(row: dict | None, now: datetime) -> str | None:
     """12-02 ruling, for an entry Fabric says is running (state running) that is not complete (verdict not ok), holds data,
     is not being written now (collecting) and has had no new read for STUCK_AFTER (last_at: Fabric's last success or the

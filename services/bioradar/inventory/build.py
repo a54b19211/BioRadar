@@ -98,6 +98,8 @@ def plan_rows(snapshot: dict, live: dict | None) -> dict:
             first_pass=not (r.get("bottom_reached_at") and r.get("verdict") in ("ok", "unknown")),
             stale=False,
             as_of=snapshot.get("snapshot_at"),
+            base_stored=r["stored"],
+            base_gap=r.get("gap"),
             last_at=r.get("last_success_at"),
             # Fabric's light layer: is there an active run, is the entry in the scheduler's list (None: not said)
             active_run=((live or {}).get("plan_runs") or {}).get(r["watch_id"], {}).get("active_run"),
@@ -129,6 +131,18 @@ def plan_rows(snapshot: dict, live: dict | None) -> dict:
             row["collecting"] = source.get("collecting_plan") == plan
             if len(added) == 1 or row["collecting"]:
                 row["last_at"] = max(filter(None, [row["last_at"], source.get("newest_at")]), default=None)
+        # a source that belongs whole to its plan(s) (one plan, or the shared topic searches): the count is what the database
+        # holds now (Fabric's one grouped count), so a batch that was in flight when the nightly count was taken is not
+        # lost; the gap is the nightly gap less what the count grew by
+        total = source.get("total")
+        if source.get("whole") and isinstance(total, int):
+            for plan in added or {}:
+                row = rows.get(plan)
+                if row is not None:
+                    grown = total - row["base_stored"]
+                    row["stored"] = total
+                    if isinstance(row["base_gap"], int) and row["base_gap"] > 0:
+                        row["gap"] = max(row["base_gap"] - grown, 0)
         # being written now comes from the light layer alone: a source whose new rows could not be split
         # by plan (added empty or without a number) still says which plan is being written
         plan = source.get("collecting_plan")
@@ -196,6 +210,10 @@ def fabric_column(column: dict, rows: dict, now: datetime, ui: dict) -> dict:
     )
     if problem and not filling:
         shown = {"kind": problem, "text": st.problem_text(problem, max(done, default=None))}
+    else:
+        shown = st.with_last_read(shown, max(done, default=None))
+    if stored and column.get("fixed_text") and kind == st.PAUSED and not problem and not filling:
+        shown = {"kind": st.OK, "text": column["fixed_text"]}  # the column says in its own words what a stopped read means
     return {
         "id": column["id"],
         "name": column["name"],
@@ -254,7 +272,67 @@ def atlas_column(column: dict, numbers: dict, ui: dict) -> dict:
     }
 
 
-def category_columns(category: dict, rows: dict, numbers: dict, now: datetime, ui: dict) -> list[dict]:
+def unfiled_by_category(catalog: dict, rows: dict, live: dict | None) -> dict:
+    """{category: originals that hang on no entry of the list, or None when not readable}. Fabric's light layer gives, for
+    a source with several plans, how many current records the source holds ("total"); what the plans' counts on this
+    page do not add up to is the unfiled part (a record whose entry key is no plan's). A source with one plan, or the
+    shared-total topic searches, has none. Each source's part goes to the first category that has one of its plans."""
+    owner, shared = {}, set()
+    for category in catalog["categories"]:
+        for column in category["columns"]:
+            if column.get("kind") == "atlas":
+                continue
+            for plan in plans_of(column):
+                owner.setdefault(plan, category["id"])
+                if column.get("shared_total"):
+                    shared.add(plan)
+    out = {c["id"]: 0 for c in catalog["categories"] if not any(x.get("kind") == "atlas" for x in c["columns"])}
+    for source in ((live or {}).get("sources") or {}).values():
+        plans = list((source.get("added") or {}).keys())
+        if source.get("whole") or len(plans) < 2 or any(p in shared for p in plans):
+            continue
+        category = next((owner[p] for p in plans if p in owner), None)
+        if category not in out:
+            continue
+        total = source.get("total")
+        if total is None or out[category] is None:
+            out[category] = None
+            continue
+        out[category] += max(total - sum(rows[p]["stored"] for p in plans if p in rows), 0)
+    return out
+
+
+def unfiled_column(category: dict, count: int | None, ui: dict) -> dict:
+    """The last row of a category: originals of the category's sources that hang on no entry above (so the category's
+    total, and the page's total, always add up to what the database holds)."""
+    unit = category.get("unit", "条")
+    known = count is not None
+    return {
+        "id": "_unfiled",
+        "name": ui["unfiled_name"],
+        "note": ui["unfiled_note"],
+        "url": None,
+        "stored": count or 0,
+        "table": False,
+        "count": (f"{count:,} {unit}" if count else ui["unfiled_none"]) if known else st.NOT_COUNTED,
+        "status": {"kind": st.OK if not count else st.SHORT, "text": ui["unfiled_ok"] if not count else ui["unfiled_some"]},
+        "span": "",
+        "fresh": "—",
+        "collecting": False,
+        "date_label": None,
+        "as_of": None,
+        "site_total": None,
+        "site_note": None,
+        "_first": None,
+        "_last": None,
+        "_done": None,
+        "_state": None,
+        "_filling": False,
+        "_problem": None,
+    }
+
+
+def category_columns(category: dict, rows: dict, numbers: dict, now: datetime, ui: dict, unfiled=0) -> list[dict]:
     out = []
     for column in category["columns"]:
         if column.get("enabled", True):
@@ -263,6 +341,8 @@ def category_columns(category: dict, rows: dict, numbers: dict, now: datetime, u
                 if column.get("kind") == "atlas"
                 else fabric_column(column, rows, now, ui)
             )
+    if not any(c.get("kind") == "atlas" for c in category["columns"]):
+        out.append(unfiled_column(category, unfiled, ui))
     return out
 
 
@@ -275,7 +355,7 @@ def category_summary(
     stored = sum(c["stored"] for c in columns)
     firsts, lasts = [c["_first"] for c in columns if c["_first"]], [c["_last"] for c in columns if c["_last"]]
     done = [c["_done"] for c in columns if c["_done"]]
-    states = [c["_state"] for c in columns]
+    states = [c["_state"] for c in columns if c["_state"]]
     latest_only = bool(columns) and all(
         c.get("fixed_status") == st.LATEST_MARK for c in category["columns"] if c.get("enabled", True)
     )
@@ -421,13 +501,14 @@ def overview(
 ) -> dict:
     catalog, snapshot = catalog or load_catalog(), snapshot or EMPTY_SNAPSHOT
     ui, numbers, rows = catalog["ui"], atlas_numbers(counts), plan_rows(snapshot or EMPTY_SNAPSHOT, live)
+    unfiled = unfiled_by_category(catalog, rows, live)
     cards, columns_total, collecting, tick = [], 0, 0, []
     for category in catalog["categories"]:
-        columns = category_columns(category, rows, numbers, now, ui)
+        columns = category_columns(category, rows, numbers, now, ui, unfiled.get(category["id"], 0))
         card = category_summary(category, columns, numbers, now)
         cards.append(card)
         if not any(c.get("kind") == "atlas" for c in category["columns"]):
-            columns_total += len(columns)
+            columns_total += len([c for c in columns if c["id"] != "_unfiled"])
             collecting += card["collecting"]
             tick += [
                 (s["_sort"], s["title"], s["arrived"])
@@ -466,14 +547,16 @@ def numbers(snapshot: dict | None, live: dict | None, counts: dict | None, now: 
     that cannot be read is None; nothing is made up."""
     catalog, snapshot = catalog or load_catalog(), snapshot or EMPTY_SNAPSHOT
     ui, nums, rows = catalog["ui"], atlas_numbers(counts), plan_rows(snapshot, live)
-    stored, by_column = {}, {}
+    unfiled = unfiled_by_category(catalog, rows, live)
+    stored, by_column, status_by_column = {}, {}, {}
     for category in catalog["categories"]:
         if any(c.get("kind") == "atlas" for c in category["columns"]):
             continue
-        columns = category_columns(category, rows, nums, now, ui)
+        columns = category_columns(category, rows, nums, now, ui, unfiled.get(category["id"], 0))
         stored[category["id"]] = sum(c["stored"] for c in columns)
         for column in columns:  # one source alone, e.g. "trials/ct" is ClinicalTrials.gov only
             by_column[f"{category['id']}/{column['id']}"] = column["stored"]
+            status_by_column[f"{category['id']}/{column['id']}"] = column["status"]["text"]
     kinds = (counts or {}).get("kinds")
     return {
         **reading(live, snapshot),
@@ -481,6 +564,7 @@ def numbers(snapshot: dict | None, live: dict | None, counts: dict | None, now: 
         "originals": sum(stored.values()),
         "originals_by_category": stored,
         "originals_by_column": by_column,
+        "status_by_column": status_by_column,
         "objects": {k: v for k, v in (kinds or {}).items() if isinstance(v, int)},
         "graph": (counts or {}).get("graph"),
     }
@@ -502,7 +586,10 @@ def category_page(
         return None
     snapshot = snapshot or EMPTY_SNAPSHOT
     numbers = atlas_numbers(counts)
-    columns = category_columns(category, plan_rows(snapshot, live), numbers, now, catalog["ui"])
+    rows = plan_rows(snapshot, live)
+    columns = category_columns(
+        category, rows, numbers, now, catalog["ui"], unfiled_by_category(catalog, rows, live).get(category["id"], 0)
+    )
     summary = category_summary(category, columns, numbers, now)
     made = any(c.get("kind") == "atlas" for c in category["columns"])
     return {
