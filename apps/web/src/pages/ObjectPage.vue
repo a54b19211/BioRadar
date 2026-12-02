@@ -69,6 +69,12 @@ async function loadPeers() {
 watch(ref_, loadPeers, { immediate: true });
 
 const blockRef = (b: "own" | "about") => (b === "own" ? own : about);
+// 公司页：选中的角色（默认第一个有数的）
+const roleTab = ref("");
+watch(page, (p) => {
+  roleTab.value = p?.roles?.groups.find((g) => g.count)?.role ?? p?.roles?.groups[0]?.role ?? "";
+});
+const roleRows = computed(() => page.value?.roles?.groups.find((g) => g.role === roleTab.value)?.items ?? []);
 
 async function pick(b: "own" | "about", group: string) {
   busy.value = b;
@@ -116,6 +122,28 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
           共 {{ (own?.count ?? 0) + (about?.count ?? 0) }} 条说法：记在它名下 {{ own?.count ?? 0 }} 条，别的对象说到它 {{ about?.count ?? 0 }} 条。
           <router-link to="/object">查别的对象</router-link>
         </p>
+      </section>
+
+      <!-- 公司页：按角色报数，分角色列（不把几十条角色平铺在说法表里） -->
+      <section v-if="page.roles" class="roles">
+        <p>
+          <span v-for="g in page.roles.groups" :key="g.role" class="idpair">作为{{ g.role }}的{{ g.what }}：<b>{{ g.count }}</b> 个</span>
+        </p>
+        <el-radio-group v-model="roleTab" size="small">
+          <el-radio-button v-for="g in page.roles.groups" :key="g.role" :value="g.role">{{ g.role }}（{{ g.count }}）</el-radio-button>
+        </el-radio-group>
+        <el-table :data="roleRows" size="small" max-height="420" style="margin-top: 8px">
+          <el-table-column label="是什么" min-width="300">
+            <template #default="{ row }"><router-link v-if="row.ref" :to="to(row.ref)">{{ row.text }}</router-link><span v-else>{{ row.text }}</span></template>
+          </el-table-column>
+          <el-table-column label="出处" min-width="260">
+            <template #default="{ row }">
+              <el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">{{ row.source.title || "原件" }}</el-link>
+              <span class="muted">　版本 {{ row.version_label }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+        <p class="muted">{{ page.roles.note }}</p>
       </section>
 
       <!-- 上市产品（T1-06）：整块由《09》产品.档案出，不再列通用的说法表 -->
@@ -260,13 +288,14 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             本药的靶点：<span v-for="t in peers.own_targets" :key="t.gene">{{ t.gene }}（<span v-for="s in t.steps" :key="s.ref">底图线 {{ s.ref }}，{{ s.tier }}</span>）</span>。
             这是同一靶点上的别的药，只说明值得接着看，不是受影响名单。
           </p>
+          <p class="muted">期别和试验数只算我们库里已认上这个药的试验，不是全球总数。</p>
           <p v-for="n in peers.not_connected" :key="n.name" class="muted">还没接上：{{ plainName(n.name) }}（还没有这类说法）</p>
           <el-table :data="peers.peers" size="small">
             <el-table-column label="" width="62"><template #default="{ row }"><el-tag size="small" type="info" effect="plain">{{ row.nature }}</el-tag></template></el-table-column>
             <el-table-column prop="gene" label="靶点" width="90" />
             <el-table-column prop="peer" label="同靶点的药" width="150" />
-            <el-table-column label="最高期别" width="90"><template #default="{ row }">{{ PHASE_ZH[row.max_phase] ?? row.max_phase ?? "—" }}</template></el-table-column>
-            <el-table-column prop="trial_count" label="试验数" width="70" />
+            <el-table-column label="库里试验最高到哪期" width="130"><template #default="{ row }">{{ PHASE_ZH[row.max_phase] ?? row.max_phase ?? "—" }}</template></el-table-column>
+            <el-table-column prop="trial_count" label="库里认上的试验数" width="120" />
             <el-table-column label="申办方" min-width="150"><template #default="{ row }">{{ row.sponsors.slice(0, 3).join("、") || "—" }}</template></el-table-column>
             <el-table-column label="出处：底图的线" min-width="230">
               <template #default="{ row }">

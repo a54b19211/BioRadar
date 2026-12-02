@@ -2,6 +2,7 @@
 // 上市产品页（T1-06 链一）：整块来自 Atlas 的《09》函数“产品.档案”，页面只摆，不自己算。
 // 持有人和生产企业分两块不混；每行点得回原件（目录集那一条，写明是哪一栏、哪一版）；七个方向的槽位没有来源，写“未知”。
 import { computed, defineComponent, h, ref, type PropType } from "vue";
+import { RouterLink } from "vue-router";
 import type { ProductProfile, ProductRow, ProductSource } from "../api";
 
 // 一格出处：原件标题（点开是目录集那一条），哪一栏、哪一版
@@ -16,6 +17,25 @@ const SourceCell = defineComponent({
         : h("span", { style: "color:#777" }, "原件暂时读不到");
       return h("span", [link, h("div", { style: "color:#777;font-size:12px" }, `${s.at ? `“${s.at}”一栏，` : ""}${s.version}（版本 ${s.version_label}）`)]);
     };
+  },
+});
+
+// 持有人、生产企业：名字和已有公司对象整串相同的，列成候选链过去（不算连上、不算认准）
+const SameName = defineComponent({
+  props: { row: { type: Object as PropType<ProductRow>, required: true } },
+  setup(props) {
+    return () =>
+      (props.row.same_name_orgs ?? []).length
+        ? h(
+            "div",
+            { style: "color:#9a6b00;font-size:12px" },
+            (props.row.same_name_orgs ?? []).flatMap((o) => [
+              `${o.note}：`,
+              h(RouterLink, { to: `/object/${encodeURIComponent(o.ref)}` }, () => o.name),
+              " ",
+            ]),
+          )
+        : null;
   },
 });
 
@@ -93,7 +113,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
     <h3>上市许可持有人（{{ holders.length }}）</h3>
     <p v-if="!holders.length" class="muted">原件没写。</p>
     <el-table v-else :data="holders" size="small">
-      <el-table-column prop="text" label="名称（原件写的）" min-width="240" />
+      <el-table-column label="名称（原件写的）" min-width="260"><template #default="{ row }">{{ row.text }}<SameName :row="row" /></template></el-table-column>
       <el-table-column prop="company" label="公司" width="110" />
       <el-table-column prop="origin" label="来路" width="120" />
       <el-table-column label="生效起止" width="150"><template #default="{ row }">{{ valid(row) }}</template></el-table-column>
@@ -103,7 +123,7 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
     <h3>生产企业（{{ makers.length }}）</h3>
     <p v-if="!makers.length" class="muted">原件没写。</p>
     <el-table v-else :data="makers" size="small">
-      <el-table-column label="名称（原件写的）" min-width="240"><template #default="{ row }">{{ row.text }}<span v-if="row.label !== '生产企业'" class="muted">　{{ row.label.replace("生产企业", "") }}</span></template></el-table-column>
+      <el-table-column label="名称（原件写的）" min-width="260"><template #default="{ row }">{{ row.text }}<span v-if="row.label !== '生产企业'" class="muted">　{{ row.label.replace("生产企业", "") }}</span><SameName :row="row" /></template></el-table-column>
       <el-table-column prop="address" label="地址" width="90" />
       <el-table-column prop="site" label="厂区" width="70" />
       <el-table-column prop="company" label="公司" width="110" />

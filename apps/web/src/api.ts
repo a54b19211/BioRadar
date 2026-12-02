@@ -866,7 +866,18 @@ export interface ObjPage {
   };
   took_ms: number;
   product?: ProductProfile; // 上市产品页：Atlas《09》产品.档案（T1-06）
+  roles?: OrgRoles; // 公司页：按角色报数和分组
   products?: IngredientProducts | null; // 药页：Atlas《09》成分.产品列表（T1-06）
+}
+// ---- 公司页按角色：作为持有人、生产企业的产品，作为申请人的受理号 -------------------------------------------------------
+export interface OrgRoles {
+  groups: {
+    role: string;
+    what: string;
+    count: number;
+    items: { text: string; ref: string | null; source: { url: string | null; title: string } | null; version_label: string }[];
+  }[];
+  note: string;
 }
 // ---- 上市产品（T1-06 链一）：Atlas《09》两个函数的五样输出 ---------------------------------------------------------------
 export interface FnStatus {
@@ -899,6 +910,7 @@ export interface ProductRow {
   link?: "已连上" | "缺关联";
   origin: string; // 来路五档的中文档名：人核过 / 授权数据 / 官方栏目原样 / 公开库收录 / 模型或规则判定（只是候选）
   skeleton?: string | null; // 骨架内 / 骨架外 / 还没认准，不知在不在底图
+  same_name_orgs?: { ref: string; name: string; note: string }[]; // 持有人、生产企业：名字整串相同的公司对象（候选，待人核）
   ref?: string;
   linked_name?: string;
   basis?: string;
