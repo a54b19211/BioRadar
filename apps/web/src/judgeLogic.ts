@@ -71,8 +71,9 @@ export function buildCountryBody(f: CountryForm, orgId: string, extra: { seconds
 }
 
 // ---- 同药、认药（学生）----
-export type DrugPick = "" | "same" | "different" | "unsure" | "insufficient" | "none_of_these" | "not_drug" | `cand:${string}`;
+export type DrugPick = "" | "is_drug" | "same" | "different" | "unsure" | "insufficient" | "none_of_these" | "not_drug" | `cand:${string}`;
 export interface DrugForm {
+  kind?: "same_drug" | "drug_link" | "not_drug_name";
   pick: DrugPick;
   reason: string;
   note: string;
@@ -85,6 +86,10 @@ export interface DrugForm {
 export function validateDrug(f: DrugForm): string {
   if (!f.pick) return "先选一个判断";
   if (f.pick === "insufficient") return f.missing.trim().length < NOTE_MIN ? "写一下缺什么资料（至少几个字）" : "";
+  if (f.kind === "not_drug_name" && f.pick === "not_drug") {
+    if (!f.reason) return "选“不是药名”要从小类里选一条";
+    if (f.reason === "other" && f.note.trim().length < f.otherMin) return "选“其他”要在备注里写清楚";
+  }
   if (f.pick === "same" || f.pick.startsWith("cand:")) {
     if (!f.reason) return f.pick === "same" ? "选“是同一个”要从理由里选一条" : "认到某一个候选要从理由里选一条";
     if (f.squashedMismatch) return "这两个写法去掉大小写、空格、连字符后并不相同，不能选这一条";
@@ -93,10 +98,11 @@ export function validateDrug(f: DrugForm): string {
   }
   return "";
 }
-const CHOICE_NOTE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名", none_of_these: "候选里都不是", different: "不是同一个", same: "是同一个" };
-export function buildDrugBody(f: DrugForm, x: { kind: "same_drug" | "drug_link"; a: string; b?: string; seconds: number; opened: string[]; labelOfReason: (c: string) => string }): SubmitBody {
+const CHOICE_NOTE: Record<string, string> = { is_drug: "是药名", unsure: "拿不准", not_drug: "这不是药名", none_of_these: "候选里都不是", different: "不是同一个", same: "是同一个" };
+export function buildDrugBody(f: DrugForm, x: { kind: "same_drug" | "drug_link" | "not_drug_name"; a: string; b?: string; seconds: number; opened: string[]; labelOfReason: (c: string) => string }): SubmitBody {
   const base = { seconds: x.seconds, source_opened: x.opened };
-  const ids = x.kind === "same_drug" ? { kind: "same_drug" as const, drug_a: x.a, drug_b: x.b } : { kind: "drug_link" as const, drug: x.a };
+  const ids =
+    x.kind === "same_drug" ? { kind: "same_drug" as const, drug_a: x.a, drug_b: x.b } : x.kind === "not_drug_name" ? { kind: "not_drug_name" as const, drug: x.a } : { kind: "drug_link" as const, drug: x.a };
   if (f.pick === "insufficient") return { ...base, ...ids, choice: "insufficient", note: f.missing.trim() };
   const note = f.note.trim() || (f.reason ? x.labelOfReason(f.reason) : (CHOICE_NOTE[f.pick] ?? ""));
   const isCand = f.pick.startsWith("cand:");
@@ -105,8 +111,8 @@ export function buildDrugBody(f: DrugForm, x: { kind: "same_drug" | "drug_link";
     ...ids,
     note,
     verdict: x.kind === "same_drug" && (f.pick === "same" || f.pick === "different") ? f.pick : undefined,
-    choice: f.pick === "unsure" || f.pick === "not_drug" || f.pick === "none_of_these" ? f.pick : undefined,
-    reason_code: f.pick === "same" || isCand ? f.reason : undefined,
+    choice: f.pick === "unsure" || f.pick === "not_drug" || f.pick === "none_of_these" || f.pick === "is_drug" ? f.pick : undefined,
+    reason_code: f.pick === "same" || isCand || (x.kind === "not_drug_name" && f.pick === "not_drug") ? f.reason : undefined,
     anchor: isCand ? f.pick.slice(5) : undefined,
     suggested_name: f.pick === "none_of_these" ? f.suggested.trim() || undefined : undefined,
   };

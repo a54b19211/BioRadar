@@ -961,10 +961,10 @@ export const revokeJudgment = (judgment_id: number, note: string) =>
   request<JudgmentResult>("POST", "/api/judgments/revoke", { judgment_id, note });
 
 // ---- 公网审核：学生提交、老师审核、两人标注 ------------------------------------------------------------------
-export type SubmitKind = "country" | "same_drug" | "same_company" | "drug_link";
+export type SubmitKind = "country" | "same_drug" | "same_company" | "drug_link" | "not_drug_name";
 export type SubmissionStatus = "pending_teacher" | "approved" | "rejected";
 export interface SubmitBody {
-  choice?: "unsure" | "not_drug" | "none_of_these" | "insufficient"; // 拿不准 / 这不是药名 / 都不是 / 依据不够：只记意见，不写说法
+  choice?: "unsure" | "not_drug" | "none_of_these" | "insufficient" | "is_drug"; // 是药名（只用于药名判断） / 拿不准 / 这不是药名 / 都不是 / 依据不够：只记意见，不写说法
   reason_code?: string; // 选"是同一个"时必选的理由
   source_opened?: string[]; // 点开过的出处链接（审核页改版）
   disagree_note?: string; // 和程序初判不一致时写的说明
@@ -989,7 +989,7 @@ export interface MineRow {
   id: number;
   candidate?: DrugCandidate | null; // 认药：学生选的候选（提交时的样子）
   suggested_name?: string | null;
-  choice?: "unsure" | "not_drug" | "none_of_these" | "insufficient" | null;
+  choice?: "unsure" | "not_drug" | "none_of_these" | "insufficient" | "is_drug" | null;
   reason_code?: string | null;
   seconds?: number | null;
   kind: SubmitKind;
@@ -1090,6 +1090,7 @@ export interface Reasons {
   same_reasons: ReasonOpt[];
   other_note_min: number;
   country_basis?: ReasonOpt[]; // 国别“凭哪一条”：后端只给一串（说中国的理由 + other）
+  not_drug_reasons?: ReasonOpt[]; // 药名判断选“不是药名”时的小类
 }
 export const getTrialEvidence = (ids: string[]) =>
   request<{ evidence: EvidenceSide[] }>("GET", `/api/judgments/evidence?a=${encodeURIComponent(ids[0])}${ids[1] ? `&b=${encodeURIComponent(ids[1])}` : ""}`);
@@ -1192,6 +1193,7 @@ const levelOf = (strength: string): PanelSection["level"] =>
 const hostOf = (u: string) => u.replace(/^https?:\/\//i, "").split("/")[0];
 function sectionItems(s: RawSection): PanelItem[] {
   if (s.value) return [{ text: s.value }];
+  if (s.text && s.key !== "after") return [{ text: s.text }];
   if (s.records)
     return s.records.map((r) =>
       r.address_text !== undefined || r.letter_date !== undefined

@@ -3,6 +3,7 @@
 // 右边同一套判断栏（依据 + 学生的判断）和通过/驳回；驳回理由必填，不批量；标注分歧由老师定。
 // 每人的三个数用 people 接口现成的，不在这里算。
 import { computed, onMounted, ref, watch } from "vue";
+import { auth, getPending, type PendingRow } from "../api";
 import EvidenceBlock from "../components/EvidenceBlock.vue";
 import JudgePanel from "../components/JudgePanel.vue";
 import {
@@ -21,7 +22,7 @@ import {
   type PersonRow,
 } from "../api";
 
-const tab = ref<"queue" | "disputes">("queue");
+const tab = ref<"queue" | "disputes" | "codes">("queue");
 const person = ref<PersonRow | null>(null); // 看某人的逐条
 const people = ref<PersonRow[]>([]);
 const queue = ref<GroupSubmission[]>([]);
@@ -43,6 +44,29 @@ const cur = computed(() => shown.value.find((m) => m.id === picked.value) ?? sho
 const waitOf = (id: string) => queue.value.filter((m) => m.submitter === id).length;
 const redOf = (id: string) => queue.value.filter((m) => m.submitter === id && differs(m)).length;
 const redTotal = computed(() => queue.value.filter(differs).length);
+// 研发代号栏：只给老师的认药行（后端按老师账号只给 teacher_only 的），用认药模式提交，提交体和学生一样
+const codes = ref<PendingRow[]>([]);
+const codeKey = ref("");
+const keyOf = (r: PendingRow) => `${r.kind}|${r.object.id}|${r.other?.id ?? ""}`;
+const codeCur = computed(() => codes.value.find((r) => keyOf(r) === codeKey.value) ?? codes.value[0] ?? null);
+async function loadCodes() {
+  try {
+    codes.value = (await getPending("drug_link", 0)).rows;
+  } catch (e) {
+    fail(e);
+  }
+}
+async function codeSubmitted() {
+  notice.value = "已提交，要另一位老师或管理员通过。";
+  codeKey.value = "";
+  await Promise.all([loadCodes(), loadAll()]);
+}
+function codeSkip() {
+  const i = codes.value.findIndex((r) => keyOf(r) === keyOf(codeCur.value!));
+  const nx = codes.value[i + 1] ?? codes.value[0];
+  codeKey.value = nx ? keyOf(nx) : "";
+}
+const isOwn = (m: GroupSubmission | null) => !!m && !!auth.name && m.submitter_name === auth.name; // 自己提交的不能自己通过
 const rightEl = ref<HTMLElement | null>(null);
 const listEl = ref<HTMLElement | null>(null);
 function pickItem(id: number) {
@@ -69,9 +93,9 @@ watch(disputes, (rows) => {
 const STATUS: Record<string, string> = { pending_teacher: "等老师", approved: "已通过", rejected: "被驳回" };
 const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
 const ANSWER: Record<string, string> = { same: "是同一个", different: "不是同一个", unsure: "拿不准", not_drug: "这不是药名" };
-const CHOICE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名", none_of_these: "都不是", insufficient: "依据不够" };
+const CHOICE: Record<string, string> = { is_drug: "是药名", unsure: "拿不准", not_drug: "这不是药名", none_of_these: "都不是", insufficient: "依据不够" };
 const KIND: Record<string, string> = { country: "公司国别", same_drug: "两个药是不是同一个", same_company: "两家公司是不是同一家", drug_link: "这个写法是哪个药", not_drug_name: "是不是药名" };
-const verdictText = (m: GroupSubmission) => (m.choice ? CHOICE[m.choice] ?? m.choice : m.kind === "drug_link" ? `认成 ${m.candidate?.name ?? ""}` : m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是中国企业（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
+const verdictText = (m: GroupSubmission) => (m.kind === "not_drug_name" && m.choice === "not_drug" ? "不是药名" : m.choice ? CHOICE[m.choice] ?? m.choice : m.kind === "drug_link" ? `认成 ${m.candidate?.name ?? ""}` : m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是中国企业（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
 const fail = (e: unknown) => (error.value = e instanceof Error ? e.message : "出错了");
 
 async function loadAll() {
@@ -136,7 +160,10 @@ async function openPerson(p: PersonRow) {
     fail(e);
   }
 }
-onMounted(loadAll);
+onMounted(() => {
+  loadAll();
+  loadCodes();
+});
 </script>
 
 <template>
@@ -187,6 +214,7 @@ onMounted(loadAll);
           待过 {{ queue.length }}<b v-if="redTotal" class="red">　其中 {{ redTotal }} 条和初判不一致</b>
         </button>
         <button type="button" class="tab" :class="{ on: tab === 'disputes' }" @click="tab = 'disputes'">标注分歧 {{ disputes.length }}</button>
+        <button type="button" class="tab" :class="{ on: tab === 'codes' }" @click="tab = 'codes'">研发代号 {{ codes.length }}</button>
       </div>
 
       <div v-if="tab === 'queue'" class="wrap">
@@ -231,8 +259,26 @@ onMounted(loadAll);
           <template v-if="cur">
             <el-alert v-if="sameDone" type="warning" show-icon :closable="false" title="同一条已由另一份通过，这份不用再通过了。" style="margin-bottom: 8px" />
             <el-button v-if="sameDone" type="primary" :loading="busy" style="margin-bottom: 8px" @click="closeThis">关闭这份</el-button>
-            <JudgePanel :row="cur" :review="cur" :busy="busy" :stale="cur.stale" @approve="approve" @reject="reject" />
+            <JudgePanel :row="cur" :review="cur" :busy="busy" :stale="cur.stale" :own="isOwn(cur)" @approve="approve" @reject="reject" />
           </template>
+          <div v-else class="muted empty">没有可看的条目</div>
+        </div>
+      </div>
+
+      <div v-else-if="tab === 'codes'" class="wrap">
+        <div class="left">
+          <p class="muted">这些研发代号只给老师判，用认药的方式提交；提交后要另一位老师或管理员通过。</p>
+          <el-empty v-if="!codes.length && !loading" description="没有待判的研发代号" />
+          <div v-for="r in codes" :key="keyOf(r)" class="item" :class="{ sel: codeCur && keyOf(codeCur) === keyOf(r) }" @click="codeKey = keyOf(r)">
+            <div>
+              <span class="kind">{{ r.tier_label ?? "认药" }}</span>
+              <span class="name">{{ r.object.name }}</span>
+            </div>
+            <div class="why">{{ r.reason }}<span class="src">{{ r.impact?.trials ?? 0 }} 个试验</span></div>
+          </div>
+        </div>
+        <div class="right">
+          <JudgePanel v-if="codeCur" :row="codeCur" @submitted="codeSubmitted" @skip="codeSkip" />
           <div v-else class="muted empty">没有可看的条目</div>
         </div>
       </div>

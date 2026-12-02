@@ -17,7 +17,7 @@ const prog = ref<Progress | null>(null);
 const loading = ref(true);
 const error = ref("");
 const notice = ref("");
-const PANEL_KINDS: string[] = ["country", "same_drug", "drug_link"]; // 用新判断栏的类别；其余（同公司等）暂走判断框
+const PANEL_KINDS: string[] = ["country", "same_drug", "drug_link", "not_drug_name"]; // 用新判断栏的类别；其余（同公司等）暂走判断框
 const sel = ref<string>("");
 const dlgRow = ref<PendingRow | null>(null);
 const listEl = ref<HTMLElement | null>(null);
@@ -32,13 +32,13 @@ async function open(id: string) {
 }
 const toList = () => listEl.value?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-const KIND: Record<string, string> = { country: "公司国别", same_drug: "同一个药", drug_link: "认药", same_company: "同一家公司" };
+const KIND: Record<string, string> = { country: "公司国别", same_drug: "同一个药", drug_link: "认药", not_drug_name: "是不是药名", same_company: "同一家公司" };
 const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
 const CHOICE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名", none_of_these: "都不是", insufficient: "依据不够" };
 
 const key = (r: { kind: string; object: { id: string }; other?: { id: string } | null }) => `${r.kind}|${r.object.id}|${r.other?.id ?? ""}`;
 const waitingKeys = computed(() => new Set(mine.value.filter((m) => m.status === "pending_teacher").map(key)));
-const todo = computed(() => pending.value.filter((r) => r.kind !== "not_drug_name" && !waitingKeys.value.has(key(r))));
+const todo = computed(() => pending.value.filter((r) => !waitingKeys.value.has(key(r))));
 const mineBy = (st: string) => mine.value.filter((m) => m.status === st);
 const count = computed<Record<Tab, number>>(() => ({
   todo: prog.value?.todo ?? todo.value.length,

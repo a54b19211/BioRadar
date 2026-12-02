@@ -10,16 +10,20 @@ import PanelCompareTable from "./PanelCompare.vue";
 import PanelDrug from "./PanelDrug.vue";
 
 // 老师屏也用这一栏：传 review（学生的那条提交）就是老师模式——依据照旧，“你的判断”换成学生的判断，底部是通过/驳回。
-const props = defineProps<{ row: { kind: PendingRow["kind"]; object: PendingRow["object"]; other: PendingRow["other"] }; review?: GroupSubmission; busy?: boolean; stale?: boolean }>();
+const props = defineProps<{ row: { kind: PendingRow["kind"]; object: PendingRow["object"]; other: PendingRow["other"] }; review?: GroupSubmission; busy?: boolean; stale?: boolean; own?: boolean }>();
 const emit = defineEmits<{ (e: "submitted"): void; (e: "skip"): void; (e: "approve"): void; (e: "reject", reason: string): void }>();
 const teacher = computed(() => !!props.review);
 // 同药、认药的面板是 object / other + 按 key 的栏（见 面板接口-同药认药.md），没有 subject / items
 const isDrug = computed(() => props.row.kind === "same_drug" || props.row.kind === "drug_link");
+const isName = computed(() => props.row.kind === "not_drug_name"); // 是不是药名（R7）：面板按普通栏画，判断走药这一支
+const isJudge = computed(() => isDrug.value || isName.value); // 用“同药、认药”这套判断控件的类别
 const drugSections = computed(() => (panel.value?.sections ?? []) as unknown as DrugSection[]);
 const subjectParts = computed(() => [panel.value?.object?.name ?? props.row.object.name, panel.value?.other?.name ?? props.row.other?.name ?? ""]);
 const SAME: Record<string, string> = { same: "是同一个", different: "不是同一个", subsidiary: "是子公司", member_of: "是子公司" };
-const CHOICE_TEXT: Record<string, string> = { insufficient: "依据不够，没法判", unsure: "拿不准", not_drug: "这不是药名", none_of_these: "候选里都不是" };
+const CHOICE_TEXT: Record<string, string> = { is_drug: "是药名", insufficient: "依据不够，没法判", unsure: "拿不准", not_drug: "这不是药名", none_of_these: "候选里都不是" };
+const nameReasonLabel = (c?: string | null) => (c ? (reasons.value?.not_drug_reasons?.find((r) => r.code === c)?.label ?? c) : "没选小类");
 function reviewVerdict(r: GroupSubmission): string {
+  if (r.kind === "not_drug_name" && r.choice === "not_drug") return `不是药名（${nameReasonLabel(r.reason_code)}）`;
   if (r.choice) return CHOICE_TEXT[r.choice as string] ?? (r.choice as string);
   if (r.kind === "country") return r.country === "CN" ? "是中国企业" : `不是中国企业（${r.country ?? ""}）`;
   if (r.kind === "drug_link") return `认成 ${r.candidate?.name ?? ""}`;
@@ -136,14 +140,16 @@ const isCand = computed(() => dpick.value.startsWith("cand:"));
 const curCand = computed(() => (isCand.value ? candList.value.find((c) => c.anchor === dpick.value.slice(5)) : undefined));
 const squash = (n?: string | null) => (n ?? "").toLowerCase().replace(/[\s\-\u2010-\u2015\u2212_]/g, "");
 const sameWhenSquashed = computed(() => !!subjectParts.value[1] && squash(subjectParts.value[0]) === squash(subjectParts.value[1]));
-const needReason = computed(() => dpick.value === "same" || isCand.value);
-const reasonOff = (code: string) => (isCand.value ? curCand.value?.reasons_allowed?.[code] === false : code === "case_space_hyphen" && !sameWhenSquashed.value);
+const needReason = computed(() => dpick.value === "same" || isCand.value || (isName.value && dpick.value === "not_drug"));
+const reasonList = computed(() => (isName.value ? (reasons.value?.not_drug_reasons ?? []) : (reasons.value?.same_reasons ?? [])));
+const reasonOff = (code: string) => (isName.value ? false : isCand.value ? curCand.value?.reasons_allowed?.[code] === false : code === "case_space_hyphen" && !sameWhenSquashed.value);
 function dchoose(v: DrugPick) {
   dpick.value = v;
   reason.value = "";
   error.value = "";
 }
 const drugForm = computed(() => ({
+  kind: props.row.kind as "same_drug" | "drug_link" | "not_drug_name",
   pick: dpick.value,
   reason: reason.value,
   note: note.value,
@@ -155,7 +161,7 @@ const drugForm = computed(() => ({
 }));
 
 async function submit() {
-  if (isDrug.value) return submitDrug();
+  if (isJudge.value) return submitDrug();
   const msg = validateCountry(form.value);
   if (msg) {
     error.value = msg;
@@ -184,8 +190,8 @@ async function submitDrug() {
   error.value = "";
   try {
     const seconds = Math.max(0, Math.round((Date.now() - openedAt.value) / 1000));
-    const labelOfReason = (c: string) => reasons.value?.same_reasons.find((r) => r.code === c)?.label ?? c;
-    await submitJudgment(buildDrugBody(drugForm.value, { kind: props.row.kind as "same_drug" | "drug_link", a: props.row.object.id, b: props.row.other?.id, seconds, opened: opened.value, labelOfReason }));
+    const labelOfReason = (c: string) => reasonList.value.find((r) => r.code === c)?.label ?? c;
+    await submitJudgment(buildDrugBody(drugForm.value, { kind: props.row.kind as "same_drug" | "drug_link" | "not_drug_name", a: props.row.object.id, b: props.row.other?.id, seconds, opened: opened.value, labelOfReason }));
     emit("submitted");
   } catch (e) {
     error.value = e instanceof Error ? e.message : "没有提交成功";
@@ -222,7 +228,7 @@ const programText = computed(() => {
           <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
         </template>
       </template>
-      <PanelSection v-for="s in (isDrug ? [] : panel.sections)" :key="s.key" :section="s" @open="onOpen" />
+      <PanelSection v-for="s in (isDrug ? [] : panel.sections.filter((x) => teacher || x.key !== 'r7'))" :key="s.key" :section="s" @open="onOpen" />
 
       <details v-if="panel.trials?.length" class="trials">
         <summary>它的试验（{{ panel.trials_n ?? panel.trials.length }} 个）</summary>
@@ -268,14 +274,19 @@ const programText = computed(() => {
         <div v-else-if="compareErr" class="after">{{ compareErr }}</div>
       </section>
 
-      <section v-if="!teacher && isDrug" class="mine">
+      <section v-if="!teacher && isJudge" class="mine">
         <h3>你的判断</h3>
-        <div v-if="row.kind === 'same_drug'" class="opts">
+        <div v-if="isName" class="opts">
+          <button type="button" class="opt" :class="{ on: dpick === 'is_drug' }" @click="dchoose('is_drug')">是药名</button>
+          <button type="button" class="opt" :class="{ on: dpick === 'not_drug' }" @click="dchoose('not_drug')">不是药名<small>选小类</small></button>
+          <button type="button" class="opt" :class="{ on: dpick === 'unsure' }" @click="dchoose('unsure')">拿不准</button>
+        </div>
+        <div v-else-if="row.kind === 'same_drug'" class="opts">
           <button type="button" class="opt" :class="{ on: dpick === 'same' }" @click="dchoose('same')">是同一个</button>
           <button type="button" class="opt" :class="{ on: dpick === 'different' }" @click="dchoose('different')">不是</button>
           <button type="button" class="opt" :class="{ on: dpick === 'unsure' }" @click="dchoose('unsure')">拿不准</button>
         </div>
-        <template v-else>
+        <template v-if="row.kind === 'drug_link'">
           <p v-if="isCand" class="m2">已选候选：{{ curCand?.name }}（在上面的候选里点“认成这个药”可换）</p>
           <p v-else class="m2">在上面的候选里选一个，或选下面三项之一。</p>
           <div class="opts">
@@ -284,24 +295,24 @@ const programText = computed(() => {
             <button type="button" class="opt" :class="{ on: dpick === 'unsure' }" @click="dchoose('unsure')">拿不准</button>
           </div>
         </template>
-        <button v-if="row.kind === 'same_drug'" type="button" class="exit" :class="{ on: dpick === 'insufficient' }" @click="dchoose('insufficient')">依据不够，没法判（写缺什么）</button>
+        <button v-if="row.kind === 'same_drug' || isName" type="button" class="exit" :class="{ on: dpick === 'insufficient' }" @click="dchoose('insufficient')">依据不够，没法判（写缺什么）</button>
       </section>
-      <section v-if="!teacher && isDrug && dpick === 'none_of_these'">
+      <section v-if="!teacher && isJudge && dpick === 'none_of_these'">
         <h3>你认为是哪个药（可不填）</h3>
         <input v-model="suggested" class="sg" maxlength="120" placeholder="写一个药名给老师看" />
       </section>
-      <section v-if="!teacher && isDrug && dpick === 'insufficient'">
+      <section v-if="!teacher && isJudge && dpick === 'insufficient'">
         <h3>缺什么（必填）</h3>
         <textarea v-model="missing" placeholder="例如：另一边没有试验，看不出申办方" />
       </section>
-      <section v-if="!teacher && isDrug && needReason">
-        <h3>{{ isCand ? "为什么认到这个药（必选）" : "为什么是同一个（必选）" }}</h3>
+      <section v-if="!teacher && isJudge && needReason">
+        <h3>{{ isName ? "为什么不是药名（选小类，必选）" : isCand ? "为什么认到这个药（必选）" : "为什么是同一个（必选）" }}</h3>
         <div class="chips">
-          <button v-for="r in reasons?.same_reasons ?? []" :key="r.code" type="button" class="chip" :class="{ on: reason === r.code, off: reasonOff(r.code) }" :disabled="reasonOff(r.code)" @click="reason = r.code">{{ r.label }}</button>
+          <button v-for="r in reasonList" :key="r.code" type="button" class="chip" :class="{ on: reason === r.code, off: reasonOff(r.code) }" :disabled="reasonOff(r.code)" @click="reason = r.code">{{ r.label }}</button>
         </div>
         <p v-if="isCand" class="m2">灰的理由对这个写法和这个候选不成立。</p>
       </section>
-      <section v-if="!teacher && isDrug && dpick && dpick !== 'insufficient'">
+      <section v-if="!teacher && isJudge && dpick && dpick !== 'insufficient'">
         <h3>备注（{{ reason === "other" ? "必填" : "选填" }}）</h3>
         <textarea v-model="note" placeholder="可以补一句：你看了哪一段" />
       </section>
@@ -336,9 +347,9 @@ const programText = computed(() => {
           <button type="button" class="b pri" :disabled="busy || !rejectReason.trim()" @click="doReject">确定驳回</button>
         </template>
         <template v-else>
-          <small>{{ stale ? "对象已被别人改过，通过会失败，请驳回让学生重提。" : (panel.consequence ?? "通过后按这条判断更新对象。") }}</small>
+          <small>{{ own ? "自己提交的要另一位老师通过" : stale ? "对象已被别人改过，通过会失败，请驳回让学生重提。" : (panel.consequence ?? "通过后按这条判断更新对象。") }}</small>
           <button type="button" class="b ghost" :disabled="busy" @click="rejecting = true">驳回</button>
-          <button type="button" class="b pri" :disabled="busy || stale" @click="emit('approve')">通过</button>
+          <button type="button" class="b pri" :disabled="busy || stale || own" @click="emit('approve')">通过</button>
         </template>
       </div>
       <div v-else class="foot">

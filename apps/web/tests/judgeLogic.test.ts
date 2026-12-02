@@ -96,3 +96,16 @@ test("同药认药：提交体字段和旧对话框一致，带 source_opened", 
   const none = buildDrugBody(d({ pick: "none_of_these", suggested: " abc " }), { kind: "drug_link", ...x });
   assert.deepEqual([none.choice, none.suggested_name, none.reason_code, none.anchor], ["none_of_these", "abc", undefined, undefined]);
 });
+
+test("药名判断：不是药名要选小类，是药名不要理由，提交体带 choice", () => {
+  const n = (o: Partial<DrugForm>) => d({ kind: "not_drug_name", ...o });
+  assert.match(validateDrug(n({ pick: "not_drug" })), /小类/);
+  assert.equal(validateDrug(n({ pick: "is_drug" })), "");
+  assert.equal(validateDrug(n({ pick: "not_drug", reason: "dosage_only" })), "");
+  assert.match(validateDrug(n({ pick: "not_drug", reason: "other" })), /备注/);
+  const x = { a: "drug:9", seconds: 3, opened: [], labelOfReason: (c: string) => `小类${c}` };
+  const yes = buildDrugBody(n({ pick: "is_drug" }), { kind: "not_drug_name", ...x });
+  assert.deepEqual([yes.kind, yes.drug, yes.choice, yes.reason_code], ["not_drug_name", "drug:9", "is_drug", undefined]);
+  const no = buildDrugBody(n({ pick: "not_drug", reason: "dosage_only" }), { kind: "not_drug_name", ...x });
+  assert.deepEqual([no.choice, no.reason_code, no.note], ["not_drug", "dosage_only", "小类dosage_only"]);
+});

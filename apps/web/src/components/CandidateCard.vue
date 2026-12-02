@@ -24,6 +24,7 @@ const ids = computed(() =>
     <div class="muted">打什么靶点：{{ cand.card?.targets?.length ? cand.card.targets.join("、") : "底图没有" }}</div>
     <div v-if="cand.card?.originator" class="muted">原研公司：{{ cand.card.originator }}</div>
     <div v-if="ids" class="muted">编号：{{ ids }}</div>
+    <div class="muted" :class="{ none: !cand.card?.definition }">定义：{{ cand.card?.definition || "这一项没有资料" }}</div>
   </div>
 </template>
 
