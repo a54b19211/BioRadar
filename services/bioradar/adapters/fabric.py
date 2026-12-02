@@ -927,6 +927,10 @@ class Fabric:
         """The light numbers that follow collection (M55): arrived since the snapshot, newest 20."""
         return self._get("/api/fabric/collection/inventory/live", {})
 
+    def ledger(self):
+        """The daily ledger of collected sources x six domains (fabric ops/ledger.py): the status card."""
+        return self._get("/api/fabric/collection/ledger", {})
+
     def latest(self, source, *, is_demo):
         """The newest record of a feed, or None."""
         head = self.head(source, is_demo=is_demo)

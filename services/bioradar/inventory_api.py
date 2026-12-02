@@ -51,6 +51,15 @@ def inventory_numbers():
     return out
 
 
+@router.get("/ledger")
+def inventory_ledger():
+    """The status card on top of the page: Fabric's daily ledger of collected sources x six domains,
+    five columns (net originals, long runs, cleaning, downstream, domains) and the red lights. Read only;
+    the words are Chinese and carry no internal ids. Not made yet or not readable: {"ok": false}, the
+    page then leaves the card out."""
+    return build.ledger_card(source.ledger())
+
+
 @router.get("/{category_id}/{column_id}/rows")
 def inventory_rows(category_id: str, column_id: str, cursor: str | None = None, start: int = Query(0, ge=0)):
     """小窗看表：一个栏目的一页记录（只读，最新入库的在前，一页 50

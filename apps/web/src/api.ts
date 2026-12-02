@@ -794,6 +794,20 @@ export interface InvNumbers {
   cards_ready: number | null;
 }
 export const getInventoryNumbers = () => request<InvNumbers>("GET", "/api/inventory/numbers");
+export interface InvLedgerColumn {
+  title: string;
+  big: string;
+  unit: string;
+  lines: string[];
+  red: string[];
+}
+export interface InvLedger {
+  ok: boolean;
+  generated_at?: string | null;
+  columns?: InvLedgerColumn[];
+  red?: string[];
+}
+export const getInventoryLedger = () => request<InvLedger>("GET", "/api/inventory/ledger");
 
 // ---- M59 object page (read only) ------------------------------------------------------------
 

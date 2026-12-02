@@ -30,6 +30,9 @@
       "path": "/api/inventory/numbers"
     },
     {
+      "path": "/api/inventory/ledger"
+    },
+    {
       "path": "/api/inventory/{category}"
     },
     {

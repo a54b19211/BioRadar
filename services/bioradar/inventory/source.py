@@ -112,6 +112,19 @@ def read_atlas_rows(
         return None
 
 
+def read_ledger(s: Settings | None = None, client: httpx.Client | None = None) -> dict | None:
+    """Fabric's daily ledger (the five-column status card on top of the page).
+    None: not readable or not made yet."""
+    s = s or settings()
+    try:
+        client = client or httpx.Client(base_url=s.fabric_url, timeout=LIMIT)
+        got = Fabric(s, client=client).ledger()
+        return got if isinstance(got, dict) and got.get("ok") and isinstance(got.get("card"), dict) else None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inventory ledger unreadable: %s", type(exc).__name__)
+        return None
+
+
 def read_counts(s: Settings | None = None, client: httpx.Client | None = None) -> dict | None:
     s = s or settings()
     try:
@@ -127,7 +140,7 @@ def read_counts(s: Settings | None = None, client: httpx.Client | None = None) -
 # gives the last good one
 # (the page then shows its own time, so it is never passed off as new). Fabric keeps the light numbers 60
 # seconds on its side as well.
-TTL = {"snapshot": 60, "live": 15, "counts": 60}
+TTL = {"snapshot": 60, "live": 15, "counts": 60, "ledger": 300}
 CACHE: dict = {}
 
 
@@ -154,3 +167,7 @@ def live() -> dict | None:
 
 def counts() -> dict | None:
     return cached("counts", read_counts, None)
+
+
+def ledger() -> dict | None:
+    return cached("ledger", read_ledger, None)

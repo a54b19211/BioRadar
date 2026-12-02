@@ -20,6 +20,7 @@ ENTRIES = allowlist.load(LIST)
 
 ALLOWED = [
     ("GET", "/health"),
+    ("GET", "/api/inventory/ledger"),
     ("HEAD", "/health"),
     ("GET", "/api/session"),
     ("POST", "/api/session"),

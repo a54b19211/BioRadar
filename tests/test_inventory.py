@@ -453,9 +453,9 @@ def test_the_window_is_read_only_every_route_is_a_get_and_the_full_text_route_on
     monkeypatch,
 ):
     paths = {p: set(ms) for p, ms in app.openapi()["paths"].items() if p.startswith("/api/inventory")}
-    assert len(paths) == 5 and all(
+    assert len(paths) == 6 and all(
         ms == {"get"} for ms in paths.values()
-    )  # overview, numbers (M58), category, table rows, full text: reads only
+    )  # overview, numbers (M58), ledger card (12-02), category, table rows, full text: reads only
     c = client(monkeypatch)
     monkeypatch.setattr(source, "read_value", lambda version, key: "全文")
     assert c.get(
@@ -1131,3 +1131,42 @@ def test_the_drug_line_says_linked_drugs_and_how_far_checked_and_never_counts_th
     assert "566 个老师复看通过" in both["drug_text"]
     assert build.drug_phrases({"kinds": {"drug": 95974}}) == {}  # not given: nothing made up
     assert "95,974" not in build.numbers(None, None, counts, NOW)["drug_text"]
+
+
+def test_admin_notices_stay_out_of_the_ticker_but_stay_in_the_samples():
+    """12-02: Fabric tags the review centre's hiring, Party and budget notices (admin_notice);
+    they never roll in 刚刚入库."""
+
+    def sample(title, at, admin=False):
+        return {"watch_id": "cde-work", "version_id": title.ljust(64, "x"), "title": title,
+                "dated": "2026-12-01", "url": "u", "body_head": "", "attachments": [],
+                "received_at": at, "admin_notice": admin}
+
+    items = [sample("药审中心2026年度聘用制人员公开招聘面试公告", "2026-12-01T03:58:00+00:00", True),
+             sample("关于发布某指导原则的通告", "2026-12-01T03:57:00+00:00")]
+    fresh = live_for("cde-work", 2, samples=items)
+    snap = snapshot(row("cde-work", 10))
+    assert [t["title"] for t in build.overview(snap, fresh, None, NOW)["ticker"]] == ["关于发布某指导原则的通告"]
+    page = build.category_page("cde", snap, fresh, None, NOW)
+    titles = {s["title"] for s in page["samples"]}
+    assert titles >= {"药审中心2026年度聘用制人员公开招聘面试公告", "关于发布某指导原则的通告"}
+
+
+def test_the_ledger_card_passes_fabrics_five_columns_through_the_contact_filter(monkeypatch):
+    card = {"generated_at": "12-03 06:30", "red": ["正文清洗失败 190 份"],
+            "columns": [{"title": "净主文档", "big": "60.5 万", "unit": "份",
+                         "lines": ["总版本 736,880", "联系人：张三 电话 13800138000"]},
+                        {"title": "运行中的长任务", "big": "4/5", "unit": "在跑", "lines": [],
+                         "red": ["巨潮：回填没在跑"]}]}
+    got = build.ledger_card({"ok": True, "card": card})
+    assert got["ok"] and [c["title"] for c in got["columns"]] == ["净主文档", "运行中的长任务"]
+    assert "13800138000" not in str(got) and got["columns"][1]["red"] == ["巨潮：回填没在跑"]
+    assert got["red"] == ["正文清洗失败 190 份"]
+    assert build.ledger_card(None) == {"ok": False}
+    assert build.ledger_card({"ok": True, "card": {}}) == {"ok": False}
+    monkeypatch.setattr(source, "ledger", lambda: {"ok": True, "card": card})
+    c = client(monkeypatch)
+    answer = c.get("/api/inventory/ledger")
+    assert answer.status_code == 200 and answer.json()["columns"][0]["big"] == "60.5 万"
+    monkeypatch.setattr(source, "ledger", lambda: None)
+    assert c.get("/api/inventory/ledger").json() == {"ok": False}

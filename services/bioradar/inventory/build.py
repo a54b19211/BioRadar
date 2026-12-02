@@ -472,6 +472,7 @@ def sample_dict(
         "url_is_page": bool(not own and spec.get("official_url")),
         "body": strip_contacts(s.get("body_head")),
         "attachments": s.get("attachments") or [],
+        "admin_notice": bool(s.get("admin_notice")),
         "_sort": s.get("received_at") or s.get("dated") or "",
         "_version": s["version_id"],
         "_live": live,
@@ -527,6 +528,42 @@ def reading(live: dict | None, snapshot: dict) -> dict:
     }
 
 
+def ticker_pool(category: dict, snapshot: dict, live: dict | None) -> list[dict]:
+    """The category's newest samples that may roll in the 刚刚入库 line: Fabric tags administrative
+    notices (the review centre's hiring, Party work, budgets, purchasing; fetch/admin_notice.json) and
+    those stay out of it. They are only tagged: the columns, the samples below and the table window
+    still have them."""
+    return [s for s in samples_of(category, snapshot, live) if not s.get("admin_notice")]
+
+
+LEDGER_EMPTY = {"ok": False}
+
+
+def ledger_card(got: dict | None) -> dict:
+    """The status card as the page shows it: Fabric's card with every line run through the contact
+    filter. Fabric writes the words (Chinese, no internal ids); nothing is added here.
+    Missing: {"ok": false}."""
+    card = (got or {}).get("card")
+    if not isinstance(card, dict) or not isinstance(card.get("columns"), list):
+        return dict(LEDGER_EMPTY)
+    columns = [
+        {
+            "title": str(c.get("title", "")),
+            "big": str(c.get("big", "")),
+            "unit": str(c.get("unit", "")),
+            "lines": clean_lines(c.get("lines")),
+            "red": clean_lines(c.get("red")),
+        }
+        for c in card["columns"]
+    ]
+    red = clean_lines(card.get("red"))
+    return {"ok": True, "generated_at": card.get("generated_at"), "columns": columns, "red": red}
+
+
+def clean_lines(items) -> list[str]:
+    return [strip_contacts(str(x)) for x in items or []]
+
+
 def ticker_samples(category: dict, samples: list[dict], catalog: dict) -> list[tuple]:
     """One category's newest stored samples for the 刚刚入库 line, as (sort key, title, arrived). A category listed in
     catalog["ticker_since"] (the papers: their query was narrowed to human drugs and diseases on 2026-12-02, and the
@@ -576,7 +613,9 @@ def overview(
             columns_total += len([c for c in columns if c["id"] != "_unfiled"])
             collecting += card["collecting"]
             tick.append(
-                ticker_samples(category, [s for s in samples_of(category, snapshot, live)[:4] if s["_live"]], catalog)
+                ticker_samples(
+                    category, [s for s in ticker_pool(category, snapshot, live)[:4] if s["_live"]], catalog
+                )
             )
     largest = max((c["stored"] for c in cards if c["id"] != "made"), default=0)
     originals = sum(c["stored"] for c in cards if c["id"] != "made")

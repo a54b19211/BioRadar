@@ -4,11 +4,13 @@ import { useRoute, useRouter } from "vue-router";
 import {
   getInventory,
   getInventoryCategory,
+  getInventoryLedger,
   getInventoryRows,
   getInventoryValue,
   type InvCategoryPage,
   type InvColumn,
   type InvHome,
+  type InvLedger,
   type InvSample,
   type InvTable,
 } from "../api";
@@ -23,6 +25,8 @@ const router = useRouter();
 const home = ref<InvHome | null>(null);
 const page = ref<InvCategoryPage | null>(null);
 const failed = ref(false);
+const ledger = ref<InvLedger | null>(null);
+const ledgerOpen = ref<number | null>(null);
 const openSample = ref<number | null>(null);
 let timer: number | undefined;
 
@@ -34,7 +38,12 @@ const ui = computed(
 async function load() {
   try {
     if (categoryId.value) page.value = await getInventoryCategory(categoryId.value);
-    else home.value = await getInventory();
+    else {
+      home.value = await getInventory();
+      getInventoryLedger()
+        .then((got) => (ledger.value = got))
+        .catch(() => undefined); // the card is extra: without it the page is the same as before
+    }
     failed.value = false;
   } catch {
     failed.value = true; // keep what is on the screen: the last numbers stay, with the time they were read
@@ -169,6 +178,35 @@ const sampleOf = (s: InvSample) => s;
           </div>
         </div>
       </div>
+
+      <section v-if="ledger?.ok && ledger.columns?.length" class="ledger-card" aria-label="采集资产总账">
+        <div class="sec-h">
+          <h2>采集资产总账</h2>
+          <div class="hint">每天北京 06:30 自动生成 · 这一份生成于 {{ ledger.generated_at }} · 点一列看细项</div>
+        </div>
+        <div class="lc-grid">
+          <button
+            v-for="(c, i) in ledger.columns"
+            :key="c.title"
+            class="lc-col"
+            :class="{ hot: c.red.length, open: ledgerOpen === i }"
+            @click="ledgerOpen = ledgerOpen === i ? null : i"
+          >
+            <div class="lc-t">{{ c.title }}</div>
+            <div class="lc-big"><span class="num">{{ c.big }}</span><span class="lc-u">{{ c.unit }}</span></div>
+            <ul class="lc-lines">
+              <li v-for="(l, j) in ledgerOpen === i ? c.lines : c.lines.slice(0, 2)" :key="j">{{ l }}</li>
+              <li v-if="ledgerOpen !== i && c.lines.length > 2" class="more">另 {{ c.lines.length - 2 }} 行</li>
+            </ul>
+          </button>
+        </div>
+        <div v-if="ledger.red?.length" class="lc-red">
+          <div class="lc-red-h"><i class="dot red"></i>红灯 {{ ledger.red.length }} 条</div>
+          <ul>
+            <li v-for="(r, i) in ledger.red" :key="i">{{ r }}</li>
+          </ul>
+        </div>
+      </section>
 
       <div class="bleed ticker">
         <div class="inner">
@@ -454,6 +492,109 @@ const sampleOf = (s: InvSample) => s;
 </template>
 
 <style scoped>
+.ledger-card {
+  margin-top: 28px;
+}
+.lc-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 1000px) {
+  .lc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .lc-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.lc-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  text-align: left;
+  font: inherit;
+  color: var(--body);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--green);
+  border-radius: 6px;
+  padding: 12px 14px;
+  cursor: pointer;
+  min-width: 0;
+}
+.lc-col.hot {
+  border-top-color: #b3261e;
+}
+.lc-col.open {
+  grid-column: span 2;
+}
+@media (max-width: 560px) {
+  .lc-col.open {
+    grid-column: auto;
+  }
+}
+.lc-t {
+  font-size: 13px;
+  color: var(--muted);
+}
+.lc-big .num {
+  font-size: 26px;
+  color: var(--ink);
+}
+.lc-u {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.lc-lines {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.lc-lines li {
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.lc-lines .more {
+  color: var(--faint);
+}
+.lc-red {
+  margin-top: 12px;
+  border: 1px solid #efc7c3;
+  background: #fdf3f2;
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.lc-red-h {
+  font-weight: 600;
+  color: #8c1d16;
+}
+.lc-red ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  columns: 2;
+  column-gap: 28px;
+}
+@media (max-width: 760px) {
+  .lc-red ul {
+    columns: 1;
+  }
+}
+.dot.red {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b3261e;
+  margin-right: 6px;
+}
 .inv {
   --deep: #0e342d;
   --deep2: #113e36;
