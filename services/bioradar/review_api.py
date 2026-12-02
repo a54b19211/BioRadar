@@ -90,7 +90,8 @@ def _shaped(rows: list) -> list:
         for key, ref in (("object", row.get("object_id")), ("other", row.get("other_id"))):
             row[key] = None if not ref else {"id": ref, "name": names.setdefault(ref, _object_name(ref))}
         row["verdict"] = row.get("choice") or payload.get("verdict") or ("country" if row.get("kind") == "country" else None)
-        row["country"] = payload.get("country")
+        row["country"] = None if row.get("choice") else payload.get("country")
+        row["differs"] = bool(row.get("disagree_note"))  # the answer differs from the program's first guess: marked for the teacher
         cand = payload.get("cand")  # a spelling linked to a candidate: what the student picked, as it was shown
         if row.get("kind") == "drug_link":
             row["candidate"] = cand
@@ -128,13 +129,18 @@ class Submit(BaseModel):
     expect_claim_id: int | None = None
     object_id: str | None = None  # optional: derived from the payload; a different one is refused
     other_id: str | None = None
-    choice: Literal["unsure", "not_drug", "none_of_these"] | None = None  # no yes/no: only the opinion is kept (none_of_these: a spelling that fits none of the candidates)
+    choice: Literal["unsure", "not_drug", "none_of_these", "insufficient"] | None = None  # no yes/no: only the opinion is kept (none_of_these: a spelling that fits none of the candidates)
     reason_code: str | None = Field(None, max_length=40)  # required with "same", one of the configured reasons
     seconds: int | None = Field(None, ge=0, le=86400)  # from opening the screen to sending
+    source_opened: list[str] = Field(default_factory=list, max_length=30)  # the source links the person clicked
+    pick_shown: bool = False  # the person saw the program's first guess after choosing
+    disagree_note: str | None = Field(None, max_length=500)  # required (by Atlas) when the answer differs from the first guess
 
 
 def _checked(body: Submit) -> tuple[dict, str, str | None]:
     payload = {**body.payload, "note": body.note}
+    if body.choice and body.kind == "country":
+        payload.setdefault("country", "ZZ")  # a stand-in only; no country is kept for an opinion
     if body.choice and body.kind != "country":
         payload["verdict"] = "different"  # a stand-in only for the check below; no verdict is kept
     if body.expect_claim_id is not None:
@@ -173,6 +179,9 @@ def submit(body: Submit, user: db.User = STUDENT):
             "choice": body.choice,
             "reason_code": body.reason_code,
             "seconds": body.seconds,
+            "source_opened": body.source_opened,
+            "pick_shown": body.pick_shown,
+            "disagree_note": body.disagree_note,
         },
         user.public_id,
     )

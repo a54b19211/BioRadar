@@ -5,6 +5,7 @@ the one that signed in (never from the body). Atlas does the writing and keeps t
 import json
 import re
 import time
+from collections import Counter
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -235,6 +236,25 @@ def _student_pending() -> dict:
     return {"counts": counts, "rows": rows}
 
 
+URL = re.compile(r"https?://[^\s)）]+")
+
+
+def _host(url: str) -> str:
+    return re.sub(r"^www\.", "", re.sub(r"^https?://", "", url).split("/")[0])
+
+
+def _student_row(r: dict) -> dict:
+    """What the list card of a student says: the type, the object, one line on why it needs a person, short source labels, the effect count.
+    The program's first guess (the country it found, the web hit's name) is not in it: it is shown only after the person has chosen."""
+    if r["kind"] != "country":
+        return r
+    urls = URL.findall(r.get("reason") or "")
+    out = {k: v for k, v in r.items() if k not in ("reason", "source")}
+    out["reason"] = "程序在网上查到出处，等你核" if urls else "程序拿不准这家的国别，等你核"
+    out["sources"] = [{"host": _host(u), "url": u} for u in urls]
+    return out
+
+
 def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     """What a student is given: only the ones handed to this student (each goes to two people at most), of the kinds a
     student can act on, and of the drug list the first four tiers only. No totals. Atlas decides who gets which one and
@@ -246,7 +266,7 @@ def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     mine = set(_call(a.assigned, "judgment", user.public_id)["keys"])
     done = {judgment_key(r["kind"], r["object_id"], r.get("other_id")) for r in _call(a.submissions, submitter=user.public_id)}
     mine = _top_up(a, user, ranked, mine, done)
-    shown = _with_candidates(a, [r for r in ranked if _row_key(r) in mine])
+    shown = [_student_row(r) for r in _with_candidates(a, [r for r in ranked if _row_key(r) in mine])]
     more = offset + limit < len(shown)
     return {"counts": {}, "rows": shown[offset : offset + limit], "next": offset + limit if more else None, "assigned": len(mine), "done": len(mine & done)}
 
@@ -265,6 +285,54 @@ def get_pending(
         return _student_page(_student_pending(), user, offset, limit)
     got = _call(atlas().judgments_pending, kind)
     return judgments.ranked(got, offset=offset, limit=limit)
+
+
+def _may_see(request: Request, kind: str, a: str, b: str | None):
+    """A student only opens what was handed to this student; any other signed-in account may read."""
+    from bioradar.app import current_user
+
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(401, "请先登录")
+    if user.role == "student" and judgment_key(kind, a, b) not in set(_call(atlas().assigned, "judgment", user.public_id)["keys"]):
+        raise HTTPException(403, "这一条没有分给你")
+    return user
+
+
+@read_router.get("/panel")
+def get_panel(request: Request, kind: str = Query(pattern="^(country|same_drug|same_company|drug_link)$"), a: str = Query(max_length=300),
+              b: str | None = Query(None, max_length=300)):
+    """The evidence a person sees before judging one item; no first guess in it."""
+    _may_see(request, kind, a, b)
+    return _call(atlas().panel, kind, a, b)
+
+
+@read_router.get("/initial")
+def get_initial(request: Request, kind: str = Query(pattern="^(country|same_drug|same_company|drug_link)$"), a: str = Query(max_length=300),
+                b: str | None = Query(None, max_length=300), answer: str | None = Query(None, min_length=2, max_length=2)):
+    """The program's first guess; a student gets it only with an answer (after choosing), and says so back as `shown`."""
+    user = _may_see(request, kind, a, b)
+    if user.role == "student" and not answer:
+        raise HTTPException(422, "先选完再看程序的初判")
+    return {**_call(atlas().initial, kind, a, b, answer.upper() if answer else None), "shown": True}
+
+
+@read_router.get("/progress")
+def get_progress(request: Request):
+    """The four numbers over the list: to judge, waiting for the teacher, approved, rejected; and the state of each handed-out key."""
+    from bioradar.app import current_user
+
+    user = current_user(request)
+    if user is None or user.role != "student":
+        raise HTTPException(403, "只有学生有这个进度")
+    a = atlas()
+    keys = set(_call(a.assigned, "judgment", user.public_id)["keys"])
+    latest: dict[str, str] = {}
+    for r in sorted(_call(a.submissions, group_id=user.group_id, submitter=user.public_id), key=lambda x: x["id"]):
+        latest[judgment_key(r["kind"], r["object_id"], r.get("other_id"))] = r["status"]
+    by_key = {k: latest.get(k, "todo") for k in keys}
+    n = Counter(by_key.values())
+    return {"todo": n["todo"], "waiting": n["pending_teacher"], "approved": n["approved"], "rejected": n["rejected"], "total": len(keys), "by_key": by_key}
 
 
 @read_router.get("/trail")

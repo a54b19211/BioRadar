@@ -179,6 +179,16 @@ class Atlas:
         params = dict(zip("ab", ids[:2], strict=False))
         return self._call("GET", "/api/judgments/evidence", params=params, timeout=60)
 
+    def panel(self, kind, a, b=None):
+        """GET /api/judgments/panel: what a person is shown before judging (no program first guess in it). Only the country kind has one so far."""
+        params = {"kind": kind, "a": a, **({"b": b} if b else {})}
+        return self._call("GET", "/api/judgments/panel", params=params, timeout=60)
+
+    def initial(self, kind, a, b=None, answer=None):
+        """GET /api/judgments/initial: the program's first guess and whether the person's answer differs; asked only after the person has chosen."""
+        params = {"kind": kind, "a": a, **({"b": b} if b else {}), **({"answer": answer} if answer else {})}
+        return self._call("GET", "/api/judgments/initial", params=params, timeout=60)
+
     def label_evidence(self, item_id):
         return self._call("GET", f"/api/labels/{int(item_id)}/evidence", timeout=60)
 

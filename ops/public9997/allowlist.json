@@ -143,6 +143,26 @@
       ]
     },
     {
+      "path": "/api/judgments/panel",
+      "query": [
+        "kind",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "path": "/api/judgments/initial",
+      "query": [
+        "kind",
+        "a",
+        "b",
+        "answer"
+      ]
+    },
+    {
+      "path": "/api/judgments/progress"
+    },
+    {
       "path": "/api/judgments/reasons"
     },
     {
