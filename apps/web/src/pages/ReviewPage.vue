@@ -285,7 +285,7 @@ onMounted(() => {
           </div>
         </div>
         <div class="right">
-          <JudgePanel v-if="codeCur" :row="codeCur" @submitted="codeSubmitted" @skip="codeSkip" />
+          <JudgePanel v-if="codeCur" :row="codeCur" :staff="true" @submitted="codeSubmitted" @skip="codeSkip" />
           <div v-else class="muted empty">没有可看的条目</div>
         </div>
       </div>

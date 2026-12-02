@@ -11,9 +11,11 @@ import PanelCompareTable from "./PanelCompare.vue";
 import PanelDrug from "./PanelDrug.vue";
 
 // 老师屏也用这一栏：传 review（学生的那条提交）就是老师模式——依据照旧，“你的判断”换成学生的判断，底部是通过/驳回。
-const props = defineProps<{ row: { kind: PendingRow["kind"]; object: PendingRow["object"]; other: PendingRow["other"] }; review?: GroupSubmission; busy?: boolean; stale?: boolean; own?: boolean }>();
+const props = defineProps<{ row: { kind: PendingRow["kind"]; object: PendingRow["object"]; other: PendingRow["other"] }; review?: GroupSubmission; busy?: boolean; stale?: boolean; own?: boolean; staff?: boolean }>();
 const emit = defineEmits<{ (e: "submitted"): void; (e: "skip"): void; (e: "approve"): void; (e: "reject", reason: string): void }>();
 const teacher = computed(() => !!props.review);
+// 只给老师看的栏（程序记录、r7）：老师审学生的提交时看得到，老师自己在研发代号栏判的时候（staff）也看得到
+const seeNotes = computed(() => teacher.value || !!props.staff);
 // 同药、认药的面板是 object / other + 按 key 的栏（见 面板接口-同药认药.md），没有 subject / items
 const isDrug = computed(() => props.row.kind === "same_drug" || props.row.kind === "drug_link");
 const isName = computed(() => props.row.kind === "not_drug_name"); // 是不是药名（R7）：面板按普通栏画，判断走药这一支
@@ -241,10 +243,10 @@ const programText = computed(() => {
         <p v-if="isDrug && panel.ok === false" class="err">没有足够依据：这个写法没有出处，或候选里没有带资料卡的。</p>
         <template v-for="s in drugSections" :key="s.key">
           <PanelCompareTable v-if="s.key === 'compare'" :compare="s" :warning="drugSections.find((x) => x.key === 'sponsor_warning')" :a-name="subjectParts[0]" :b-name="subjectParts[1] ?? ''" />
-          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key) || ((s.key === 'r7' || s.key === 'program_note') && teacher)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
+          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key) || ((s.key === 'r7' || s.key === 'program_note') && seeNotes)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
         </template>
       </template>
-      <PanelSection v-for="s in (isRaw ? [] : panel.sections.filter((x) => teacher || (x.key !== 'r7' && x.key !== 'program_note')))" :key="s.key" :section="s" @open="onOpen" />
+      <PanelSection v-for="s in (isRaw ? [] : panel.sections.filter((x) => seeNotes || (x.key !== 'r7' && x.key !== 'program_note')))" :key="s.key" :section="s" @open="onOpen" />
 
       <details v-if="panel.trials?.length" class="trials">
         <summary>它的试验（{{ panel.trials_n ?? panel.trials.length }} 个）</summary>
