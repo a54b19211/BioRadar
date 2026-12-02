@@ -198,8 +198,11 @@ class Atlas:
     def drug_links(self, object_ids):
         """M69: GET /api/judgments/drug-link?objects=a,b: for each spelling (representative drug object) its candidates (at most five, each with where it
         comes from and a card), the evidence on the spelling side, how many same-spelling objects follow, and which reasons cannot hold. Internal only."""
-        got = self._call("GET", "/api/judgments/drug-link", params={"objects": ",".join(object_ids[:20])}, timeout=120)
-        return got.get("rows", []) if isinstance(got, dict) else (got or [])
+        out = []
+        for i in range(0, len(object_ids), 20):  # Atlas answers 20 at a time; more are asked in batches (a teacher's page has 36)
+            got = self._call("GET", "/api/judgments/drug-link", params={"objects": ",".join(object_ids[i : i + 20])}, timeout=120)
+            out += got.get("rows", []) if isinstance(got, dict) else (got or [])
+        return out
 
     def label_decide(self, item_id, body, by):
         return self._call("POST", f"/api/labels/{int(item_id)}/decide", json=body)

@@ -1007,3 +1007,20 @@ def test_every_r7_row_reaches_the_hand_out_no_first_n_cut(world, monkeypatch):
     people["甲同学"].get("/api/judgments/pending?limit=50")
     kinds = [r["kind"] for r in seen["ranked"]]
     assert kinds.count("not_drug_name") == 1500 and kinds.count("drug_link") == 2
+
+
+def test_drug_links_asks_atlas_in_batches_of_twenty_and_keeps_every_row(monkeypatch):
+    """A teacher's page has 36 spellings; Atlas answers 20 a call, and everything after the 20th used to be dropped."""
+    from bioradar.adapters.atlas import Atlas
+
+    calls = []
+
+    def fake(self, method, path, params=None, **kw):
+        ids = params["objects"].split(",")
+        calls.append(len(ids))
+        return {"rows": [{"object_id": i, "ok": True, "candidates": []} for i in ids]}
+
+    monkeypatch.setattr(Atlas, "_call", fake)
+    a = Atlas.__new__(Atlas)
+    got = a.drug_links([f"drug:x{i}" for i in range(36)])
+    assert [r["object_id"] for r in got] == [f"drug:x{i}" for i in range(36)] and calls == [20, 16]
