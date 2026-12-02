@@ -99,8 +99,8 @@ class Atlas:
 
     def judgments_pending(self, kind=None):
         """GET /api/judgments/pending. Without a kind Atlas answers the first 2000 rows of everything, and the long "is it a drug name" list fills
-        them all; asking per kind (up to 5000 rows) is how a whole kind is read."""
-        return self._call("GET", "/api/judgments/pending", params={"kind": kind, "limit": 5000} if kind else None, timeout=120)
+        them all; asking per kind (the whole kind, up to 100000 rows) is how a whole kind is read."""
+        return self._call("GET", "/api/judgments/pending", params={"kind": kind, "limit": 100000} if kind else None, timeout=120)
 
     def judgments_trail(self, **params):
         return self._call("GET", "/api/judgments/trail", params={k: v for k, v in params.items() if v is not None})

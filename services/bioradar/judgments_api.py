@@ -161,7 +161,6 @@ FIRST_BATCH_LAST_TIER = 3  # M69 part two: tiers 0-3 of the drug list (4 is the 
 # What goes into a student's handout: a company's country, the same-drug pair, a spelling to link to a drug (drug_link) and "is it a drug name" (not_drug_name, R7).
 # Same-company has no judgment a student can make and send here yet, so it is not handed out.
 STUDENT_KINDS = ("country", "same_drug", "drug_link", "not_drug_name")
-R7_HANDOUT_ROWS = 1000  # of the (long) R7 list only the first rows Atlas ranks (by trial count) are taken: ranking all of them reads ten thousands of trials for nothing
 OPEN_TARGET = 10  # a student has this many undecided ones at hand; the next are handed out as these are done
 
 
@@ -251,8 +250,7 @@ def _student_pending() -> dict:
             got = _call(a.judgments_pending, kind)
             _pending_cache[kind] = (now, got)
         counts = counts or got.get("counts", {})
-        got_rows = [r for r in got["rows"] if r["kind"] == kind]
-        rows += got_rows[:R7_HANDOUT_ROWS] if kind == "not_drug_name" else got_rows
+        rows += [r for r in got["rows"] if r["kind"] == kind]  # every row of the kind, no cut (the R7 rows are ranked without their trials, see _student_page)
     return {"counts": counts, "rows": rows}
 
 
@@ -282,7 +280,7 @@ def _teacher_page(user, offset: int, limit: int) -> dict:
     taken = {
         judgment_key(r["kind"], r["object_id"], r.get("other_id"))
         for r in _call(atlas().submissions, group_id=user.group_id if user.role == "teacher" else None)
-        if r.get("status") in ("pending_teacher", "approved")
+        if r.get("status") == "pending_teacher" or (r.get("status") == "approved" and not r.get("judgment_revoked"))  # approved, then revoked: open again
     }
     rows = [r for r in rows if _row_key(r) not in taken]
     ranked = judgments.ranked({"counts": {}, "rows": rows}, offset=0, limit=max(len(rows), 1))["rows"]
@@ -333,7 +331,12 @@ def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     skips those with no visible origin on either side."""
     cands = [r for r in pending["rows"] if r["kind"] in STUDENT_KINDS and r.get("tier", 0) <= FIRST_BATCH_LAST_TIER and not r.get("teacher_only")]
     # the whole list: a 500 cut here once dropped 51 countries and 159 spellings from what a student is handed
-    ranked = judgments.ranked({**pending, "rows": cands}, offset=0, limit=max(len(cands), 1))["rows"]
+    main = [r for r in cands if r["kind"] != "not_drug_name"]
+    # R7 goes after every link anyway: its rows are ranked by their trial count only, so thousands of them do not make the ranking
+    # read the signals of their trials (that cost is why the list was once cut to its first 1000 rows)
+    r7 = [{**r, "ncts": []} for r in cands if r["kind"] == "not_drug_name"]
+    ranked = judgments.ranked({**pending, "rows": main}, offset=0, limit=max(len(main), 1))["rows"]
+    ranked += judgments.ranked({"counts": {}, "rows": r7}, offset=0, limit=len(r7))["rows"] if r7 else []
     a = atlas()
     mine = set(_call(a.assigned, "judgment", user.public_id)["keys"])
     done = {judgment_key(r["kind"], r["object_id"], r.get("other_id")) for r in _call(a.submissions, submitter=user.public_id)}

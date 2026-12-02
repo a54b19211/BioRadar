@@ -983,3 +983,27 @@ def test_a_teacher_submits_a_teacher_only_row_and_cannot_approve_it_herself(worl
     assert atlas.subs[-1]["status"] == "pending_teacher"
     assert other.post(f"/api/judgments/group/{sid}/approve").status_code == 200  # an admin (or another teacher of the group) can
     assert atlas.subs[-1]["status"] == "approved" and atlas.subs[-1]["decided_by"] == ids["admin"][0]
+    assert mine()["counts"] == {"teacher_only": 2}  # approved: still off her list
+    atlas.subs[-1]["judgment_revoked"] = True  # the judgment was revoked afterwards (Atlas says so on the row)
+    assert mine()["counts"] == {"teacher_only": 3}  # back on her list, to be judged again
+
+
+def test_every_r7_row_reaches_the_hand_out_no_first_n_cut(world, monkeypatch):
+    """The R7 list was once cut to its first 1000 rows; product 12-02: what is handed on must equal what the database holds."""
+    atlas, ids, people = world
+    r7 = [{"kind": "not_drug_name", "object": {"id": f"drug:n{i}", "name": f"n{i}"}, "other": None, "reason": "r", "trials": 3, "ncts": ["NCT4"]} for i in range(1500)]
+    rows = _links(2, 0) + r7
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": [r for r in rows if kind in (None, r["kind"])]}, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    from bioradar import judgments_api as JA
+
+    seen = {}
+
+    def top_up(a, user, ranked, mine, done):
+        seen["ranked"] = ranked
+        return mine
+
+    monkeypatch.setattr(JA, "_top_up", top_up)
+    people["甲同学"].get("/api/judgments/pending?limit=50")
+    kinds = [r["kind"] for r in seen["ranked"]]
+    assert kinds.count("not_drug_name") == 1500 and kinds.count("drug_link") == 2
