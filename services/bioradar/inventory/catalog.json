@@ -1,5 +1,6 @@
 {
- "version": "inventory.2026-11-30.1",
+ "version": "inventory.2026-12-02.2",
+ "ticker_since": {"papers": "2026-12-02T03:00:00+00:00"},
  "ui": {
   "title": "数据家底",
   "eyebrow": "数据家底",

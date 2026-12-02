@@ -1086,3 +1086,32 @@ def test_a_source_that_belongs_whole_to_its_plan_counts_what_the_database_holds_
     assert build.numbers(snap, live, None, NOW)["originals_by_column"]["papers/pubmed"] == 8126
     live["sources"]["pubmed"]["total"] = None  # not readable: the nightly count plus what arrived
     assert build.plan_rows(snap, live)["pubmed-drug-trials"]["stored"] == 718
+
+
+def test_the_ticker_takes_turns_across_categories_and_papers_only_count_after_the_cut():
+    def sample(plan, title, at):
+        return {"watch_id": plan, "version_id": title.ljust(64, "x"), "title": title, "dated": "2026-12-01", "url": "u",
+                "body_head": "", "attachments": [], "received_at": at}
+
+    plans = {"ct-drug-trials": "trials", "cde-xxgk-2": "cde", "nmpa-ggtg": "nmpa", "pubmed-drug-trials": "papers"}
+    papers = [sample("pubmed-drug-trials", f"文献{i}", f"2026-12-04T0{i}:00:00+00:00") for i in range(3)]
+    old_papers = [sample("pubmed-drug-trials", "旧文献", "2026-12-02T02:00:00+00:00")]
+    live = {"asked_at": "2026-12-04T09:00:00+00:00", "sources": {}}
+    for k, (plan, items) in enumerate([
+            ("ct-drug-trials", [sample("ct-drug-trials", "试验甲", "2026-12-04T01:00:00+00:00")]),
+            ("cde-xxgk-2", [sample("cde-xxgk-2", "审评甲", "2026-12-03T01:00:00+00:00")]),
+            ("nmpa-ggtg", [sample("nmpa-ggtg", "公告甲", "2026-12-02T05:00:00+00:00")]),
+            ("pubmed-drug-trials", papers + old_papers)]):
+        live["sources"][f"s{k}"] = {"added": {plan: 1}, "added_as_of": None, "newest_at": None, "newest_as_of": None,
+                                    "collecting_plan": None, "samples": items, "samples_as_of": None}
+    snap = snapshot(*[row(p, 10) for p in plans])
+    now = datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc)
+    titles = [t["title"] for t in build.overview(snap, live, None, now)["ticker"]]
+    # one of each category first (trials, review, notices, papers), then the papers' further new ones; the old paper is never shown
+    assert titles[:4] == ["试验甲", "审评甲", "公告甲", "文献2"] and "旧文献" not in titles
+    assert set(titles[4:]) == {"文献1", "文献0"}
+    papers_only = build.overview(snap, {"asked_at": live["asked_at"], "sources": {"s": live["sources"]["s3"]}}, None, now)
+    assert [t["title"] for t in papers_only["ticker"]] == ["文献2", "文献1", "文献0"]
+    before_cut = datetime(2026, 12, 1, 4, 0, tzinfo=timezone.utc)
+    old_only = {"asked_at": live["asked_at"], "sources": {"s": {**live["sources"]["s3"], "samples": old_papers}}}
+    assert build.overview(snap, old_only, None, before_cut)["ticker"] == []

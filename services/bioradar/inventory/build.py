@@ -496,6 +496,40 @@ def reading(live: dict | None, snapshot: dict) -> dict:
     }
 
 
+def ticker_samples(category: dict, samples: list[dict], catalog: dict) -> list[tuple]:
+    """One category's newest stored samples for the 刚刚入库 line, as (sort key, title, arrived). A category listed in
+    catalog["ticker_since"] (the papers: their query was narrowed to human drugs and diseases on 2026-12-02, and the
+    stored papers cannot be told apart by the old and new query) shows only what arrived at or after that time."""
+    since = (catalog.get("ticker_since") or {}).get(category["id"])
+    if since:
+        cut = datetime.fromisoformat(since)
+        samples = [s for s in samples if arrived_after(s["_sort"], cut)]
+    return [(s["_sort"], s["title"], s["arrived"]) for s in samples]
+
+
+def arrived_after(stamp, cut: datetime) -> bool:
+    try:
+        when = datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return False
+    return when >= cut if when.tzinfo else when.replace(tzinfo=cut.tzinfo) >= cut
+
+
+TICKER_MAX = 8
+
+
+def rolling(per_category: list[list[tuple]]) -> list[dict]:
+    """The 刚刚入库 line takes turns across the categories (trials, review, notices, papers ...): the newest of each in
+    catalog order, then the second newest of each, up to TICKER_MAX. Before, the four newest overall, which one busy
+    category (the papers) filled entirely."""
+    lines = []
+    for rank in range(max((len(c) for c in per_category), default=0)):
+        for items in per_category:
+            if rank < len(items) and len(lines) < TICKER_MAX:
+                lines.append({"title": items[rank][1], "arrived": items[rank][2]})
+    return lines
+
+
 def overview(
     snapshot: dict | None, live: dict | None, counts: dict | None, now: datetime, catalog=None
 ) -> dict:
@@ -510,11 +544,9 @@ def overview(
         if not any(c.get("kind") == "atlas" for c in category["columns"]):
             columns_total += len([c for c in columns if c["id"] != "_unfiled"])
             collecting += card["collecting"]
-            tick += [
-                (s["_sort"], s["title"], s["arrived"])
-                for s in samples_of(category, snapshot, live)[:4]
-                if s["_live"]
-            ]
+            tick.append(
+                ticker_samples(category, [s for s in samples_of(category, snapshot, live)[:4] if s["_live"]], catalog)
+            )
     largest = max((c["stored"] for c in cards if c["id"] != "made"), default=0)
     originals = sum(c["stored"] for c in cards if c["id"] != "made")
     return {
@@ -528,7 +560,7 @@ def overview(
             {"label": ui["total_columns"], "value": f"{columns_total} 个"},
             {"label": ui["total_collecting"], "value": f"{collecting} 类"},
         ],
-        "ticker": [{"title": t, "arrived": a} for _, t, a in sorted(tick, reverse=True)[:4]],
+        "ticker": rolling(tick),
         "categories": [
             {
                 **{k: v for k, v in c.items() if k != "stored"},
