@@ -890,6 +890,8 @@ export interface PendingRow {
   score: number;
 }
 export interface Pending {
+  assigned?: number; // 学生：分给他几条
+  done?: number; // 学生：其中已判几条
   counts: Record<string, number>;
   rows: PendingRow[];
   next: number | null;
@@ -1018,6 +1020,9 @@ export interface LabelItem {
   a?: LabelSide;
   b?: LabelSide;
   today?: number; // 今天已标几道
+  assigned?: number; // 分给他几条
+  done?: number; // 其中已标几条
+  finished?: boolean;
   evidence?: EvidenceSide[];
 }
 export interface EvidenceTrial {
@@ -1028,6 +1033,7 @@ export interface EvidenceTrial {
   quote: string;
 }
 export interface EvidenceSide {
+  origin?: string | null; // 清单那行的来历说明（放在对应的那一边）
   ref: string | null;
   name: string | null;
   trials_n: number;

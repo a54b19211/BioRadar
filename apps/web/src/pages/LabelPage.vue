@@ -6,7 +6,8 @@ import { getNextLabel, postLabel, type LabelAnswer, type LabelItem } from "../ap
 
 const item = ref<LabelItem | null>(null);
 const note = ref("");
-const today = ref(0);
+const assignedN = ref(0);
+const doneN = ref(0);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref("");
@@ -18,7 +19,8 @@ async function next() {
   try {
     const got = await getNextLabel();
     item.value = got;
-    if (got.today != null) today.value = got.today;
+    assignedN.value = got.assigned ?? assignedN.value;
+    doneN.value = got.done ?? doneN.value;
     note.value = "";
     shownAt.value = Date.now();
   } catch (e) {
@@ -34,7 +36,6 @@ async function answer(a: LabelAnswer) {
   error.value = "";
   try {
     const r = await postLabel(item.value.item_id, a, note.value.trim(), Math.max(0, Math.round((Date.now() - shownAt.value) / 1000)));
-    today.value = r.today ?? today.value + 1;
     await next();
   } catch (e) {
     error.value = e instanceof Error ? e.message : "没有记下，请再点一次";
@@ -49,7 +50,7 @@ onMounted(next);
 <template>
   <div v-loading="loading" class="label-page">
     <h2>标注：这两个写法是不是同一个东西</h2>
-    <p class="muted">今天已标 {{ today }} 道。拿不准就选"拿不准"，不用猜；你的答案只用来检验雷达，不会改任何对象。</p>
+    <p class="muted">分给你 {{ assignedN }} 条，已判 {{ doneN }} 条。拿不准就选"拿不准"，不用猜；你的答案只用来检验雷达，不会改任何对象。</p>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" style="margin-bottom: 12px" />
 
     <template v-if="item?.item_id">

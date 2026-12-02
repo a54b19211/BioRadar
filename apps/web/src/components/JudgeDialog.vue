@@ -30,7 +30,8 @@ const reasons = ref<Reasons | null>(null);
 const evidence = ref<EvidenceSide[] | null>(null);
 const evLoading = ref(false);
 const openedAt = ref(0); // 打开这一屏的时刻，提交时算用时
-const noEvidence = computed(() => !!evidence.value && evidence.value.every((s) => s.trials_n === 0));
+// 两边都要有看得见的出处（试验，或清单那行的来历说明）才能判
+const noEvidence = computed(() => !!evidence.value && evidence.value.some((s) => s.trials_n === 0 && !s.origin));
 
 async function loadEvidence() {
   evidence.value = null;
@@ -55,8 +56,8 @@ watch(open, (v) => {
     loadEvidence();
     note.value = "";
     error.value = "";
-    keep.value = props.row?.object.id ?? "";
-    act.value = props.action;
+    keep.value = props.asStudent ? "" : (props.row?.object.id ?? ""); // 学生：打开时什么都不预选
+    act.value = props.asStudent ? "" : props.action;
     country.value = props.action === "country_other" ? "" : "CN";
   }
 });
@@ -134,7 +135,7 @@ async function submit() {
     return;
   }
   if (props.asStudent && noEvidence.value) {
-    error.value = "这一条在试验登记里取不到依据，先不能判";
+    error.value = "这一条有一边看不到出处，先不能判";
     return;
   }
   if (props.asStudent && act.value === "same" && props.row?.kind !== "country") {

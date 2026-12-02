@@ -182,8 +182,8 @@ def mine(status: str | None = Query(None, pattern=STATUS), user: db.User = STUDE
 def label_next(user: db.User = STUDENT):
     got = _call(_atlas().label_next, user.public_id, _own_group(user))
     if not got or got.get("item_id") is None:
-        return {"item_id": None, "done": True}
-    return {k: got[k] for k in ("item_id", "a", "b", "remaining", "evidence") if k in got}  # never a known answer or another's
+        return {"item_id": None, "finished": True, "assigned": (got or {}).get("assigned", 0), "done": (got or {}).get("done", 0)}
+    return {k: got[k] for k in ("item_id", "a", "b", "assigned", "done", "evidence") if k in got}  # never a known answer, another's, or a total
 
 
 class Answer(BaseModel):

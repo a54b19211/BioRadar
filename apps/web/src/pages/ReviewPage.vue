@@ -41,6 +41,8 @@ const disputeEvidence = ref<Record<number, EvidenceSide[]>>({});
 const reasons = ref<Reasons | null>(null);
 const reasonText = (c?: string | null) => reasons.value?.same_reasons.find((r) => r.code === c)?.label ?? c ?? "";
 const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
+const FAST = 5; // 用时少于 5 秒的标红
+const fast = (s?: number | null) => s != null && s < FAST;
 watch(cur, async (c) => {
   curEvidence.value = null;
   if (!c) return;
@@ -150,7 +152,7 @@ onMounted(() => {
           <strong>{{ p.name }}</strong>
           <div class="muted">提交 {{ p.submitted }}　通过 {{ p.approved }}　驳回 {{ p.rejected }}　标注 {{ p.labeled }}</div>
           <div class="muted">
-            每条中位 {{ p.median_seconds == null ? "—" : p.median_seconds + " 秒" }}　已知答案对 {{ pct(p.known_correct_pct) }}　和另一人一致 {{ pct(p.agree_pct) }}
+            每条中位 <span :class="{ fast: fast(p.median_seconds) }">{{ p.median_seconds == null ? "—" : p.median_seconds + " 秒" }}</span>　已知答案对 {{ pct(p.known_correct_pct) }}　和另一人一致 {{ pct(p.agree_pct) }}
           </div>
         </div>
         <div v-if="!people.length" class="muted">还没有人</div>
@@ -213,8 +215,8 @@ onMounted(() => {
               </p>
               <EvidenceBlock :sides="curEvidence" />
               <p>备注：{{ cur.note }}</p>
-              <p v-if="cur.reason_code" class="muted">理由：{{ reasonText(cur.reason_code) }}<span v-if="cur.seconds != null">　用时 {{ cur.seconds }} 秒</span></p>
-              <p v-else-if="cur.seconds != null" class="muted">用时 {{ cur.seconds }} 秒</p>
+              <p v-if="cur.reason_code" class="muted">理由：{{ reasonText(cur.reason_code) }}<span v-if="cur.seconds != null">　用时 <span :class="{ fast: fast(cur.seconds) }">{{ cur.seconds }} 秒</span></span></p>
+              <p v-else-if="cur.seconds != null" class="muted">用时 <span :class="{ fast: fast(cur.seconds) }">{{ cur.seconds }} 秒</span></p>
               <p v-if="cur.object_state" class="muted">对象现状：{{ cur.object_state }}</p>
               <p v-if="cur.impact" class="muted">影响 {{ cur.impact.trials }} 个试验<span v-if="cur.impact.cards != null">，{{ cur.impact.cards }} 张卡</span></p>
               <el-alert v-if="cur.stale" type="warning" show-icon :closable="false" title="对象已被别人改过，通过会失败，请驳回让学生重提。" style="margin-bottom: 12px" />
@@ -229,7 +231,7 @@ onMounted(() => {
               <p class="pair">{{ r.a.name }} ／ {{ r.b.name }}</p>
               <EvidenceBlock :sides="disputeEvidence[r.item_id] ?? null" />
               <p v-for="a in r.answers" :key="a.labeler" class="muted">
-                {{ a.labeler_name ?? a.labeler }}：{{ ANSWER[a.answer] }}<span v-if="a.seconds != null">（{{ a.seconds }} 秒）</span><span v-if="a.note">（{{ a.note }}）</span>
+                {{ a.labeler_name ?? a.labeler }}：{{ ANSWER[a.answer] }}<span v-if="a.seconds != null" :class="{ fast: fast(a.seconds) }">（{{ a.seconds }} 秒）</span><span v-if="a.note">（{{ a.note }}）</span>
               </p>
               <el-button type="primary" size="small" :disabled="busy" @click="decide(r, 'same')">定为：是同一个</el-button>
               <el-button size="small" :disabled="busy" @click="decide(r, 'different')">定为：不是</el-button>
@@ -253,6 +255,10 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.fast {
+  color: #d03050;
+  font-weight: 600;
+}
 .layout {
   display: flex;
   gap: 24px;

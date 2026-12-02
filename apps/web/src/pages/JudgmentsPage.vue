@@ -10,6 +10,8 @@ const mine = ref<MineRow[]>([]);
 const kind = ref("");
 const rows = ref<PendingRow[]>([]);
 const counts = ref<Record<string, number>>({});
+const assignedN = ref(0);
+const doneN = ref(0);
 const next = ref<number | null>(null);
 const trail = ref<TrailRow[]>([]);
 const trailNext = ref<number | null>(null);
@@ -41,6 +43,8 @@ async function load(more = false) {
     const got = await getPending(kind.value, more ? (next.value ?? 0) : 0);
     rows.value = more ? [...rows.value, ...got.rows] : got.rows;
     counts.value = got.counts;
+    assignedN.value = got.assigned ?? 0;
+    doneN.value = got.done ?? 0;
     next.value = got.next;
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
@@ -123,7 +127,7 @@ onMounted(() => {
     </el-tabs>
     <el-alert v-if="isStudent() && tab === 'pending'" type="info" show-icon :closable="false" style="margin-bottom: 8px">
       <template #title>
-        我提交的：等老师 {{ mineCount("pending_teacher") }}，已通过 {{ mineCount("approved") }}，被驳回 {{ mineCount("rejected") }}
+        分给你 {{ assignedN }} 条，已判 {{ doneN }} 条。我提交的：等老师 {{ mineCount("pending_teacher") }}，已通过 {{ mineCount("approved") }}，被驳回 {{ mineCount("rejected") }}
         <a href="#" style="margin-left: 8px" @click.prevent="tab = 'mine'">看明细</a>
       </template>
     </el-alert>
@@ -155,7 +159,12 @@ onMounted(() => {
     </template>
 
     <template v-else-if="tab === 'pending'">
-      <p class="muted">
+      <p v-if="isStudent()" class="muted">
+        <el-select v-model="kind" size="small" style="width: 200px" placeholder="全部类型" clearable>
+          <el-option v-for="(t, k) in KIND" :key="k" :label="t" :value="k" />
+        </el-select>
+      </p>
+      <p v-else class="muted">
         共 {{ counts.total ?? 0 }} 条：公司国别 {{ counts.country ?? 0 }}，两个药是不是同一个 {{ counts.same_drug ?? 0 }}，是不是药名
         {{ counts.not_drug_name ?? 0 }}，两家公司是不是同一家 {{ counts.same_company ?? 0 }}。影响大的在最上面。
         <el-select v-model="kind" size="small" style="width: 200px; margin-left: 12px" placeholder="全部类型" clearable>

@@ -32,6 +32,20 @@ class FakeAtlas:
 
     def __init__(self):
         self.calls, self.subs, self.disputes, self.answers = [], [], [], []
+        self.assign = {}  # (task, key) -> [people]; a key goes to two people at most, like Atlas
+
+    def assigned(self, task, assignee):
+        return {"keys": sorted(k for (t, k), who in self.assign.items() if t == task and assignee in who)}
+
+    def claim(self, task, assignee, group_id, want, candidates):
+        self.calls.append(("claim", {"want": want, "n": len(candidates), "group_id": group_id}, assignee))
+        new = 0
+        for c in candidates:
+            who = self.assign.setdefault((task, c["key"]), [])
+            if new < want and assignee not in who and len(who) < 2:
+                who.append(assignee)
+                new += 1
+        return self.assigned(task, assignee)
 
     def _note(self, what, body, by):
         self.calls.append((what, body, by))
@@ -559,12 +573,12 @@ def test_submission_rows_carry_object_names_and_hide_internal_numbers(world, mon
 def test_label_next_without_a_question_and_label_rows_without_group_numbers(world):
     atlas, ids, people = world
     atlas.label_next = lambda labeler, group_id: {"item_id": None, "a": None, "b": None, "remaining": 0}
-    assert people["甲同学"].get("/api/labels/next").json() == {"item_id": None, "done": True}
+    assert people["甲同学"].get("/api/labels/next").json() == {"item_id": None, "finished": True, "assigned": 0, "done": 0}
     atlas.label_next = lambda labeler, group_id: {
         "item_id": 7, "a": {"name": "x"}, "b": {"name": "y"}, "remaining": 3, "known_answer": "same"
     }
     got = people["甲同学"].get("/api/labels/next").json()
-    assert got == {"item_id": 7, "a": {"name": "x"}, "b": {"name": "y"}, "remaining": 3}
+    assert got == {"item_id": 7, "a": {"name": "x"}, "b": {"name": "y"}}  # no total, no known answer
     atlas.labels = lambda **p: [
         {
             "item_id": 7, "agree": False, "known_answer": "same",
@@ -642,21 +656,60 @@ def test_students_and_teachers_cannot_reach_ask_topics_or_monitor(world):
     assert people["甲同学"].get("/api/vocab").status_code == 200  # 只读的照常
 
 
-def test_a_student_gets_only_the_first_four_tiers_and_nothing_without_trials(world, monkeypatch):
-    atlas, ids, people = world
+def _pending_rows():
     rows = [
-        {"kind": "drug_link", "object": {"id": f"drug:a{t}", "name": f"d{t}"}, "other": None, "reason": "r", "trials": 3, "ncts": ["NCT1"], "tier": t}
-        for t in (0, 1, 2, 3, 4)
-    ] + [{"kind": "same_drug", "object": {"id": "drug:z", "name": "z"}, "other": {"id": "drug:y", "name": "y"}, "reason": "r", "trials": 0, "ncts": []}]
-    pending = {"counts": {}, "rows": rows}
-    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: pending, raising=False)
+        {"kind": "same_drug", "object": {"id": f"drug:a{i}", "name": f"d{i}"}, "other": {"id": f"drug:b{i}", "name": f"e{i}"}, "reason": "r", "trials": 20 - i, "ncts": ["NCT1"]}
+        for i in range(14)
+    ]
+    rows += [{"kind": "drug_link", "object": {"id": "drug:x", "name": "x"}, "other": None, "reason": "r", "trials": 9, "ncts": ["NCT1"], "tier": 4}]
+    rows += [{"kind": "not_drug_name", "object": {"id": "drug:n", "name": "n"}, "other": None, "reason": "r", "trials": 9, "ncts": ["NCT1"]}]
+    return {"counts": {"total": 99}, "rows": rows}
+
+
+def test_a_student_is_handed_at_most_ten_open_ones_and_no_totals(world, monkeypatch):
+    atlas, ids, people = world
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: _pending_rows(), raising=False)
     monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
-    seen = {}
-    for who in ("甲同学", "张老师"):
-        got = people[who].get("/api/judgments/pending").json()["rows"]
-        seen[who] = sorted(r["object"]["name"] for r in got)
-    assert seen["甲同学"] == ["d0", "d1", "d2", "d3"]
-    assert seen["张老师"] == ["d0", "d1", "d2", "d3", "d4", "z"]
+    got = people["甲同学"].get("/api/judgments/pending").json()
+    names = [r["object"]["name"] for r in got["rows"]]
+    assert names == [f"d{i}" for i in range(10)]  # the ten that matter most; drug_link tier 4 and not-a-drug-name never
+    assert (got["assigned"], got["done"], got["counts"]) == (10, 0, {})
+    assert people["甲同学"].get("/api/judgments/pending").json()["assigned"] == 10  # asking again hands out nothing new
+    claims = [c for c in atlas.calls if c[0] == "claim"]
+    assert claims[0][1]["want"] == 10 and claims[0][1]["group_id"] == ids["甲同学"][1]
+    assert len(claims) == 1  # the second ask is not short of anything
+
+
+def test_the_same_one_goes_to_two_students_at_most_and_a_done_one_makes_room(world, monkeypatch):
+    atlas, ids, people = world
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: _pending_rows(), raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    seen = {who: {r["object"]["name"] for r in people[who].get("/api/judgments/pending").json()["rows"]} for who in ("甲同学", "乙同学", "丙同学")}
+    assert seen["甲同学"] == seen["乙同学"] == {f"d{i}" for i in range(10)}  # two people share the same ten
+    assert seen["丙同学"] == {f"d{i}" for i in range(10, 14)}  # the third gets what is left: nobody holds a third copy
+    assert max(len(w) for w in atlas.assign.values()) == 2
+    # 甲 submits one: that one is done, so one more is handed to 甲 (never one already held by two)
+    people["甲同学"].post("/api/judgments/submit", json={"kind": "same_drug", "payload": {"drug_a": "drug:a0", "drug_b": "drug:b0", "verdict": "different"}, "note": "不是"})
+    got = people["甲同学"].get("/api/judgments/pending").json()
+    assert got["done"] == 1 and got["assigned"] == 11  # one done: one more is handed over, from what only 丙 holds
+    assert max(len(w) for w in atlas.assign.values()) == 2
+
+
+def test_a_teacher_sees_the_whole_list_and_the_totals(world, monkeypatch):
+    atlas, ids, people = world
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: _pending_rows(), raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    got = people["张老师"].get("/api/judgments/pending").json()
+    assert got["counts"]["total"] == 99 and len(got["rows"]) == 16 and "assigned" not in got
+
+
+def test_an_old_record_shows_no_name_to_a_teacher(world, monkeypatch):
+    atlas, ids, people = world
+    old = {"judgment_id": 1, "kind": "same_drug", "by": "某某", "at": "t", "decided_by": "某某", "decided_at": "t", "submitted_by": None}
+    monkeypatch.setattr(atlas, "judgments_trail", lambda **p: {"rows": [dict(old)], "next": None}, raising=False)
+    row = people["张老师"].get("/api/judgments/trail").json()["rows"][0]
+    assert row["by"] == "内网测试期" and row["decided_by"] == "内网测试期" and row["decided_by_name"] == "内网测试期"
+    assert "某某" not in json.dumps(row, ensure_ascii=False)
 
 
 def test_teacher_numbers_per_student_median_known_and_agreement(world):

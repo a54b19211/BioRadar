@@ -3,6 +3,7 @@ the one that signed in (never from the body). Atlas does the writing and keeps t
 (judgments.py). Nothing here is on the public gateway's allow-list, so the public port cannot reach any of it."""
 
 import json
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -12,6 +13,8 @@ from bioradar.adapters.atlas import Atlas, AtlasError
 from bioradar.config import settings
 
 read_router = APIRouter(prefix="/api/judgments")
+PUBLIC_ID = re.compile(r"^u[0-9a-f]{6}$")
+TEST_PERIOD = "内网测试期"  # shown to a teacher in place of the name on a record made before accounts existed
 write_router = APIRouter(prefix="/api/judgments")
 
 
@@ -135,13 +138,36 @@ def post_revoke(body: RevokeBody, user=Depends(_require("reviewer"))):
 
 
 FIRST_BATCH_LAST_TIER = 3  # students get the first four tiers of the drug list only (the rest waits for the sampling check)
+STUDENT_KINDS = ("country", "same_drug", "same_company")  # the ones a student can act on here
+OPEN_TARGET = 10  # a student has this many undecided ones at hand; the next are handed out as these are done
 
 
-def _for_student(pending: dict) -> dict:
-    """What a student may be given: nothing without trial evidence (no trial at all), and of the drug list only the first
-    four tiers. Teachers and admins see everything."""
-    rows = [r for r in pending["rows"] if r.get("trials", len(r.get("ncts", []))) > 0 and r.get("tier", 0) <= FIRST_BATCH_LAST_TIER]
-    return {**pending, "rows": rows}
+def judgment_key(kind: str, a: str, b: str | None) -> str:
+    """The same key Atlas builds (kind, then the two objects in order): one pair is one thing, whichever way round."""
+    x, y = sorted((a, b or ""))
+    return f"{kind}|{x}|{y}"
+
+
+def _row_key(r: dict) -> str:
+    return judgment_key(r["kind"], r["object"]["id"], (r.get("other") or {}).get("id"))
+
+
+def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
+    """What a student is given: only the ones handed to this student (each goes to two people at most), of the kinds a
+    student can act on, and of the drug list the first four tiers only. No totals. Atlas decides who gets which one and
+    skips those with no visible origin on either side."""
+    cands = [r for r in pending["rows"] if r["kind"] in STUDENT_KINDS and r.get("tier", 0) <= FIRST_BATCH_LAST_TIER]
+    ranked = judgments.ranked({**pending, "rows": cands}, offset=0, limit=500)["rows"]
+    a = atlas()
+    mine = set(_call(a.assigned, "judgment", user.public_id)["keys"])
+    done = {judgment_key(r["kind"], r["object_id"], r.get("other_id")) for r in _call(a.submissions, submitter=user.public_id)}
+    short = OPEN_TARGET - len(mine - done)
+    if short > 0:
+        pool = [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": (r.get("other") or {}).get("id")} for r in ranked if _row_key(r) not in mine]
+        mine = set(_call(a.claim, "judgment", user.public_id, user.group_id, short, pool[:300])["keys"])
+    shown = [r for r in ranked if _row_key(r) in mine]
+    more = offset + limit < len(shown)
+    return {"counts": {}, "rows": shown[offset : offset + limit], "next": offset + limit if more else None, "assigned": len(mine), "done": len(mine & done)}
 
 
 @read_router.get("/pending")
@@ -156,7 +182,7 @@ def get_pending(
     got = _call(atlas().judgments_pending, kind)
     user = current_user(request)
     if user is not None and user.role == "student":
-        got = _for_student(got)
+        return _student_page(got, user, offset, limit)
     return judgments.ranked(got, offset=offset, limit=limit)
 
 
@@ -188,7 +214,11 @@ def get_trail(
         r["follow"] = follow.get(r["judgment_id"])
         if names:
             r["submitted_by_name"] = names.get(r.get("submitted_by"))
-            r["decided_by_name"] = names.get(r.get("decided_by"), r.get("decided_by"))
+            r["decided_by_name"] = names.get(r.get("decided_by"), TEST_PERIOD)
+            if not PUBLIC_ID.match(str(r.get("decided_by", ""))):  # an old record from before accounts: no name shown
+                r["decided_by"] = TEST_PERIOD
+            if not PUBLIC_ID.match(str(r.get("by", ""))):
+                r["by"] = TEST_PERIOD
     return out
 
 

@@ -15,7 +15,9 @@ const phase = (p: string[]) => (p.length ? p.map((x) => PHASE[x] ?? x).join("／
         <div>
           <strong>{{ s.name }}</strong>　<span class="muted">共 {{ s.trials_n }} 个试验</span>
         </div>
-        <div v-if="!s.trials.length" class="muted">试验登记里没有出现这个写法</div>
+        <div v-if="s.origin" class="origin">来历：{{ s.origin }}</div>
+        <div v-if="!s.trials.length && !s.origin" class="muted">这一边什么出处都显示不出来</div>
+        <div v-else-if="!s.trials.length" class="muted">试验登记里没有出现这个写法</div>
         <div v-for="t in s.trials" :key="t.nct" class="trial">
           <div>{{ t.nct }}　{{ t.sponsor ?? "—" }}　{{ phase(t.phase) }}</div>
           <div class="muted">治：{{ t.conditions.join("、") || "—" }}</div>
@@ -47,6 +49,11 @@ const phase = (p: string[]) => (p.length ? p.map((x) => PHASE[x] ?? x).join("／
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px dashed #cfe0da;
+  word-break: break-word;
+}
+.origin {
+  margin-top: 4px;
+  color: #113e36;
   word-break: break-word;
 }
 .quote {
