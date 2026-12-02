@@ -371,8 +371,12 @@ export async function changePassword(old_credential: string, new_credential: str
   auth.mustChange = false;
 }
 export async function logout() {
-  await request("POST", "/api/session/logout");
-  setSession({ signed_in: false });
+  // 公网网关只放行带 JSON 请求体的 POST（空体回 400），所以带一个空对象；无论成败都把页面退回未登录。
+  try {
+    await request("POST", "/api/session/logout", {});
+  } finally {
+    setSession({ signed_in: false });
+  }
 }
 
 // ---- human reviews -------------------------------------------------------------------------
