@@ -1,6 +1,7 @@
 // All backend calls live here. The types are written by hand to match services/bioradar
 // (app.py, research/analyses.py view(), research/pipeline.py result(), research/monitor.py topic_view()).
 import { reactive } from "vue";
+import { countryZh } from "./countries";
 
 // ---- types ---------------------------------------------------------------------------------
 
@@ -1145,7 +1146,8 @@ export interface PanelData {
   subject: { name: string; sub?: string };
   rule?: string; // 口径
   sections: PanelSection[];
-  consequence?: string; // 后果
+  consequence?: string; // 后果（其他类别后端给的）
+  after_text?: string; // after 栏原文（国别的固定后果，不直接显示）
   trials_n?: number;
   trials?: PanelTrial[];
 }
@@ -1201,7 +1203,7 @@ function sectionItems(s: RawSection): PanelItem[] {
         : { text: `${r.source}：${[r.city, r.state, r.country].filter(Boolean).join("，") || "地址没写"}` },
     );
   if (s.countries?.length)
-    return [{ text: `${s.trials ?? ""} 个试验里，各国的点位数：${s.countries.map((c) => `${c.country} ${c.trials}`).join("、")}` }];
+    return [{ text: `${s.trials ?? ""} 个试验里，各国的点位数：${s.countries.map((c) => `${countryZh(c.country)} ${c.trials}`).join("、")}` }];
   if (s.links) return s.links.map((u) => ({ url: u, url_label: hostOf(u) }));
   return [];
 }
@@ -1212,7 +1214,8 @@ function adaptPanel(r: RawPanel): PanelData {
     question: r.question ?? "",
     subject: { name: r.object?.name ?? "" },
     rule: r.rule,
-    consequence: after?.text,
+    consequence: undefined, // 后果由判断栏按人的选择现写（见 judgeLogic.consequenceText），不再用 after 栏的固定文字
+    after_text: after?.text,
     trials_n: after?.trials,
     sections: r.sections
       .filter((s) => s.key !== "after")

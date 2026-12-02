@@ -109,3 +109,19 @@ test("药名判断：不是药名要选小类，是药名不要理由，提交�
   const no = buildDrugBody(n({ pick: "not_drug", reason: "dosage_only" }), { kind: "not_drug_name", ...x });
   assert.deepEqual([no.choice, no.reason_code, no.note], ["not_drug", "dosage_only", "小类dosage_only"]);
 });
+
+import { consequenceText } from "../src/judgeLogic.ts";
+import { countryLabel, countryZh } from "../src/countries.ts";
+test("后果那句：没选不写答案，选了才写，拿不准不改动", () => {
+  assert.equal(consequenceText("country", "", "", 122), "选了以后这里告诉你后果。");
+  assert.match(consequenceText("country", "cn", "", 122), /^它的 122 个试验会算中国申办方；老师通过后才生效，能撤。$/);
+  assert.match(consequenceText("country", "other", "us", 122, undefined, countryLabel), /不算中国申办方，记成 美国（US）；老师通过后才生效/);
+  assert.match(consequenceText("country", "other", "", 122), /填好国家代码/);
+  assert.match(consequenceText("country", "unsure", "", 122), /不改动/);
+  assert.match(consequenceText("country", "insufficient", "", 122), /不改动/);
+  assert.equal(consequenceText("same_drug", "", "", undefined), "选了以后这里告诉你后果。");
+  assert.equal(consequenceText("same_drug", "same", "", undefined, "两个药对象合并。"), "两个药对象合并。");
+});
+test("国家中文名：英文名和代码都认，没有的保留原样", () => {
+  assert.deepEqual([countryZh("China"), countryZh("us"), countryZh("Korea, Republic of"), countryZh("Narnia")], ["中国", "美国", "韩国", "Narnia"]);
+});

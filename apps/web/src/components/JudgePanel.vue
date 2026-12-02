@@ -3,7 +3,8 @@
 // 程序的初判在人选完以后才请求、才显示；不一致要写一句说明；点开过的出处随提交带上。
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { getInitial, getPanel, getReasons, submitJudgment, type DrugSection, type GroupSubmission, type PanelCompare, type PanelResp, type PendingRow, type ReasonOpt, type Reasons } from "../api";
-import { basisFor, buildCountryBody, chosenValue, DEFAULT_BASIS, NOTE_MIN, validateCountry, type Pick } from "../judgeLogic";
+import { countryLabel } from "../countries";
+import { consequenceText, basisFor, buildCountryBody, chosenValue, DEFAULT_BASIS, NOTE_MIN, validateCountry, type Pick } from "../judgeLogic";
 import { buildDrugBody, validateDrug, type DrugPick } from "../judgeLogic";
 import PanelSection from "./PanelSection.vue";
 import PanelCompareTable from "./PanelCompare.vue";
@@ -200,6 +201,20 @@ async function submitDrug() {
   }
 }
 
+// 后果：学生按当前选择现写；老师屏按学生的选择写
+const consequence = computed(() => {
+  if (!panel.value) return "";
+  const n = panel.value.trials_n;
+  if (teacher.value && props.review) {
+    const r = props.review;
+    if (r.kind === "country" && !r.choice) return consequenceText("country", r.country === "CN" ? "cn" : "other", r.country ?? "", n, undefined, countryLabel);
+    if (r.kind === "country") return consequenceText("country", r.choice === "insufficient" ? "insufficient" : "unsure", "", n);
+    return panel.value.consequence ?? "通过后按这条判断更新对象。";
+  }
+  const p = isJudge.value ? dpick.value : pick.value;
+  return consequenceText(props.row.kind, p, country.value, n, panel.value.consequence, countryLabel);
+});
+
 const programText = computed(() => {
   const c = compare.value;
   if (!c) return "";
@@ -347,15 +362,19 @@ const programText = computed(() => {
           <button type="button" class="b pri" :disabled="busy || !rejectReason.trim()" @click="doReject">确定驳回</button>
         </template>
         <template v-else>
-          <small>{{ own ? "自己提交的要另一位老师通过" : stale ? "对象已被别人改过，通过会失败，请驳回让学生重提。" : (panel.consequence ?? "通过后按这条判断更新对象。") }}</small>
-          <button type="button" class="b ghost" :disabled="busy" @click="rejecting = true">驳回</button>
-          <button type="button" class="b pri" :disabled="busy || stale || own" @click="emit('approve')">通过</button>
+          <p class="cons">{{ own ? "自己提交的要另一位老师通过" : stale ? "对象已被别人改过，通过会失败，请驳回让学生重提。" : consequence }}</p>
+          <div class="btns">
+            <button type="button" class="b ghost" :disabled="busy" @click="rejecting = true">驳回</button>
+            <button type="button" class="b pri" :disabled="busy || stale || own" @click="emit('approve')">通过</button>
+          </div>
         </template>
       </div>
       <div v-else class="foot">
-        <small>{{ panel.consequence ?? "老师通过后才生效，能撤。" }}</small>
-        <button type="button" class="b ghost" @click="emit('skip')">跳过</button>
-        <button type="button" class="b pri" :disabled="busy" @click="submit">提交给老师</button>
+        <p class="cons">{{ consequence }}</p>
+        <div class="btns">
+          <button type="button" class="b ghost" @click="emit('skip')">跳过</button>
+          <button type="button" class="b pri" :disabled="busy" @click="submit">提交给老师</button>
+        </div>
       </div>
     </template>
   </aside>
@@ -542,18 +561,29 @@ textarea {
 .foot {
   margin-top: auto;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   padding: 12px 0 14px;
   border-top: 1px solid var(--rv-line);
   position: sticky;
   bottom: 0;
   background: #fff;
 }
-.foot small {
-  color: var(--rv-mute);
-  font-size: 12.5px;
-  flex: 1;
+.foot .cons {
+  margin: 0;
+  color: var(--rv-ink2);
+  font-size: 13px;
+}
+.foot .btns {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.foot:has(.rj) {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
 }
 .b {
   border-radius: 8px;

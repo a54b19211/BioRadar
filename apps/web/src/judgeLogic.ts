@@ -117,3 +117,20 @@ export function buildDrugBody(f: DrugForm, x: { kind: "same_drug" | "drug_link" 
     suggested_name: f.pick === "none_of_these" ? f.suggested.trim() || undefined : undefined,
   };
 }
+
+// 后果那句：没选之前不写（写了就是暗示答案），选了才告诉；拿不准、依据不够不改对象。
+export const CONSEQ_HINT = "选了以后这里告诉你后果。";
+export const CONSEQ_NONE = "不改动，留在清单里等别人判。";
+export const CONSEQ_TAIL = "老师通过后才生效，能撤。";
+export function consequenceText(kind: string, pick: string, country: string, trials: number | undefined, backend?: string, label: (code: string) => string = (c) => c.trim().toUpperCase()): string {
+  if (!pick) return CONSEQ_HINT;
+  if (pick === "unsure" || pick === "insufficient") return CONSEQ_NONE;
+  if (kind !== "country") return backend ?? CONSEQ_TAIL; // 同药、认药、药名：后端给了就用后端的，没有就只写生效条件
+  const n = trials == null ? "" : ` ${trials} `;
+  if (pick === "cn") return `它的${n || " "}个试验会算中国申办方；${CONSEQ_TAIL}`;
+  if (pick === "other") {
+    if (!/^[A-Za-z]{2}$/.test(country.trim())) return "填好国家代码后这里告诉你后果。";
+    return `它的${n || " "}个试验不算中国申办方，记成 ${label(country)}；${CONSEQ_TAIL}`;
+  }
+  return CONSEQ_HINT;
+}
