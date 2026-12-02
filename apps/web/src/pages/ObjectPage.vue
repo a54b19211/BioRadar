@@ -270,7 +270,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             <el-table-column label="申办方" min-width="150"><template #default="{ row }">{{ row.sponsors.slice(0, 3).join("、") || "—" }}</template></el-table-column>
             <el-table-column label="出处：底图的线" min-width="230">
               <template #default="{ row }">
-                <div v-for="s in row.target_steps" :key="s.ref" class="muted">底图线 {{ s.ref }}（{{ s.tier }}{{ s.source_dbs?.length ? "，" + s.source_dbs.map((d) => DB_ZH[d] ?? d).join("、") : "" }}）</div>
+                <div v-for="s in row.target_steps" :key="s.ref" class="muted">底图线 {{ s.ref }}（{{ s.tier }}{{ s.source_dbs?.length ? "，" + s.source_dbs.map((d: string) => DB_ZH[d] ?? d).join("、") : "" }}）</div>
               </template>
             </el-table-column>
             <el-table-column label="出处：我们的原件" min-width="230">
