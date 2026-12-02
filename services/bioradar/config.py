@@ -11,7 +11,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BIORADAR_", env_file=None, extra="ignore")
 
     environment: str = "development"
-    database_url: str = "postgresql+psycopg://bioradar:bioradar@127.0.0.1:15436/bioradar"
+    # Read from BIORADAR_DATABASE_URL (ops/compose.yaml sets it; on the server it comes from radar.env); no default, so no credential lives in code.
+    database_url: str = ""
     redis_url: str = "redis://127.0.0.1:16379/0"
     queue_name: str = "bioradar"
     dev_credential: str = ""  # the first admin's credential (while there are no users yet)
