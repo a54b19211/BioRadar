@@ -3,6 +3,7 @@
 // spelling（认药：这个写法在试验里怎么出现的）、candidates（认药：候选药卡，用 M69 的 CandidateCard，不改它）。
 // 没资料的栏照实写“这一项没有资料”。老师屏传 pickedAnchor，标出学生选的那个候选。
 import type { DrugSection } from "../api";
+import { phasesZh } from "../drugWords";
 import CandidateCard from "./CandidateCard.vue";
 
 defineProps<{ section: DrugSection; pickedAnchor?: string; pickedLabel?: string; selectable?: boolean }>();
@@ -12,6 +13,8 @@ type Tr = { nct: string; sponsor?: string; conditions?: string[]; phase?: string
 const titleOf = (s: DrugSection) => (s.title ?? "").replace(/前\s*\d+\s*个/, (m) => (Array.isArray(s.trials) ? `前 ${Math.min(s.trials.length, Number(m.replace(/\D/g, "")))} 个` : m));
 const R7: Record<string, string> = { unsure: "拿不准", is_drug: "是药名", not_drug: "不是药名" };
 const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr[]) : []);
+// 试验只摊开前两个，其余折叠成列表
+const HEAD = 2;
 </script>
 
 <template>
@@ -20,7 +23,7 @@ const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr
 
     <template v-if="section.key === 'candidates'">
       <div v-if="section.empty || !section.candidates?.length" class="box none">{{ section.note ?? "没有找到候选。" }}</div>
-      <div v-for="c in section.candidates ?? []" :key="c.anchor" class="cand" :class="{ picked: pickedAnchor === c.anchor }">
+      <div v-for="c in section.candidates ?? []" :key="c.anchor" class="candw" :class="{ picked: pickedAnchor === c.anchor }">
         <span v-if="pickedAnchor === c.anchor" class="pk">{{ pickedLabel ?? "学生选的" }}</span>
         <CandidateCard :cand="c" />
         <button v-if="selectable && pickedAnchor !== c.anchor" type="button" class="take" @click="emit('choose', c.anchor)">认成这个药</button>
@@ -57,10 +60,36 @@ const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr
       <div v-else class="box">
         <p v-if="section.origin" class="o">{{ section.origin }}</p>
         <p class="m">写法：{{ section.name }}　出现在 {{ section.trials_n ?? trialList(section).length }} 个试验里</p>
-        <div v-for="t in trialList(section)" :key="t.nct" class="tr">
-          <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ t.phase.join("、") }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
+        <div v-for="t in trialList(section).slice(0, HEAD)" :key="t.nct" class="tr">
+          <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ phasesZh(t.phase) }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
           <q v-if="t.quote" class="quote">{{ t.quote }}</q>
         </div>
+        <details v-if="trialList(section).length > HEAD" class="more">
+          <summary>其余 {{ trialList(section).length - HEAD }} 个试验</summary>
+          <div v-for="t in trialList(section).slice(HEAD)" :key="t.nct" class="tr">
+            <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ phasesZh(t.phase) }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
+            <q v-if="t.quote" class="quote">{{ t.quote }}</q>
+          </div>
+        </details>
+      </div>
+    </template>
+
+    <template v-else-if="section.key === 'filings'">
+      <div v-if="section.empty || !section.sides?.length" class="box none">这一项没有资料：两边都没有出现在受理表和监管名单里。</div>
+      <div v-for="sd in section.sides ?? []" :key="sd.ref" class="side fl">
+        <div class="fh">{{ sd.name ?? sd.ref }}</div>
+        <div v-if="!sd.items?.length" class="tr none">这一项没有资料：受理表和监管名单里没有对到它。</div>
+        <div v-for="(f, i) in (sd.items ?? []).slice(0, HEAD)" :key="i" class="tr">
+          <b>{{ f.source }}</b>　受理号 <code>{{ f.no || "没写" }}</code>　申请人 {{ f.applicant || "没写" }}<span v-if="f.date">　{{ f.date }} {{ f.date_label }}</span>
+          <q v-if="f.quote" class="quote">{{ f.quote }}</q>
+        </div>
+        <details v-if="(sd.items?.length ?? 0) > HEAD" class="more">
+          <summary>其余 {{ (sd.items?.length ?? 0) - HEAD }} 条</summary>
+          <div v-for="(f, i) in (sd.items ?? []).slice(HEAD)" :key="i" class="tr">
+            <b>{{ f.source }}</b>　受理号 <code>{{ f.no || "没写" }}</code>　申请人 {{ f.applicant || "没写" }}<span v-if="f.date">　{{ f.date }} {{ f.date_label }}</span>
+            <q v-if="f.quote" class="quote">{{ f.quote }}</q>
+          </div>
+        </details>
       </div>
     </template>
 
@@ -68,22 +97,35 @@ const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr
       <div v-if="section.empty || !section.trials.length" class="box none">这一项没有资料。</div>
       <div v-else class="box">
         <p v-if="section.trials_n" class="m">共 {{ section.trials_n }} 个试验，下面是前 {{ section.trials.length }} 个</p>
-        <div v-for="t in trialList(section).slice(0, 5)" :key="t.nct" class="tr">
+        <div v-for="t in trialList(section).slice(0, HEAD)" :key="t.nct" class="tr">
           <code>{{ t.nct }}</code><span v-if="t.sponsor">　{{ t.sponsor }}</span>
           <q v-if="t.quote" class="quote">{{ t.quote }}</q>
         </div>
+        <details v-if="trialList(section).length > HEAD" class="more">
+          <summary>其余 {{ Math.min(trialList(section).length, 5) - HEAD }} 个试验</summary>
+          <div v-for="t in trialList(section).slice(HEAD, 5)" :key="t.nct" class="tr">
+            <code>{{ t.nct }}</code><span v-if="t.sponsor">　{{ t.sponsor }}</span>
+            <q v-if="t.quote" class="quote">{{ t.quote }}</q>
+          </div>
+        </details>
       </div>
     </template>
 
     <template v-else-if="section.key === 'trials'">
       <div v-if="section.empty || !section.sides?.length" class="box none">这一项没有资料。</div>
-      <details v-for="sd in section.sides ?? []" :key="sd.ref" class="side">
-        <summary>{{ sd.name ?? sd.ref }}（{{ sd.trials_n }} 个试验）</summary>
-        <div v-if="!sd.trials.length" class="tr none">这一项没有资料。</div>
-        <div v-for="t in sd.trials" :key="t.nct" class="tr">
-          <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ t.phase.join("、") }}</span><span v-if="t.sponsor">　{{ t.sponsor }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
+      <div v-for="sd in section.sides ?? []" :key="sd.ref" class="side fl">
+        <div class="fh">{{ sd.name ?? sd.ref }}（{{ sd.trials_n ?? 0 }} 个试验）</div>
+        <div v-if="!sd.trials?.length" class="tr none">这一项没有资料。</div>
+        <div v-for="t in (sd.trials ?? []).slice(0, HEAD)" :key="t.nct" class="tr">
+          <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ phasesZh(t.phase) }}</span><span v-if="t.sponsor">　{{ t.sponsor }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
         </div>
-      </details>
+        <details v-if="(sd.trials?.length ?? 0) > HEAD" class="more">
+          <summary>其余 {{ (sd.trials?.length ?? 0) - HEAD }} 个试验</summary>
+          <div v-for="t in (sd.trials ?? []).slice(HEAD)" :key="t.nct" class="tr">
+            <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ phasesZh(t.phase) }}</span><span v-if="t.sponsor">　{{ t.sponsor }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
+          </div>
+        </details>
+      </div>
     </template>
   </section>
 </template>
@@ -161,14 +203,29 @@ h3 {
 .side .tr {
   padding: 6px 14px;
 }
-.cand {
+.fh {
+  padding: 8px 14px;
+  background: var(--rv-tint2);
+  font-size: 14px;
+  color: var(--rv-ink2);
+}
+.more summary {
+  padding: 6px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--rv-brand2);
+  border-top: 1px solid var(--rv-line);
+}
+.box .more summary {
+  padding: 6px 0;
+}
+.candw {
   margin-bottom: 8px;
   position: relative;
-  border-left: 4px solid transparent;
-  padding-left: 6px;
+  border-radius: 12px;
 }
-.cand.picked {
-  border-left-color: var(--rv-brand2);
+.candw.picked {
+  box-shadow: 0 0 0 2px var(--rv-brand2);
 }
 .take {
   margin: 0 0 6px 4px;

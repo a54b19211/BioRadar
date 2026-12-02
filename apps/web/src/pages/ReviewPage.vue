@@ -78,6 +78,12 @@ function pickItem(id: number) {
     window.scrollTo({ top: 0 });
   }
 }
+// 名字相近的对象：待过清单里有就跳过去，没有就说一声
+function gotoObj(id: string) {
+  const m = shown.value.find((x) => x.object.id === id);
+  if (m) pickItem(m.id);
+  else notice.value = "它现在不在待过清单里。";
+}
 function pickCode(key: string) {
   codeKey.value = key;
   if (window.matchMedia("(max-width: 1000px)").matches) {
@@ -273,7 +279,7 @@ onMounted(() => {
           <template v-if="cur">
             <el-alert v-if="sameDone" type="warning" show-icon :closable="false" title="同一条已由另一份通过，这份不用再通过了。" style="margin-bottom: 8px" />
             <el-button v-if="sameDone" type="primary" :loading="busy" style="margin-bottom: 8px" @click="closeThis">关闭这份</el-button>
-            <JudgePanel :row="cur" :review="cur" :busy="busy" :stale="cur.stale" :own="isOwn(cur)" @approve="approve" @reject="reject" />
+            <JudgePanel :row="cur" :review="cur" :busy="busy" :stale="cur.stale" :own="isOwn(cur)" @approve="approve" @reject="reject" @goto="gotoObj" />
           </template>
           <div v-else class="muted empty">没有可看的条目</div>
         </div>

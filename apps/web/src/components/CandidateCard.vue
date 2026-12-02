@@ -3,19 +3,17 @@
 // 底图的“药—病”线不等于这个药治什么病，不画。学生判断和老师通过那一屏共用。
 import { computed } from "vue";
 import type { DrugCandidate } from "../api";
+import { defText, idsZh, typeZh } from "../drugWords";
 
 const props = defineProps<{ cand: DrugCandidate }>();
-const ids = computed(() =>
-  Object.entries(props.cand.card?.ids ?? {})
-    .map(([k, v]) => `${k} ${Array.isArray(v) ? v.join("、") : v}`)
-    .join("　"),
-);
+const ids = computed(() => idsZh(props.cand.card?.ids as Record<string, unknown> | undefined));
+const def = computed(() => defText(props.cand.card?.definition));
 </script>
 
 <template>
   <div class="cand">
     <strong>{{ cand.name }}</strong>
-    <el-tag v-if="cand.card?.type" size="small" type="info" style="margin-left: 8px">{{ cand.card.type }}</el-tag>
+    <el-tag v-if="cand.card?.type" size="small" type="info" style="margin-left: 8px">{{ typeZh(cand.card.type) }}</el-tag>
     <el-tag size="small" type="success" style="margin-left: 8px">{{ cand.source_text }}</el-tag>
     <div v-if="cand.why" class="why">为什么是候选：{{ cand.why }}</div>
     <div v-if="cand.card?.aliases?.length" class="muted">
@@ -24,7 +22,7 @@ const ids = computed(() =>
     <div class="muted">打什么靶点：{{ cand.card?.targets?.length ? cand.card.targets.join("、") : "底图没有" }}</div>
     <div v-if="cand.card?.originator" class="muted">原研公司：{{ cand.card.originator }}</div>
     <div v-if="ids" class="muted">编号：{{ ids }}</div>
-    <div class="muted def" :class="{ none: !cand.card?.definition }" :title="cand.card?.definition || undefined">定义：{{ cand.card?.definition || "这一项没有资料" }}</div>
+    <div class="muted def" :class="{ none: !def }" :title="def || undefined">定义：{{ def || "这一项没有资料" }}</div>
   </div>
 </template>
 

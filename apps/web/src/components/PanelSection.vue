@@ -4,7 +4,7 @@
 import type { PanelSection } from "../api";
 
 defineProps<{ section: PanelSection }>();
-const emit = defineEmits<{ (e: "open", url: string): void }>();
+const emit = defineEmits<{ (e: "open", url: string): void; (e: "goto", id: string): void }>();
 
 const safe = (u?: string) => !!u && /^https?:\/\//i.test(u);
 const LEVEL: Record<string, string> = { strong: "强", weak: "弱，仅供参考", warn: "提醒", info: "说明" };
@@ -18,11 +18,12 @@ const LEVEL: Record<string, string> = { strong: "强", weak: "弱，仅供参考
     </h3>
     <div v-if="section.empty || !section.items.length" class="box none" :class="{ warn: section.unavailable }">{{ section.empty_text ?? (section.unavailable ? "暂时取不到，稍后再看。" : "这一项没有资料。") }}</div>
     <div v-else class="box" :class="{ warn: section.level === 'warn' }">
-      <div v-for="(it, i) in section.items" :key="i" class="it">
+      <div v-for="(it, i) in section.items" :key="i" class="it" :class="{ miss: it.missing }">
         <span v-if="it.text">{{ it.text }}</span>
         <q v-if="it.quote" class="quote">{{ it.quote }}</q>
         <a v-if="safe(it.url)" class="src-link" :href="it.url" target="_blank" rel="noopener noreferrer" @click="emit('open', it.url!)">{{ it.url_label ?? "打开出处" }} ↗</a>
-        <span v-if="it.origin" class="origin">{{ it.origin }}</span>
+        <a v-if="it.goto" href="#" class="src-link" @click.prevent="emit('goto', it.goto)">看它</a>
+        <span v-if="it.origin" class="origin" :class="{ blk: it.goto }">{{ it.origin }}</span>
       </div>
       <p v-if="section.note" class="note">{{ section.note }}</p>
     </div>
@@ -89,6 +90,19 @@ const LEVEL: Record<string, string> = { strong: "强", weak: "弱，仅供参考
   margin-left: 8px;
   font-size: 12px;
   color: var(--rv-mute);
+}
+.origin.blk {
+  display: block;
+  margin-left: 0;
+}
+.it.miss {
+  color: var(--rv-mute);
+}
+.src-link {
+  margin-left: 6px;
+  font-size: 13px;
+  color: var(--rv-brand2);
+  text-decoration: none;
 }
 .note {
   margin: 8px 0 0;

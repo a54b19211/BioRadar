@@ -12,7 +12,7 @@ import PanelDrug from "./PanelDrug.vue";
 
 // 老师屏也用这一栏：传 review（学生的那条提交）就是老师模式——依据照旧，“你的判断”换成学生的判断，底部是通过/驳回。
 const props = defineProps<{ row: { kind: PendingRow["kind"]; object: PendingRow["object"]; other: PendingRow["other"] }; review?: GroupSubmission; busy?: boolean; stale?: boolean; own?: boolean; staff?: boolean }>();
-const emit = defineEmits<{ (e: "submitted"): void; (e: "skip"): void; (e: "approve"): void; (e: "reject", reason: string): void }>();
+const emit = defineEmits<{ (e: "submitted"): void; (e: "skip"): void; (e: "approve"): void; (e: "reject", reason: string): void; (e: "goto", id: string): void }>();
 const teacher = computed(() => !!props.review);
 // 只给老师看的栏（程序记录、r7）：老师审学生的提交时看得到，老师自己在研发代号栏判的时候（staff）也看得到
 const seeNotes = computed(() => teacher.value || !!props.staff);
@@ -243,10 +243,10 @@ const programText = computed(() => {
         <p v-if="isDrug && panel.ok === false" class="err">没有足够依据：这个写法没有出处，或候选里没有带资料卡的。</p>
         <template v-for="s in drugSections" :key="s.key">
           <PanelCompareTable v-if="s.key === 'compare'" :compare="s" :warning="drugSections.find((x) => x.key === 'sponsor_warning')" :a-name="subjectParts[0]" :b-name="subjectParts[1] ?? ''" />
-          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key) || ((s.key === 'r7' || s.key === 'program_note') && seeNotes)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
+          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates', 'filings'].includes(s.key) || ((s.key === 'r7' || s.key === 'program_note') && seeNotes)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
         </template>
       </template>
-      <PanelSection v-for="s in (isRaw ? [] : panel.sections.filter((x) => seeNotes || (x.key !== 'r7' && x.key !== 'program_note')))" :key="s.key" :section="s" @open="onOpen" />
+      <PanelSection v-for="s in (isRaw ? [] : panel.sections.filter((x) => seeNotes || (x.key !== 'r7' && x.key !== 'program_note')))" :key="s.key" :section="s" @open="onOpen" @goto="(id) => emit('goto', id)" />
 
       <details v-if="panel.trials?.length" class="trials">
         <summary>它的试验（{{ panel.trials_n ?? panel.trials.length }} 个）</summary>
@@ -376,7 +376,7 @@ const programText = computed(() => {
         <p class="cons">{{ consequence }}</p>
         <div class="btns">
           <button type="button" class="b ghost" @click="emit('skip')">跳过</button>
-          <button type="button" class="b pri" :disabled="busy" @click="submit">提交给老师</button>
+          <button type="button" class="b pri" :disabled="busy" @click="submit">{{ staff ? "提交，等另一位老师通过" : "提交给老师" }}</button>
         </div>
       </div>
     </template>

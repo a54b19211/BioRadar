@@ -3,10 +3,12 @@
 // 至少一边没资料的写“这一项没有资料”。申办方一个都对不上时单独提醒（sponsor_warning 栏）。
 import { computed } from "vue";
 import type { CompareRow, DrugSection } from "../api";
+import { typeZh } from "../drugWords";
 
 const props = defineProps<{ compare: DrugSection; warning?: DrugSection; aName: string; bName: string }>();
 const rows = computed<CompareRow[]>(() => props.compare.rows ?? []);
-const text = (s: { values: string[]; empty?: boolean }) => (s.empty || !s.values.length ? "" : s.values.join("、"));
+const text = (s: { values: string[]; empty?: boolean }, key?: string) =>
+  s.empty || !s.values.length ? "" : (key === "drug_type" ? s.values.map(typeZh) : s.values).join("、");
 </script>
 
 <template>
@@ -27,8 +29,8 @@ const text = (s: { values: string[]; empty?: boolean }) => (s.empty || !s.values
           <th scope="row">
             {{ r.label }}<span v-if="r.state === 'differ'" class="mark">对不上</span>
           </th>
-          <td :class="{ none: !text(r.a) }">{{ text(r.a) || "这一项没有资料" }}</td>
-          <td :class="{ none: !text(r.b) }">{{ text(r.b) || "这一项没有资料" }}</td>
+          <td :class="{ none: !text(r.a) }">{{ text(r.a, r.key) || "这一项没有资料" }}</td>
+          <td :class="{ none: !text(r.b) }">{{ text(r.b, r.key) || "这一项没有资料" }}</td>
         </tr>
       </tbody>
     </table>

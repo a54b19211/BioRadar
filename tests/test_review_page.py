@@ -132,7 +132,7 @@ def test_a_teacher_gets_teacher_only_rows_of_any_tier_and_they_are_handed_to_tha
     claimed = []
     fake = SimpleNamespace(submissions=lambda **kw: [], claim=lambda *a: claimed.append(a) or {"keys": []},
                            drug_links=lambda ids: [{"object_id": i, "ok": True, "candidates": []} for i in ids])
-    monkeypatch.setattr(J, "_pending_of", lambda kind: {"rows": rows})
+    monkeypatch.setattr(J, "_pending_of", lambda kind, audience=None: {"rows": rows})
     monkeypatch.setattr(J, "atlas", lambda: fake)
     monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
     out = J._teacher_page(SimpleNamespace(role="teacher", public_id="u1", group_id=1), 0, 50)

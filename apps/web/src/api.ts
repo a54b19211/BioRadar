@@ -1123,6 +1123,8 @@ export interface PanelItem {
   url?: string;
   url_label?: string;
   origin?: string; // 来路：官方栏目、公司披露、公开库、程序上网查的、模型猜的
+  missing?: boolean; // 原件里没找到（照实写，不猜）
+  goto?: string; // 名字相近的对象：点“看它”跳到清单里那一条
 }
 export interface PanelSection {
   key: string;
@@ -1181,6 +1183,17 @@ interface RawSection {
   empty?: boolean;
   unavailable?: boolean;
   note?: string;
+  facts?: RawFact[]; // self：注册地、主要营业地、上市地（披露原件原话）
+  changes?: RawFact[]; // self：改名、迁址
+  objects?: { id: string; name: string; trials: number; in_review: boolean; why: string }[]; // similar
+}
+interface RawFact {
+  label: string;
+  value: string;
+  missing?: boolean;
+  url?: string | null;
+  date?: string | null;
+  form?: string | null;
 }
 interface RawPanel {
   kind: string;
@@ -1191,9 +1204,30 @@ interface RawPanel {
   sections: RawSection[];
 }
 const levelOf = (strength: string): PanelSection["level"] =>
-  strength.startsWith("模型") ? "warn" : strength.startsWith("弱") ? "weak" : strength.startsWith("官方") ? "strong" : "info";
+  !strength
+    ? undefined
+    : strength.startsWith("模型") || strength.startsWith("提醒")
+      ? "warn"
+      : strength.startsWith("弱")
+        ? "weak"
+        : strength.startsWith("官方") || strength.startsWith("公司披露")
+          ? "strong"
+          : "info";
 const hostOf = (u: string) => u.replace(/^https?:\/\//i, "").split("/")[0];
+// 注册地等几栏是原件原话（引号）；改名、迁址是程序把前后两份原件的原话并在一起说（不加引号）
+const factItem = (f: RawFact, quoted: boolean): PanelItem =>
+  f.missing
+    ? { text: `${f.label}：${f.value}`, missing: true }
+    : {
+        text: quoted ? `${f.label}：` : `${f.label}：${f.value}`,
+        quote: quoted ? f.value : undefined,
+        url: f.url ?? undefined,
+        url_label: `打开原件（${[f.date, f.form].filter(Boolean).join(" ")}）`,
+      };
 function sectionItems(s: RawSection): PanelItem[] {
+  if (s.facts) return [...s.facts.map((f) => factItem(f, true)), ...(s.changes ?? []).map((f) => factItem(f, false))];
+  if (s.objects)
+    return s.objects.map((o) => ({ text: `${o.name}　·　${o.trials} 个试验${o.in_review ? "　·　也在等人核的清单里" : ""}`, origin: o.why, goto: o.id }));
   if (s.value) return [{ text: s.value }];
   if (s.text && s.key !== "after") return [{ text: s.text }];
   if (s.records)
@@ -1300,8 +1334,19 @@ export interface DrugSection {
   origin?: string; // spelling
   name?: string;
   trials_n?: number;
-  sides?: { ref: string; name?: string; trials_n: number; trials: { nct: string; sponsor?: string; conditions?: string[]; phase?: string[]; quote?: string }[] }[]; // trials
+  // trials：每边的试验；filings：每边在受理表、监管名单里的出现（items）
+  sides?: { ref: string; name?: string; trials_n?: number; trials?: { nct: string; sponsor?: string; conditions?: string[]; phase?: string[]; quote?: string }[]; items?: Filing[] }[];
   candidates?: DrugCandidate[]; // candidates
+}
+// 受理表、监管名单里的一条（官方原文）：哪张表、受理号、申请人、日期、药名原文
+export interface Filing {
+  source: string;
+  no: string;
+  applicant: string;
+  date: string;
+  date_label?: string;
+  quote?: string;
+  stage?: string;
 }
 export interface PanelData {
   object?: ObjRef; // 同药、认药的面板是 object / other，没有 subject

@@ -97,6 +97,12 @@ function go(t: Tab) {
   detail.value = false;
   sel.value = t === "todo" ? (todo.value[0] ? key(todo.value[0]) : "") : "";
 }
+// 名字相近的对象：清单里有就跳过去并排看，没有就说一声（不自动并）
+function gotoObj(id: string) {
+  const r = todo.value.find((x) => x.object.id === id);
+  if (r) open(key(r));
+  else notice.value = "它不在你待判断的清单里（没分给你，或已经判过）。";
+}
 function skip() {
   const i = todo.value.findIndex((r) => key(r) === sel.value);
   const nx = todo.value[i + 1] ?? todo.value[0];
@@ -167,7 +173,7 @@ onMounted(load);
 
     <div ref="panelEl" class="right">
       <button v-if="selRow || selMine" type="button" class="back" @click="toList">← 回到列表</button>
-      <JudgePanel v-if="tab === 'todo' && selRow && PANEL_KINDS.includes(selRow.kind)" :row="selRow" @submitted="submitted" @skip="skip" />
+      <JudgePanel v-if="tab === 'todo' && selRow && PANEL_KINDS.includes(selRow.kind)" :row="selRow" @submitted="submitted" @skip="skip" @goto="gotoObj" />
       <aside v-else-if="tab === 'todo' && selRow" class="stub">
         <div class="obj">{{ selRow.object.name }}<template v-if="selRow.other"> ／ {{ selRow.other.name }}</template></div>
         <p class="muted">{{ selRow.reason }}</p>
