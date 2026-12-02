@@ -240,7 +240,8 @@ def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     student can act on, and of the drug list the first four tiers only. No totals. Atlas decides who gets which one and
     skips those with no visible origin on either side."""
     cands = [r for r in pending["rows"] if r["kind"] in STUDENT_KINDS and r.get("tier", 0) <= FIRST_BATCH_LAST_TIER]
-    ranked = judgments.ranked({**pending, "rows": cands}, offset=0, limit=500)["rows"]
+    # the whole list: a 500 cut here once dropped 51 countries and 159 spellings from what a student is handed
+    ranked = judgments.ranked({**pending, "rows": cands}, offset=0, limit=max(len(cands), 1))["rows"]
     a = atlas()
     mine = set(_call(a.assigned, "judgment", user.public_id)["keys"])
     done = {judgment_key(r["kind"], r["object_id"], r.get("other_id")) for r in _call(a.submissions, submitter=user.public_id)}
