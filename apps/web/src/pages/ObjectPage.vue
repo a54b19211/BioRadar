@@ -210,6 +210,10 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             <template #default="{ row }"><el-link v-if="row.source?.url" :href="row.source.url" target="_blank" type="primary">原件</el-link></template>
           </el-table-column>
         </el-table>
+        <div v-for="c in page.products.clues" :key="c.ref" class="linkrow">
+          <el-tag size="small" type="info" effect="plain">线索：可能相关，待核对</el-tag>
+          <router-link :to="`/object/${encodeURIComponent(c.ref)}`">{{ c.text }}</router-link>
+        </div>
         <p class="muted">合计：剂型 {{ page.products.total?.["剂型"] }} 种；持有人 {{ page.products.total?.["上市许可持有人"] }} 家；生产企业 {{ page.products.total?.["生产企业"] }} 家（按原件写的名字数，公司未认准）。</p>
       </template>
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 上市产品页（T1-06 链一）：整块来自 Atlas 的《09》函数“产品.档案”，页面只摆，不自己算。
 // 持有人和生产企业分两块不混；每行点得回原件（目录集那一条，写明是哪一栏、哪一版）；七个方向的槽位没有来源，写“未知”。
-import { computed, defineComponent, h, type PropType } from "vue";
+import { computed, defineComponent, h, ref, type PropType } from "vue";
 import type { ProductProfile, ProductRow, ProductSource } from "../api";
 
 // 一格出处：原件标题（点开是目录集那一条），哪一栏、哪一版
@@ -27,6 +27,12 @@ const ings = computed(() => part("成分"));
 const holders = computed(() => part("上市许可持有人"));
 const makers = computed(() => part("生产企业"));
 const tone = computed(() => (props.p.status?.text === "正常" ? "success" : "warning"));
+const showDetail = ref(false);
+const showUnknown = ref(false);
+// 药学方向：原件写明了的槽位照摆（带出处），没来源的收起来，只说有几个
+const filledSlots = computed(() => props.p.slots.flatMap((d) => d.slots.filter((x) => x.value !== "未知").map((x) => ({ ...x, direction: d.direction }))));
+const unknownSlots = computed(() => props.p.slots.map((d) => ({ direction: d.direction, names: d.slots.filter((x) => x.value === "未知").map((x) => x.name) })).filter((d) => d.names.length));
+const unknownCount = computed(() => unknownSlots.value.reduce((n, d) => n + d.names.length, 0));
 const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.valid.to}` : "—");
 </script>
 
@@ -36,7 +42,11 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
       <el-tag :type="tone" effect="dark">{{ p.status?.text }}</el-tag>
       <span v-if="p.status?.note" class="muted">{{ p.status.note }}</span>
     </div>
-    <p class="muted">口径：{{ p.statement }}</p>
+    <p class="muted">
+      口径：{{ p.statement }}
+      <el-link type="primary" :underline="false" @click="showDetail = !showDetail">{{ showDetail ? "收起" : "展开看口径" }}</el-link>
+    </p>
+    <p v-if="showDetail" class="muted">{{ p.statement_detail }}</p>
     <p class="muted">
       合计：成分 {{ p.total?.["成分"] }} 个（已连上 {{ p.total?.["已连上的成分（不重复的药对象）"] }}，缺关联 {{ p.total?.["缺关联的成分"] }}）；
       上市许可持有人 {{ p.total?.["上市许可持有人"] }} 家；生产企业 {{ p.total?.["生产企业"] }} 家；清单共 {{ p.total?.["清单行数"] }} 行，每行都是原件写明的事实。
@@ -61,14 +71,14 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
         <template #default="{ row }">
           <template v-if="row.link === '已连上'">
             <el-tag size="small" type="success">已连上</el-tag>
-            <router-link :to="to(row.ref)">{{ row.linked_name }}</router-link>
+            <router-link :to="to(row.ref)">{{ row.linked_name }}</router-link>（原件写：{{ row.text }}）
             <div class="muted">{{ row.basis }}</div>
           </template>
           <template v-else>
             <el-tag size="small" type="warning">缺关联</el-tag>
             <span>{{ row.reason }}</span>
-            <div v-if="row.candidates?.length" class="muted">
-              候选：<router-link v-for="c in row.candidates" :key="c.ref" :to="to(c.ref)" class="cand">{{ c.name }}</router-link>（没连，待人核）
+            <div v-for="c in row.candidates ?? []" :key="c.ref" class="muted">
+              候选：<router-link :to="to(c.ref)">{{ c.name }}</router-link>（原件写：{{ row.text }}），待人核<span v-if="c.found_by">；怎么找到的：{{ c.found_by }}</span><span v-if="c.state">；{{ c.state }}</span>
             </div>
           </template>
         </template>
@@ -106,15 +116,20 @@ const valid = (r: ProductRow) => (r.valid ? `起：${r.valid.from}；止：${r.v
       </div>
     </template>
 
-    <h3>药学七个方向</h3>
-    <el-table :data="p.slots" size="small">
+    <h3>药学方向（挂在产品层的：制剂、质量、临床药学、药事管理）</h3>
+    <el-table v-if="filledSlots.length" :data="filledSlots" size="small">
       <el-table-column prop="direction" label="方向" width="100" />
-      <el-table-column label="槽位（还没有来源的写“未知”）" min-width="400">
-        <template #default="{ row }">
-          <span v-for="s in row.slots" :key="s.name" class="slot">{{ s.name }}：<b>{{ s.value }}</b></span>
-        </template>
-      </el-table-column>
+      <el-table-column prop="name" label="槽位" width="160" />
+      <el-table-column prop="value" label="原件写的" min-width="160" />
+      <el-table-column label="出处" min-width="230"><template #default="{ row }"><SourceCell :s="row.source" /></template></el-table-column>
     </el-table>
+    <p class="muted">
+      还没有来源的槽位 {{ unknownCount }} 个
+      <el-link type="primary" :underline="false" @click="showUnknown = !showUnknown">{{ showUnknown ? "收起" : "展开" }}</el-link>
+    </p>
+    <div v-if="showUnknown">
+      <p v-for="d in unknownSlots" :key="d.direction" class="muted">{{ d.direction }}：{{ d.names.map((n) => n + "：未知").join("；") }}</p>
+    </div>
   </section>
 </template>
 

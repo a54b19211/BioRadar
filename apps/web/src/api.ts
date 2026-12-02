@@ -899,17 +899,18 @@ export interface ProductRow {
   linked_name?: string;
   basis?: string;
   reason?: string;
-  candidates?: { ref: string; name: string }[];
+  candidates?: { ref: string; name: string; found_by?: string; state?: string }[];
 }
 export interface ProductProfile {
   function: string;
   version: string;
   status: FnStatus | null;
   statement: string;
+  statement_detail: string;
   total: Record<string, number> | null;
   rows: ProductRow[];
   clues: { text: string; ref: string; nature: "线索"; note: string }[];
-  slots: { direction: string; slots: { name: string; value: string }[] }[];
+  slots: { direction: string; slots: { name: string; value: string; source: ProductSource | null }[] }[];
   approval_no: string;
   country: string;
 }
@@ -931,6 +932,7 @@ export interface IngredientProducts {
     nature: "事实";
     source: ProductSource;
   }[];
+  clues: { ref: string; name: string; approval_no: string; written: string; text: string; nature: "线索"; note: string }[];
   refused?: string;
 }
 export const searchObjects = (q: string) =>
