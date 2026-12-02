@@ -4,6 +4,7 @@
 import { onMounted, ref, watch } from "vue";
 import { canJudge, getMine, getPending, getTrail, isStudent, type JudgmentResult, type MineRow, type PendingRow, type TrailRow } from "../api";
 import JudgeDialog from "../components/JudgeDialog.vue";
+import StudentJudgments from "../components/StudentJudgments.vue";
 
 const tab = ref<"pending" | "mine" | "trail">("pending");
 const mine = ref<MineRow[]>([]);
@@ -113,13 +114,14 @@ watch(tab, (t) => {
   if (t === "mine") loadMine();
 });
 onMounted(() => {
+  if (isStudent()) return; // 学生用新版式（StudentJudgments），自己加载
   load();
-  if (isStudent()) loadMine();
 });
 </script>
 
 <template>
-  <div v-loading="loading">
+  <StudentJudgments v-if="isStudent()" />
+  <div v-else v-loading="loading">
     <h2>等人核</h2>
     <el-tabs v-model="tab">
       <el-tab-pane label="待判断" name="pending" />

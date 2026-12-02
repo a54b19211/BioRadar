@@ -964,8 +964,10 @@ export const revokeJudgment = (judgment_id: number, note: string) =>
 export type SubmitKind = "country" | "same_drug" | "same_company" | "drug_link";
 export type SubmissionStatus = "pending_teacher" | "approved" | "rejected";
 export interface SubmitBody {
-  choice?: "unsure" | "not_drug" | "none_of_these"; // 拿不准 / 这不是药名 / 都不是：只记意见，不写说法
+  choice?: "unsure" | "not_drug" | "none_of_these" | "insufficient"; // 拿不准 / 这不是药名 / 都不是 / 依据不够：只记意见，不写说法
   reason_code?: string; // 选"是同一个"时必选的理由
+  source_opened?: string[]; // 点开过的出处链接（审核页改版）
+  disagree_note?: string; // 和程序初判不一致时写的说明
   seconds?: number; // 从打开这一屏到提交，前端记
   kind: SubmitKind;
   verdict?: string; // same | different | subsidiary
@@ -1023,9 +1025,18 @@ export interface PersonRow {
 }
 // 雷达要 {kind, payload, note}：内容字段放进 payload（备注由雷达并进去）。
 export const submitJudgment = (body: SubmitBody) => {
-  const { kind, note, choice, reason_code, seconds, ...rest } = body;
+  const { kind, note, choice, reason_code, seconds, source_opened, disagree_note, ...rest } = body;
   const payload = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== ""));
-  return request<{ id: number; status: SubmissionStatus }>("POST", "/api/judgments/submit", { kind, note, payload, choice, reason_code, seconds });
+  return request<{ id: number; status: SubmissionStatus }>("POST", "/api/judgments/submit", {
+    kind,
+    note,
+    payload,
+    choice,
+    reason_code,
+    seconds,
+    source_opened,
+    disagree_note,
+  });
 };
 export const getMine = () => request<{ rows: MineRow[] }>("GET", "/api/judgments/mine");
 const q = (o: Record<string, string | undefined>) => {
@@ -1068,9 +1079,15 @@ export interface EvidenceSide {
   trials_n: number;
   trials: EvidenceTrial[];
 }
+export interface ReasonOpt {
+  code: string;
+  label: string;
+}
 export interface Reasons {
-  same_reasons: { code: string; label: string }[];
+  same_reasons: ReasonOpt[];
   other_note_min: number;
+  country_basis?: { cn?: ReasonOpt[]; other?: ReasonOpt[]; unsure?: ReasonOpt[] }; // 国别判断的理由短句
+  insufficient_hint?: string; // “依据不够”的提示语
 }
 export const getTrialEvidence = (ids: string[]) =>
   request<{ evidence: EvidenceSide[] }>("GET", `/api/judgments/evidence?a=${encodeURIComponent(ids[0])}${ids[1] ? `&b=${encodeURIComponent(ids[1])}` : ""}`);
@@ -1094,3 +1111,57 @@ export const getGroupLabels = (o: { labeler?: string; group?: string }) =>
 export const getDisputes = (group?: string) => request<{ rows: LabelRow[] }>("GET", `/api/labels/disputes${q({ group })}`);
 export const decideLabel = (item_id: number, answer: LabelAnswer) =>
   request<{ ok: boolean }>("POST", `/api/labels/${item_id}/decide`, { answer });
+
+// ---- 审核页改版：依据栏、初判对比、进度（后端 panel / progress 两个接口） -------------------------------------------------
+export interface PanelItem {
+  text?: string; // 程序整理的一句话
+  quote?: string; // 出处里的原话
+  url?: string;
+  url_label?: string;
+  origin?: string; // 来路：官方栏目、公司披露、公开库、程序上网查的、模型猜的
+}
+export interface PanelSection {
+  key: string;
+  title: string;
+  level?: "strong" | "weak" | "warn" | "info";
+  level_label?: string;
+  empty?: boolean; // 没有资料：照实写
+  empty_text?: string;
+  note?: string; // 例如“程序只存了网址，请点开看原件”
+  items: PanelItem[];
+}
+export interface PanelTrial {
+  nct: string;
+  phase?: string;
+  conditions?: string;
+}
+export interface PanelData {
+  kind: string;
+  question: string;
+  subject: { name: string; sub?: string };
+  rule?: string; // 口径
+  sections: PanelSection[];
+  consequence?: string; // 后果
+  trials_n?: number;
+  trials?: PanelTrial[];
+}
+export interface PanelCompare {
+  program_pick: string | null; // 程序初判（国别：国家代码）
+  program_pick_label?: string;
+  source?: string; // 初判来路
+  agree: boolean | null;
+}
+export interface PanelResp extends PanelData {
+  compare?: PanelCompare; // 只在带 chosen 时返回
+}
+export const getPanel = (kind: string, a: string, b?: string, chosen?: string) =>
+  request<PanelResp>("GET", `/api/judgments/panel${q({ kind, a, b, chosen })}`);
+export interface Progress {
+  todo: number;
+  waiting: number;
+  approved: number;
+  rejected: number;
+  assigned?: number;
+  done?: number;
+}
+export const getProgress = () => request<Progress>("GET", "/api/judgments/progress");

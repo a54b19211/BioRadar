@@ -68,3 +68,27 @@ h3 {
 .el-card.pending {
   border-left: 4px solid #e6a23c;
 }
+
+/* 审核页改版（设计稿 2026-12-02）：深绿顶栏、白卡片、浅灰绿底；链接不用默认蓝色下划线 */
+:root {
+  --rv-ink: #16302b;
+  --rv-ink2: #44605a;
+  --rv-mute: #7b8f8a;
+  --rv-line: #e2e9e6;
+  --rv-brand: #123f38;
+  --rv-brand2: #1d6a5b;
+  --rv-tint: #e8f2ee;
+  --rv-tint2: #f6faf8;
+  --rv-amber: #a8640a;
+  --rv-amberbg: #fdf3e0;
+  --rv-red: #b3402e;
+  --rv-redbg: #fbecea;
+}
+.src-link {
+  color: var(--rv-brand2);
+  text-decoration: none;
+  font-size: 13.5px;
+}
+.src-link:hover {
+  text-decoration: underline;
+}
