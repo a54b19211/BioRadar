@@ -82,6 +82,11 @@ class FakeAtlas:
             "judgment_id": 100 + sid if verdict == "approve" else None,
         }
 
+    def drug_links(self, object_ids):
+        self.calls.append(("drug_links", list(object_ids), None))
+        return [{"object_id": o, "ok": o != "drug:nocand", "follow_n": 2, "candidates": [{"cid": "c1", "anchor": "skeleton:CHEMBL1", "name": "Aspirin", "source_text": "整名相同", "card": {"name": "Aspirin"}}]}
+                for o in object_ids]
+
     def label_next(self, labeler, group_id):
         self._note("next", {"labeler": labeler, "group_id": group_id}, None)
         return {"item_id": 7, "a": {"name": "阿司匹林"}, "b": {"name": "乙酰水杨酸"}}
@@ -832,7 +837,7 @@ def test_new_handouts_follow_the_halves_and_what_was_handed_out_stays(world, mon
     assert sum(n.startswith("d") for n in names) == 8 + 3 and sum(n.startswith("c") for n in names) == 2 + 3
 
 
-def test_only_country_and_same_drug_are_handed_to_a_student(world, monkeypatch):
+def test_only_country_same_drug_and_the_first_two_tiers_of_links_are_handed_to_a_student(world, monkeypatch):
     atlas, ids, people = world
     rows = _mixed_rows(drugs=3, countries=3)["rows"]
     rows += [{"kind": "same_company", "object": {"id": "org:k1", "name": "k1"}, "other": {"id": "org:k2", "name": "k2"}, "reason": "r", "trials": 99, "ncts": ["NCT3"]}]
@@ -841,5 +846,50 @@ def test_only_country_and_same_drug_are_handed_to_a_student(world, monkeypatch):
     monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": rows}, raising=False)
     monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
     got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
-    assert got["assigned"] == 6 and _names(got) == ["c0", "c1", "c2", "d0", "d1", "d2"]  # nothing else is made up with: not enough means fewer
+    assert got["assigned"] == 7 and _names(got) == ["c0", "c1", "c2", "d0", "d1", "d2", "l1"]  # spellings to link join the drug side (tier 0); nothing else is made up with
     assert {r["kind"] for r in people["张老师"].get("/api/judgments/pending?limit=200").json()["rows"]} >= {"same_company", "not_drug_name", "drug_link"}  # teachers see all
+
+
+def _links(n, tier):
+    return [{"kind": "drug_link", "object": {"id": f"drug:t{tier}x{i}", "name": f"t{tier}x{i}"}, "other": None, "reason": "r", "trials": 90 - i, "ncts": ["NCT9"], "tier": tier, "follow_n": 1} for i in range(n)]
+
+
+def test_m69_links_come_in_tier_order_with_candidates_and_only_tiers_zero_and_one(world, monkeypatch):
+    atlas, ids, people = world
+    rows = _links(8, 1) + _links(8, 0) + _links(4, 2) + _links(4, 3) + _links(4, 4)
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": rows}, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    got = people["甲同学"].get("/api/judgments/pending?limit=50").json()
+    names = sorted(r["object"]["name"] for r in got["rows"])
+    assert got["assigned"] == 10 and names == sorted([f"t0x{i}" for i in range(8)] + ["t1x0", "t1x1"])  # all of tier 0 first, then the best of tier 1; tiers 2, 3, 4 not yet
+    assert all(r["candidates"][0]["anchor"] == "skeleton:CHEMBL1" and r["follow_n"] == 2 for r in got["rows"])
+    asked = [c[1] for c in atlas.calls if c[0] == "drug_links"][0]
+    assert sorted(asked) == sorted(f"drug:{n}" for n in names)  # one call to Atlas for the page
+    second = {r["object"]["name"] for r in people["乙同学"].get("/api/judgments/pending?limit=50").json()["rows"]}
+    assert {f"t0x{i}" for i in range(8)} <= second  # each goes to two people
+
+
+def test_a_link_without_a_usable_candidate_is_left_out_of_the_page(world, monkeypatch):
+    atlas, ids, people = world
+    rows = _links(1, 0)
+    rows[0]["object"] = {"id": "drug:nocand", "name": "nocand"}
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: {"counts": {}, "rows": rows}, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    assert people["甲同学"].get("/api/judgments/pending").json()["rows"] == []
+
+
+def test_a_student_submits_a_link_and_the_teacher_sees_the_candidate_picked(world):
+    atlas, ids, people = world
+    link = {"kind": "drug_link", "payload": {"drug": "drug:t0x0", "anchor": "skeleton:CHEMBL1"}, "note": "去掉剂量就是它", "reason_code": "salt_form", "seconds": 9}
+    got = people["甲同学"].post("/api/judgments/submit", json=link)
+    assert got.status_code == 200
+    sent = [c[1] for c in atlas.calls if c[0] == "create"][-1]
+    assert (sent["kind"], sent["object_id"], sent["other_id"], sent["submitter"]) == ("drug_link", "drug:t0x0", None, ids["甲同学"][0])
+    assert sent["payload"]["anchor"] == "skeleton:CHEMBL1" and "verdict" not in sent["payload"]
+    opinion = {"kind": "drug_link", "payload": {"drug": "drug:t0x1", "suggested_name": "另一个药"}, "note": "都不对", "choice": "none_of_these"}
+    assert people["甲同学"].post("/api/judgments/submit", json=opinion).status_code == 200
+    assert [c[1]["choice"] for c in atlas.calls if c[0] == "create"][-1] == "none_of_these"
+    assert people["甲同学"].post("/api/judgments/submit", json={**opinion, "choice": "maybe"}).status_code == 422
+    assert people["乙同学"].post("/api/judgments/submit", json={**link, "kind": "same_drug"}).status_code == 422  # the body must fit the kind
+    rows = people["张老师"].get("/api/judgments/group/submissions").json()["rows"]
+    assert {r["verdict"] for r in rows} >= {"none_of_these"} and all(r["kind"] == "drug_link" for r in rows)

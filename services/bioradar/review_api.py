@@ -91,6 +91,11 @@ def _shaped(rows: list) -> list:
             row[key] = None if not ref else {"id": ref, "name": names.setdefault(ref, _object_name(ref))}
         row["verdict"] = row.get("choice") or payload.get("verdict") or ("country" if row.get("kind") == "country" else None)
         row["country"] = payload.get("country")
+        cand = payload.get("cand")  # a spelling linked to a candidate: what the student picked, as it was shown
+        if row.get("kind") == "drug_link":
+            row["candidate"] = cand
+            row["suggested_name"] = payload.get("suggested_name")
+            row["verdict"] = row.get("choice") or ((cand or {}).get("name") or "link")
         for key in HIDDEN:
             row.pop(key, None)
         out.append(row)
@@ -117,13 +122,13 @@ def _found(got):
 
 
 class Submit(BaseModel):
-    kind: Literal["country", "same_drug", "same_company"]
+    kind: Literal["country", "same_drug", "same_company", "drug_link"]
     payload: dict
     note: str = Field(min_length=1, max_length=500)
     expect_claim_id: int | None = None
     object_id: str | None = None  # optional: derived from the payload; a different one is refused
     other_id: str | None = None
-    choice: Literal["unsure", "not_drug"] | None = None  # no yes/no: only the opinion is kept
+    choice: Literal["unsure", "not_drug", "none_of_these"] | None = None  # no yes/no: only the opinion is kept (none_of_these: a spelling that fits none of the candidates)
     reason_code: str | None = Field(None, max_length=40)  # required with "same", one of the configured reasons
     seconds: int | None = Field(None, ge=0, le=86400)  # from opening the screen to sending
 
@@ -138,6 +143,7 @@ def _checked(body: Submit) -> tuple[dict, str, str | None]:
         "country": (judgments_api.CountryBody, "org_id", None),
         "same_drug": (judgments_api.SameDrugBody, "drug_a", "drug_b"),
         "same_company": (judgments_api.SameCompanyBody, "org_a", "org_b"),
+        "drug_link": (judgments_api.DrugLinkBody, "drug", None),
     }[body.kind]
     try:
         parsed = model(**payload).model_dump()

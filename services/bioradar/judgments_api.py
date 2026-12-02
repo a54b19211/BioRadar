@@ -52,6 +52,16 @@ class SameCompanyBody(BaseModel):
     expect_claim_id: int | None = None
 
 
+class DrugLinkBody(BaseModel):
+    """M69: a student's answer on one spelling: pick a candidate (anchor), or none of them / not a drug name / unsure (no anchor, only an opinion)."""
+
+    drug: str = Field(min_length=5, max_length=300)
+    anchor: str | None = Field(None, max_length=300)
+    suggested_name: str | None = Field(None, max_length=120)
+    note: str = Field(min_length=1, max_length=500)
+    expect_claim_id: int | None = None
+
+
 class RevokeBody(BaseModel):
     judgment_id: int = Field(ge=1)
     note: str = Field(min_length=1, max_length=500)
@@ -137,11 +147,10 @@ def post_revoke(body: RevokeBody, user=Depends(_require("reviewer"))):
     return {**out, "follow": follow}
 
 
-FIRST_BATCH_LAST_TIER = 3  # students get the first four tiers of the drug list only (the rest waits for the sampling check)
-# What goes into a student's handout: a company's country and the same-drug pair. "Is it a drug name" (not_drug_name), the
-# drug list (drug_link) and same-company have no judgment a student can make and send here (no option in the box, no
-# write in Atlas for them), so none of them is handed out.
-STUDENT_KINDS = ("country", "same_drug")
+FIRST_BATCH_LAST_TIER = 1  # M69 first part: of the drug list only tier 0 (real drugs with a dose, over-revoked) and tier 1 (drugs on cards); the later tiers come with part two
+# What goes into a student's handout: a company's country, the same-drug pair, and a spelling to link to a drug (drug_link, M69).
+# "Is it a drug name" (not_drug_name) and same-company have no judgment a student can make and send here yet, so neither is handed out.
+STUDENT_KINDS = ("country", "same_drug", "drug_link")
 OPEN_TARGET = 10  # a student has this many undecided ones at hand; the next are handed out as these are done
 
 
@@ -159,8 +168,8 @@ HALF = OPEN_TARGET // 2
 
 
 def _side(kind: str) -> str:
-    """Two sides share what a student holds: the same-drug side and the country side."""
-    return "drug" if kind == "same_drug" else "country"
+    """Two sides share what a student holds: the drug side (same-drug pairs and spellings to link) and the country side."""
+    return "drug" if kind in ("same_drug", "drug_link") else "country"
 
 
 def _top_up(a, user, ranked: list, mine: set, done: set) -> set:
@@ -174,8 +183,8 @@ def _top_up(a, user, ranked: list, mine: set, done: set) -> set:
 
     def pool(side: str | None) -> list:
         rows = [r for r in ranked if _row_key(r) not in mine and (side is None or _side(r["kind"]) == side)]
-        if side == "drug":
-            rows.sort(key=lambda r: r.get("tier", 0))  # stable: the importance order holds inside a tier
+        if side in ("drug", None):  # stable: the importance order holds inside a tier; a country row has no tier and counts as 0
+            rows.sort(key=lambda r: r.get("tier", 0) if _side(r["kind"]) == "drug" else 0)
         return [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": (r.get("other") or {}).get("id")} for r in rows][:300]
 
     for side in ("drug", "country"):
@@ -189,6 +198,22 @@ def _top_up(a, user, ranked: list, mine: set, done: set) -> set:
     return mine
 
 
+def _with_candidates(a, rows: list) -> list:
+    """A spelling to link goes to the student with its candidates (each says where it comes from and carries a card), the same-spelling count
+    and which reasons cannot hold. One call to Atlas for the page; a spelling Atlas has no usable candidate for is left out (it should not have been handed out)."""
+    ids = [r["object"]["id"] for r in rows if r["kind"] == "drug_link"]
+    if not ids:
+        return rows
+    got = {x["object_id"]: x for x in _call(a.drug_links, ids)}
+    out = []
+    for r in rows:
+        if r["kind"] != "drug_link":
+            out.append(r)
+        elif (x := got.get(r["object"]["id"])) and x.get("ok"):
+            out.append({**r, "candidates": x["candidates"], "follow_n": x.get("follow_n", 0)})
+    return out
+
+
 def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     """What a student is given: only the ones handed to this student (each goes to two people at most), of the kinds a
     student can act on, and of the drug list the first four tiers only. No totals. Atlas decides who gets which one and
@@ -199,7 +224,7 @@ def _student_page(pending: dict, user, offset: int, limit: int) -> dict:
     mine = set(_call(a.assigned, "judgment", user.public_id)["keys"])
     done = {judgment_key(r["kind"], r["object_id"], r.get("other_id")) for r in _call(a.submissions, submitter=user.public_id)}
     mine = _top_up(a, user, ranked, mine, done)
-    shown = [r for r in ranked if _row_key(r) in mine]
+    shown = _with_candidates(a, [r for r in ranked if _row_key(r) in mine])
     more = offset + limit < len(shown)
     return {"counts": {}, "rows": shown[offset : offset + limit], "next": offset + limit if more else None, "assigned": len(mine), "done": len(mine & done)}
 
