@@ -67,11 +67,16 @@ function codeSkip() {
   codeKey.value = nx ? keyOf(nx) : "";
 }
 const isOwn = (m: GroupSubmission | null) => !!m && !!auth.name && m.submitter_name === auth.name; // 自己提交的不能自己通过
+const detail = ref(false);
+const windowTop = () => window.scrollTo({ top: 0 });
 const rightEl = ref<HTMLElement | null>(null);
 const listEl = ref<HTMLElement | null>(null);
 function pickItem(id: number) {
   picked.value = id;
-  if (window.matchMedia("(max-width: 1000px)").matches) rightEl.value?.scrollIntoView({ behavior: "smooth", block: "start" }); // 手机上列表和判断栏上下排
+  if (window.matchMedia("(max-width: 1000px)").matches) {
+    detail.value = true; // 手机上点一条后只显示判断栏
+    window.scrollTo({ top: 0 });
+  }
 }
 function pickPerson(p: PersonRow) {
   filterId.value = filterId.value === p.id ? "" : p.id;
@@ -79,7 +84,8 @@ function pickPerson(p: PersonRow) {
 }
 
 const disputeEvidence = ref<Record<number, EvidenceSide[]>>({});
-const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
+// 分母是 0（没有已知答案题、没有和别人重合的题）时不显示 0%，写“—”，免得看着像全错
+const pct = (v: number | null, n?: number) => (v == null || n === 0 ? "—" : `${v}%`);
 const FAST = 5; // 用时少于 5 秒的标红
 const fast = (s?: number | null) => s != null && s < FAST;
 watch(disputes, (rows) => {
@@ -123,6 +129,7 @@ async function act(fn: () => Promise<unknown>, ok: string | ((out: any) => strin
     const out = await fn();
     notice.value = typeof ok === "function" ? ok(out) : ok;
     picked.value = null;
+    detail.value = false;
     await loadAll();
     if (person.value) await openPerson(person.value);
   } catch (e) {
@@ -217,7 +224,7 @@ onMounted(() => {
         <button type="button" class="tab" :class="{ on: tab === 'codes' }" @click="tab = 'codes'">研发代号 {{ codes.length }}</button>
       </div>
 
-      <div v-if="tab === 'queue'" class="wrap">
+      <div v-if="tab === 'queue'" class="wrap" :class="{ detail }">
         <div ref="listEl" class="left">
           <div class="cards">
             <div v-for="p in people" :key="p.id" class="pcard" :class="{ on: filterId === p.id }" @click="pickPerson(p)">
@@ -228,8 +235,8 @@ onMounted(() => {
               </div>
               <div class="nums">
                 <span><b :class="{ fast: fast(p.median_seconds) }">{{ p.median_seconds == null ? "—" : p.median_seconds + " 秒" }}</b>每条中位</span>
-                <span><b>{{ pct(p.known_correct_pct) }}</b>已知答案对</span>
-                <span><b>{{ pct(p.agree_pct) }}</b>和另一人一致</span>
+                <span><b>{{ pct(p.known_correct_pct, p.known_n) }}</b>已知答案对</span>
+                <span><b>{{ pct(p.agree_pct, p.agree_n) }}</b>和另一人一致</span>
               </div>
               <div class="muted">
                 提交 {{ p.submitted }}　通过 {{ p.approved }}　驳回 {{ p.rejected }}　标注 {{ p.labeled }}　<a href="#" @click.stop.prevent="openPerson(p)">逐条</a>
@@ -255,7 +262,7 @@ onMounted(() => {
         </div>
 
         <div ref="rightEl" class="right">
-          <button v-if="cur" type="button" class="back" @click="listEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })">← 回到列表</button>
+          <button v-if="cur" type="button" class="back" @click="detail = false; windowTop()">← 回到列表</button>
           <template v-if="cur">
             <el-alert v-if="sameDone" type="warning" show-icon :closable="false" title="同一条已由另一份通过，这份不用再通过了。" style="margin-bottom: 8px" />
             <el-button v-if="sameDone" type="primary" :loading="busy" style="margin-bottom: 8px" @click="closeThis">关闭这份</el-button>
@@ -353,6 +360,10 @@ onMounted(() => {
     border-radius: 8px;
     padding: 5px 12px;
     color: var(--rv-ink2);
+  }
+  .wrap.detail .left,
+  .wrap:not(.detail) .right {
+    display: none;
   }
   .right :deep(.side) {
     position: static;

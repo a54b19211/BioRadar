@@ -241,10 +241,10 @@ const programText = computed(() => {
         <p v-if="isDrug && panel.ok === false" class="err">没有足够依据：这个写法没有出处，或候选里没有带资料卡的。</p>
         <template v-for="s in drugSections" :key="s.key">
           <PanelCompareTable v-if="s.key === 'compare'" :compare="s" :warning="drugSections.find((x) => x.key === 'sponsor_warning')" :a-name="subjectParts[0]" :b-name="subjectParts[1] ?? ''" />
-          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key) || (s.key === 'r7' && teacher)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
+          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key) || ((s.key === 'r7' || s.key === 'program_note') && teacher)" :section="s" :picked-anchor="teacher ? review?.candidate?.anchor : isCand ? dpick.slice(5) : undefined" :picked-label="teacher ? '学生选的' : '你选的'" :selectable="!teacher" @choose="(a) => dchoose(('cand:' + a) as DrugPick)" />
         </template>
       </template>
-      <PanelSection v-for="s in (isRaw ? [] : panel.sections.filter((x) => teacher || x.key !== 'r7'))" :key="s.key" :section="s" @open="onOpen" />
+      <PanelSection v-for="s in (isRaw ? [] : panel.sections.filter((x) => teacher || (x.key !== 'r7' && x.key !== 'program_note')))" :key="s.key" :section="s" @open="onOpen" />
 
       <details v-if="panel.trials?.length" class="trials">
         <summary>它的试验（{{ panel.trials_n ?? panel.trials.length }} 个）</summary>

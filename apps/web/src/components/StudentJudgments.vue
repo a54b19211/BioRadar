@@ -24,13 +24,19 @@ const listEl = ref<HTMLElement | null>(null);
 const panelEl = ref<HTMLElement | null>(null);
 const narrow = () => window.matchMedia("(max-width: 1000px)").matches;
 // 手机上列表和判断栏上下排：点一张卡就跳到判断栏，判断栏顶上有“回到列表”
+const detail = ref(false); // 手机上：点“判断”后只显示判断栏，“回到列表”再回来
 async function open(id: string) {
   sel.value = id;
   if (!narrow()) return;
+  detail.value = true;
   await nextTick();
-  panelEl.value?.scrollIntoView({ behavior: "smooth", block: "start" });
+  window.scrollTo({ top: 0 });
 }
-const toList = () => listEl.value?.scrollIntoView({ behavior: "smooth", block: "start" });
+function toList() {
+  detail.value = false;
+  sel.value = tab.value === "todo" ? sel.value : "";
+  window.scrollTo({ top: 0 });
+}
 
 const KIND: Record<string, string> = { country: "公司国别", same_drug: "同一个药", drug_link: "认药", not_drug_name: "是不是药名", same_company: "同一家公司" };
 const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
@@ -88,6 +94,7 @@ async function load() {
 }
 function go(t: Tab) {
   tab.value = t;
+  detail.value = false;
   sel.value = t === "todo" ? (todo.value[0] ? key(todo.value[0]) : "") : "";
 }
 function skip() {
@@ -98,6 +105,8 @@ function skip() {
 async function submitted() {
   notice.value = "已交给老师，通过之前对象不会变。";
   sel.value = "";
+  detail.value = false;
+  window.scrollTo({ top: 0 });
   dlgRow.value = null;
   await load();
 }
@@ -105,7 +114,7 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="wrap" v-loading="loading">
+  <div class="wrap" :class="{ detail }" v-loading="loading">
     <div ref="listEl" class="left">
       <h1>等人核</h1>
       <div class="sub">程序拿不准的地方，请你看过出处再下判断。你的判断交给老师，老师通过后才生效。</div>
@@ -266,9 +275,9 @@ h1 {
   .back {
     display: block;
   }
-  .right {
-    scroll-margin-top: 8px;
-    min-height: 100vh; /* 判断栏还在加载时页面也够长，跳过去能顶到最上面 */
+  .wrap.detail .left,
+  .wrap:not(.detail) .right {
+    display: none;
   }
 }
 .stub {

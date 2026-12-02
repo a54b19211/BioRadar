@@ -8,13 +8,15 @@ import CandidateCard from "./CandidateCard.vue";
 defineProps<{ section: DrugSection; pickedAnchor?: string; pickedLabel?: string; selectable?: boolean }>();
 const emit = defineEmits<{ (e: "choose", anchor: string): void }>();
 type Tr = { nct: string; sponsor?: string; conditions?: string[]; phase?: string[]; quote?: string };
+// 标题里写“前 5 个”的，按实际条数改（实际不足 5 个就写实际的数）
+const titleOf = (s: DrugSection) => (s.title ?? "").replace(/前\s*\d+\s*个/, (m) => (Array.isArray(s.trials) ? `前 ${Math.min(s.trials.length, Number(m.replace(/\D/g, "")))} 个` : m));
 const R7: Record<string, string> = { unsure: "拿不准", is_drug: "是药名", not_drug: "不是药名" };
 const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr[]) : []);
 </script>
 
 <template>
   <section class="pd">
-    <h3>{{ section.title }}<span v-if="section.strength" class="lv">{{ section.strength }}</span></h3>
+    <h3>{{ titleOf(section) }}<span v-if="section.strength" class="lv">{{ section.strength }}</span></h3>
 
     <template v-if="section.key === 'candidates'">
       <div v-if="section.empty || !section.candidates?.length" class="box none">{{ section.note ?? "没有找到候选。" }}</div>
@@ -30,6 +32,14 @@ const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr
       <div v-else class="box">
         <p v-if="section.text" class="o">{{ section.text }}</p>
         <p v-for="o in section.origins ?? []" :key="o.ref" class="o">{{ o.text }}</p>
+      </div>
+    </template>
+
+    <template v-else-if="section.key === 'program_note'">
+      <div v-if="section.empty || !(section.text || section.reason || section.note)" class="box none">这一项没有资料。</div>
+      <div v-else class="box">
+        <p class="o">{{ section.text ?? section.reason ?? section.note }}</p>
+        <p class="m">只给老师看，不给学生。</p>
       </div>
     </template>
 
