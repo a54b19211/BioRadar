@@ -4,7 +4,7 @@ the one that signed in (never from the body). Atlas does the writing and keeps t
 
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from bioradar import judgments
@@ -134,27 +134,61 @@ def post_revoke(body: RevokeBody, user=Depends(_require("reviewer"))):
     return {**out, "follow": follow}
 
 
+FIRST_BATCH_LAST_TIER = 3  # students get the first four tiers of the drug list only (the rest waits for the sampling check)
+
+
+def _for_student(pending: dict) -> dict:
+    """What a student may be given: nothing without trial evidence (no trial at all), and of the drug list only the first
+    four tiers. Teachers and admins see everything."""
+    rows = [r for r in pending["rows"] if r.get("trials", len(r.get("ncts", []))) > 0 and r.get("tier", 0) <= FIRST_BATCH_LAST_TIER]
+    return {**pending, "rows": rows}
+
+
 @read_router.get("/pending")
 def get_pending(
+    request: Request,
     kind: str | None = Query(None, pattern="^(country|same_drug|not_drug_name|same_company)$"),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
 ):
-    return judgments.ranked(_call(atlas().judgments_pending, kind), offset=offset, limit=limit)
+    from bioradar.app import current_user
+
+    got = _call(atlas().judgments_pending, kind)
+    user = current_user(request)
+    if user is not None and user.role == "student":
+        got = _for_student(got)
+    return judgments.ranked(got, offset=offset, limit=limit)
 
 
 @read_router.get("/trail")
 def get_trail(
+    request: Request,
     kind: str | None = Query(None, pattern="^(country|same_drug|same_company)$"),
     by: str | None = Query(None, max_length=100),
     since: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     cursor: int | None = Query(None, ge=1),
     limit: int = Query(50, ge=1, le=100),
 ):
+    from bioradar.app import current_user as _who
+
+    if getattr(_who(request), "role", None) == "student":
+        raise HTTPException(403, "当前账号没有这项权限")
     out = _call(atlas().judgments_trail, kind=kind, by=by, since=since, cursor=cursor, limit=limit)
     follow = judgments.follow_of([r["judgment_id"] for r in out["rows"]])
+    from bioradar import db
+    from bioradar.app import current_user
+    from sqlalchemy import select
+
+    user = current_user(request)
+    names = {}
+    if user is not None and user.role in ("teacher", "admin"):  # the account numbers become names for the teacher
+        with db.session() as s:
+            names = {pid: name for pid, name in s.execute(select(db.User.public_id, db.User.name))}
     for r in out["rows"]:
         r["follow"] = follow.get(r["judgment_id"])
+        if names:
+            r["submitted_by_name"] = names.get(r.get("submitted_by"))
+            r["decided_by_name"] = names.get(r.get("decided_by"), r.get("decided_by"))
     return out
 
 

@@ -2,7 +2,19 @@
 // 一次判断的对话框（M60）：等人核清单和对象页都用它。备注必填；写成功后发 done，页面刷新清单。
 // 学生模式（submit）：不直接写，只提交给老师；先在框里选"是/不是"，提交后发 submitted。
 import { computed, ref, watch } from "vue";
-import { postJudgment, revokeJudgment, submitJudgment, type PendingRow, type JudgmentResult, type SubmitBody } from "../api";
+import EvidenceBlock from "./EvidenceBlock.vue";
+import {
+  getTrialEvidence,
+  getReasons,
+  postJudgment,
+  revokeJudgment,
+  submitJudgment,
+  type EvidenceSide,
+  type PendingRow,
+  type JudgmentResult,
+  type Reasons,
+  type SubmitBody,
+} from "../api";
 
 const props = defineProps<{ row: PendingRow | null; action: string; revokeId?: number | null; asStudent?: boolean }>();
 const emit = defineEmits<{ (e: "done", r: JudgmentResult): void; (e: "submitted"): void; (e: "close"): void }>();
@@ -13,10 +25,34 @@ const keep = ref("");
 const act = ref("");
 const busy = ref(false);
 const error = ref("");
+const reason = ref("");
+const reasons = ref<Reasons | null>(null);
+const evidence = ref<EvidenceSide[] | null>(null);
+const evLoading = ref(false);
+const openedAt = ref(0); // 打开这一屏的时刻，提交时算用时
+const noEvidence = computed(() => !!evidence.value && evidence.value.every((s) => s.trials_n === 0));
+
+async function loadEvidence() {
+  evidence.value = null;
+  const r = props.row;
+  if (!r || props.revokeId) return;
+  evLoading.value = true;
+  try {
+    evidence.value = (await getTrialEvidence([r.object.id, ...(r.other ? [r.other.id] : [])])).evidence;
+    if (props.asStudent && !reasons.value) reasons.value = await getReasons();
+  } catch {
+    evidence.value = null;
+  } finally {
+    evLoading.value = false;
+  }
+}
 
 const open = computed(() => !!props.row || !!props.revokeId);
 watch(open, (v) => {
   if (v) {
+    reason.value = "";
+    openedAt.value = Date.now();
+    loadEvidence();
     note.value = "";
     error.value = "";
     keep.value = props.row?.object.id ?? "";
@@ -44,6 +80,14 @@ const OPTIONS: Record<string, { v: string; t: string }[]> = {
   ],
 };
 
+// 学生的四个选项：是 / 不是 / 拿不准 / 这不是药名（公司国别没有后两个）
+const studentOptions = (kind: string) => [
+  ...(OPTIONS[kind] ?? []),
+  ...(kind === "country" ? [] : [{ v: "unsure", t: "拿不准" }]),
+  ...(kind === "same_drug" ? [{ v: "not_drug", t: "这不是药名" }] : []),
+];
+const isChoice = () => act.value === "unsure" || act.value === "not_drug";
+
 const title = computed(
   () =>
     ({
@@ -57,14 +101,23 @@ const title = computed(
 );
 
 function submitBody(r: PendingRow, n: string): SubmitBody {
+  const extra = {
+    seconds: Math.max(0, Math.round((Date.now() - openedAt.value) / 1000)),
+    reason_code: act.value === "same" ? reason.value : undefined,
+    choice: isChoice() ? (act.value as "unsure" | "not_drug") : undefined,
+  };
+  return { ...bodyOf(r, n), ...extra };
+}
+
+function bodyOf(r: PendingRow, n: string): SubmitBody {
   if (r.kind === "country") return { kind: "country", org_id: r.object.id, country: country.value.trim().toUpperCase(), note: n };
   if (r.kind === "same_drug")
-    return { kind: "same_drug", drug_a: r.object.id, drug_b: r.other!.id, verdict: act.value, keep: act.value === "same" ? keep.value : undefined, note: n };
+    return { kind: "same_drug", drug_a: r.object.id, drug_b: r.other!.id, verdict: isChoice() ? undefined : act.value, keep: act.value === "same" ? keep.value : undefined, note: n };
   return {
     kind: "same_company",
     org_a: r.object.id,
     org_b: r.other!.id,
-    verdict: act.value,
+    verdict: isChoice() ? undefined : act.value,
     keep: act.value === "same" ? keep.value : undefined,
     parent: act.value === "subsidiary" ? keep.value : undefined,
     note: n,
@@ -79,6 +132,20 @@ async function submit() {
   if (!note.value.trim()) {
     error.value = "备注必填：写一句为什么这样判";
     return;
+  }
+  if (props.asStudent && noEvidence.value) {
+    error.value = "这一条在试验登记里取不到依据，先不能判";
+    return;
+  }
+  if (props.asStudent && act.value === "same" && props.row?.kind !== "country") {
+    if (!reason.value) {
+      error.value = "选“是同一个”要从理由里选一条";
+      return;
+    }
+    if (reason.value === "other" && note.value.trim().length < (reasons.value?.other_note_min ?? 6)) {
+      error.value = "选“其他”要在备注里写清楚";
+      return;
+    }
   }
   busy.value = true;
   error.value = "";
@@ -120,17 +187,23 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog :model-value="open" :title="asStudent ? '提交判断' : title" width="480px" @close="emit('close')">
+  <el-dialog :model-value="open" :title="asStudent ? '提交判断' : title" width="680px" @close="emit('close')">
     <template v-if="row && !revokeId">
       <p>
         <strong>{{ row.object.name }}</strong>
         <template v-if="row.other"> ／ <strong>{{ row.other.name }}</strong></template>
       </p>
+      <EvidenceBlock :sides="evidence" :loading="evLoading" />
       <p v-if="asStudent" class="muted">你的判断先交给老师，老师通过后才生效；通过之前对象不会变。</p>
       <el-form label-position="top">
         <el-form-item v-if="asStudent" label="你的判断">
           <el-radio-group v-model="act">
-            <el-radio v-for="o in OPTIONS[row.kind] ?? []" :key="o.v" :value="o.v">{{ o.t }}</el-radio>
+            <el-radio v-for="o in studentOptions(row.kind)" :key="o.v" :value="o.v">{{ o.t }}</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="asStudent && act === 'same' && row.kind !== 'country'" label="为什么是同一个（必选一条）">
+          <el-radio-group v-model="reason">
+            <el-radio v-for="r in reasons?.same_reasons ?? []" :key="r.code" :value="r.code">{{ r.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="act === 'country_other'" label="改成哪个国家（两位代码，如 US）">

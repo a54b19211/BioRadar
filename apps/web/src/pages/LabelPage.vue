@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 标注（学生）：一题一屏，两个写法并排，三个大按钮；做完自动下一题。标注只是评估样本，不改任何对象。
 import { onMounted, ref } from "vue";
+import EvidenceBlock from "../components/EvidenceBlock.vue";
 import { getNextLabel, postLabel, type LabelAnswer, type LabelItem } from "../api";
 
 const item = ref<LabelItem | null>(null);
@@ -9,6 +10,7 @@ const today = ref(0);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref("");
+const shownAt = ref(Date.now()); // 这一题出现的时刻，答的时候算用时
 
 async function next() {
   loading.value = true;
@@ -18,6 +20,7 @@ async function next() {
     item.value = got;
     if (got.today != null) today.value = got.today;
     note.value = "";
+    shownAt.value = Date.now();
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
   } finally {
@@ -30,7 +33,7 @@ async function answer(a: LabelAnswer) {
   busy.value = true;
   error.value = "";
   try {
-    const r = await postLabel(item.value.item_id, a, note.value.trim());
+    const r = await postLabel(item.value.item_id, a, note.value.trim(), Math.max(0, Math.round((Date.now() - shownAt.value) / 1000)));
     today.value = r.today ?? today.value + 1;
     await next();
   } catch (e) {
@@ -61,10 +64,12 @@ onMounted(next);
           <div v-if="item.b?.kind" class="muted">{{ item.b.kind }}</div>
         </el-card>
       </div>
+      <EvidenceBlock :sides="item.evidence ?? null" />
       <div class="buttons">
         <el-button type="primary" size="large" class="big" :disabled="busy" @click="answer('same')">是同一个</el-button>
-        <el-button size="large" class="big" :disabled="busy" @click="answer('different')">不是</el-button>
+        <el-button size="large" class="big" :disabled="busy" @click="answer('different')">不是同一个</el-button>
         <el-button size="large" class="big" :disabled="busy" @click="answer('unsure')">拿不准</el-button>
+        <el-button size="large" class="big" :disabled="busy" @click="answer('not_drug')">这不是药名</el-button>
       </div>
       <el-input v-model="note" type="textarea" :rows="2" maxlength="300" placeholder="备注（可不填）" style="max-width: 640px" />
     </template>
@@ -105,7 +110,7 @@ onMounted(next);
 }
 .big {
   flex: 1;
-  max-width: 220px;
+  max-width: 180px;
   height: 64px;
   font-size: 18px;
 }

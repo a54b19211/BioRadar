@@ -302,7 +302,12 @@ export const PAGE_ROLES: Record<string, Role[]> = {
   "/label": ["student"],
   "/review": ["teacher", "admin"],
 };
-export const canSee = (path: string) => !(path in PAGE_ROLES) || (auth.role != null && PAGE_ROLES[path].includes(auth.role));
+// 学生和老师账号：提问与调查、专题、监测不摆出来（后端也拒）
+const CLOSED_TO_REVIEW_ROLES = ["/ask", "/topics", "/monitor", "/analyses"];
+export const canSee = (path: string) => {
+  if ((auth.role === "student" || auth.role === "teacher") && CLOSED_TO_REVIEW_ROLES.some((p) => path === p || path.startsWith(p + "/"))) return false;
+  return !(path in PAGE_ROLES) || (auth.role != null && PAGE_ROLES[path].includes(auth.role));
+};
 // viewer reads; analyst also asks, follows up and reviews; admin also manages users
 export const canReview = () => auth.role === "analyst" || auth.role === "reviewer" || auth.role === "admin";
 // M60: only a reviewer or an admin judges Atlas objects (a company's country, two drugs or companies being one)
@@ -913,6 +918,12 @@ export interface TrailRow {
   other: { id: string; name: string | null } | null;
   revoked_by: number | null;
   follow: FollowState | null;
+  submitted_by?: string | null; // 学生的 public_id；老师看到 *_name
+  submitted_at?: string | null;
+  submitted_by_name?: string | null;
+  decided_by?: string | null;
+  decided_by_name?: string | null;
+  decided_at?: string | null;
 }
 export const getPending = (kind: string, offset: number) =>
   request<Pending>("GET", `/api/judgments/pending?offset=${offset}${kind ? `&kind=${encodeURIComponent(kind)}` : ""}`);
@@ -927,6 +938,9 @@ export const revokeJudgment = (judgment_id: number, note: string) =>
 export type SubmitKind = "country" | "same_drug" | "same_company";
 export type SubmissionStatus = "pending_teacher" | "approved" | "rejected";
 export interface SubmitBody {
+  choice?: "unsure" | "not_drug"; // 拿不准 / 这不是药名：只记意见，不写说法
+  reason_code?: string; // 选"是同一个"时必选的理由
+  seconds?: number; // 从打开这一屏到提交，前端记
   kind: SubmitKind;
   verdict?: string; // same | different | subsidiary
   org_id?: string;
@@ -941,6 +955,9 @@ export interface SubmitBody {
 }
 export interface MineRow {
   id: number;
+  choice?: "unsure" | "not_drug" | null;
+  reason_code?: string | null;
+  seconds?: number | null;
   kind: SubmitKind;
   verdict: string;
   object: ObjRef;
@@ -960,6 +977,11 @@ export interface GroupSubmission extends MineRow {
   stale?: boolean; // 同上
 }
 export interface PersonRow {
+  median_seconds: number | null; // 每条中位用时（秒）
+  known_correct_pct: number | null; // 已知答案题答对几成（百分数）
+  known_n: number;
+  agree_pct: number | null; // 和另一人一致几成
+  agree_n: number;
   id: string; // public_id
   name: string;
   submitted: number;
@@ -970,9 +992,9 @@ export interface PersonRow {
 }
 // 雷达要 {kind, payload, note}：内容字段放进 payload（备注由雷达并进去）。
 export const submitJudgment = (body: SubmitBody) => {
-  const { kind, note, ...rest } = body;
+  const { kind, note, choice, reason_code, seconds, ...rest } = body;
   const payload = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== ""));
-  return request<{ id: number; status: SubmissionStatus }>("POST", "/api/judgments/submit", { kind, note, payload });
+  return request<{ id: number; status: SubmissionStatus }>("POST", "/api/judgments/submit", { kind, note, payload, choice, reason_code, seconds });
 };
 export const getMine = () => request<{ rows: MineRow[] }>("GET", "/api/judgments/mine");
 const q = (o: Record<string, string | undefined>) => {
@@ -986,7 +1008,7 @@ export const rejectSubmission = (sid: number, reason: string) =>
   request<{ ok: boolean }>("POST", `/api/judgments/group/${sid}/reject`, { reason });
 export const getPeople = (group?: string) => request<{ people: PersonRow[] }>("GET", `/api/judgments/group/people${q({ group })}`);
 
-export type LabelAnswer = "same" | "different" | "unsure";
+export type LabelAnswer = "same" | "different" | "unsure" | "not_drug";
 export interface LabelSide {
   name: string;
   kind?: string | null; // 对象册给的类型，没有就不显示
@@ -996,20 +1018,42 @@ export interface LabelItem {
   a?: LabelSide;
   b?: LabelSide;
   today?: number; // 今天已标几道
+  evidence?: EvidenceSide[];
 }
+export interface EvidenceTrial {
+  nct: string;
+  sponsor: string | null;
+  conditions: string[];
+  phase: string[];
+  quote: string;
+}
+export interface EvidenceSide {
+  ref: string | null;
+  name: string | null;
+  trials_n: number;
+  trials: EvidenceTrial[];
+}
+export interface Reasons {
+  same_reasons: { code: string; label: string }[];
+  other_note_min: number;
+}
+export const getTrialEvidence = (ids: string[]) =>
+  request<{ evidence: EvidenceSide[] }>("GET", `/api/judgments/evidence?a=${encodeURIComponent(ids[0])}${ids[1] ? `&b=${encodeURIComponent(ids[1])}` : ""}`);
+export const getLabelEvidence = (item_id: number) => request<{ evidence: EvidenceSide[] }>("GET", `/api/labels/${item_id}/evidence`);
+export const getReasons = () => request<Reasons>("GET", "/api/judgments/reasons");
 export interface LabelRow {
   item_id: number;
   a: LabelSide;
   b: LabelSide;
-  answers: { labeler: string; labeler_name: string | null; answer: LabelAnswer; note: string; labeled_at: string; correct?: boolean }[];
+  answers: { labeler: string; labeler_name: string | null; answer: LabelAnswer; note: string; labeled_at: string; seconds?: number | null; correct?: boolean }[];
   agree: boolean | null;
   disputed: boolean;
   decision: { decided_by_name: string | null; answer: LabelAnswer; decided_at: string } | null;
   known_answer?: LabelAnswer; // 只有老师和管理员的接口会带
 }
 export const getNextLabel = () => request<LabelItem>("GET", "/api/labels/next");
-export const postLabel = (item_id: number, answer: LabelAnswer, note: string) =>
-  request<{ ok: boolean; today?: number }>("POST", `/api/labels/${item_id}`, { answer, note });
+export const postLabel = (item_id: number, answer: LabelAnswer, note: string, seconds?: number) =>
+  request<{ ok: boolean; today?: number }>("POST", `/api/labels/${item_id}`, { answer, note, seconds });
 export const getGroupLabels = (o: { labeler?: string; group?: string }) =>
   request<{ rows: LabelRow[] }>("GET", `/api/labels/group${q(o)}`);
 export const getDisputes = (group?: string) => request<{ rows: LabelRow[] }>("GET", `/api/labels/disputes${q({ group })}`);

@@ -145,6 +145,23 @@ def set_credential_command(argv) -> None:
     set_credential.run(arguments.account, arguments.must_change, allow_short=arguments.allow_short)
 
 
+def export_card_drugs(argv) -> None:
+    from pathlib import Path
+
+    from bioradar import card_drugs
+    from bioradar.adapters.atlas import Atlas
+
+    parser = argparse.ArgumentParser(prog="bioradar.ops export-card-drugs")
+    parser.add_argument("--out", default=str(card_drugs.DEFAULT_OUT))
+    arguments = parser.parse_args(argv)
+    got = card_drugs.collect(Atlas(settings()))
+    card_drugs.write(got["drugs"], Path(arguments.out))
+    sys.stdout.write(
+        f"写了 {len(got['drugs'])} 个药到 {arguments.out}；看了 {got['signals']} 个信号"
+        f"（试验 {got['trial']}、药 {got['drug']}、监管名单 {got['regulatory']}），{got['skipped']} 个没取到药。\n"
+    )
+
+
 def retriage(argv) -> None:
     """Judge again, with the triage model, the observations of real data that no model judged (the old leads
     of a database from before leads were triaged among them), and print the counts as JSON. A call does at
@@ -177,6 +194,8 @@ if __name__ == "__main__":
         import_accounts(arguments)
     elif command == "set-credential":
         set_credential_command(arguments)
+    elif command == "export-card-drugs":
+        export_card_drugs(arguments)
     elif command == "retriage":
         retriage(arguments)
     else:

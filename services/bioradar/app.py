@@ -107,12 +107,18 @@ def current_user(request: Request) -> db.User | None:
     return user
 
 
+# students and teachers work on the judgment, labelling and review pages and read the rest; these are not theirs
+CLOSED_TO_REVIEW_ROLES = ("/api/analyses", "/api/topics", "/api/monitor", "/api/investigations", "/api/reviews", "/api/users")
+
+
 def _signed_in(request: Request) -> db.User:
     user = current_user(request)
     if user is None:
         raise HTTPException(401, "请先登录")
     if user.must_change_password:
         raise HTTPException(403, "请先修改初始口令")
+    if user.role in ("student", "teacher") and request.url.path.startswith(CLOSED_TO_REVIEW_ROLES):
+        raise HTTPException(403, "当前账号没有这项权限")
     return user
 
 

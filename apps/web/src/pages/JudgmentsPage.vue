@@ -61,7 +61,9 @@ const waiting = (r: PendingRow) =>
 const mineCount = (st: string) => mine.value.filter((m) => m.status === st).length;
 const STATUS: Record<string, string> = { pending_teacher: "等老师", approved: "已通过", rejected: "被驳回" };
 const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
-const verdictText = (m: MineRow) => (m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
+const stamp = (t?: string | null) => (t ? new Date(t).toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
+const CHOICE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名" };
+const verdictText = (m: MineRow) => (m.choice ? CHOICE[m.choice] : m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
 function submitted() {
   close();
   notice.value = "已交给老师，通过之前对象不会变。";
@@ -205,7 +207,15 @@ onMounted(() => {
 
     <template v-else>
       <el-table :data="trail" size="small">
-        <el-table-column label="谁、哪天" width="190"><template #default="{ row }">{{ row.by }}　{{ row.at.slice(0, 10) }}</template></el-table-column>
+        <el-table-column label="谁、哪天几点" width="250">
+          <template #default="{ row }">
+            <template v-if="row.submitted_by">
+              提交 {{ row.submitted_by_name ?? row.submitted_by }}　{{ stamp(row.submitted_at) }}<br />
+              通过 {{ row.decided_by_name ?? row.decided_by }}　{{ stamp(row.decided_at) }}
+            </template>
+            <template v-else>{{ row.by }}　{{ stamp(row.at) }}</template>
+          </template>
+        </el-table-column>
         <el-table-column label="判了什么">
           <template #default="{ row }">
             {{ row.action === "revoke" ? "撤销" : row.action === "deny" ? "判为不是" : "确认" }}：{{ row.object.name }}

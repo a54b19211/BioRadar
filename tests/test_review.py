@@ -591,3 +591,120 @@ def test_a_country_approval_starts_the_follow_up_from_atlas_delta(world, monkeyp
     }
     got = people["张老师"].post("/api/judgments/group/1/approve").json()
     assert got["follow"] == {"state": "running"} and started == [(55, "org:registry_name:x", ["NCT1"])]
+
+
+# ---- 12-02 补四 + 补一：依据、理由、四个选项、用时、导航、第一批、药名清单 ------------------------------------------
+
+
+def test_choice_reason_and_seconds_reach_atlas_and_a_placeholder_verdict_is_not_kept(world):
+    atlas, ids, people = world
+    a = people["甲同学"]
+    same = {**SAME_DRUG, "reason_code": "same_id", "seconds": 31}
+    assert a.post("/api/judgments/submit", json=same).status_code == 200
+    unsure = {"kind": "same_drug", "payload": {"drug_a": "drug:inn:cccc", "drug_b": "drug:inn:dddd"}, "note": "看不出", "choice": "unsure", "seconds": 5}
+    assert a.post("/api/judgments/submit", json=unsure).status_code == 200
+    first, second = [c[1] for c in atlas.calls if c[0] == "create"]
+    assert (first["reason_code"], first["seconds"], first["choice"]) == ("same_id", 31, None)
+    assert (second["choice"], second["seconds"]) == ("unsure", 5)
+    assert a.post("/api/judgments/submit", json={**unsure, "choice": "maybe"}).status_code == 422
+    row = people["张老师"].get("/api/judgments/group/submissions").json()["rows"]
+    assert {r["verdict"] for r in row} == {"same", "unsure"}
+
+
+def test_four_answers_and_seconds_for_labels(world):
+    atlas, ids, people = world
+    a = people["甲同学"]
+    assert a.post("/api/labels/7", json={"answer": "not_drug", "seconds": 12}).status_code == 200
+    assert atlas.answers[-1]["answer"] == "not_drug" and atlas.answers[-1]["seconds"] == 12
+    atlas.disputes.append({"item_id": 7, "group_id": ids["张老师"][1]})
+    assert people["张老师"].post("/api/labels/7/decide", json={"answer": "not_drug"}).status_code == 200
+
+
+def test_evidence_and_reasons_are_passed_on_for_any_signed_in_account(world):
+    atlas, ids, people = world
+    atlas.evidence = lambda refs: {"evidence": [{"ref": r, "name": r, "trials_n": 1, "trials": []} for r in refs]}
+    atlas.label_evidence = lambda item: {"item_id": item, "evidence": []}
+    atlas.reasons = lambda: {"same_reasons": [{"code": "same_id", "label": "同一编号"}], "other_note_min": 6}
+    for who in ("甲同学", "张老师", "registered"):
+        got = people[who].get("/api/judgments/evidence?a=drug:inn:aaaa&b=drug:inn:bbbb").json()
+        assert [e["ref"] for e in got["evidence"]] == ["drug:inn:aaaa", "drug:inn:bbbb"]
+        assert people[who].get("/api/judgments/reasons").json()["same_reasons"][0]["code"] == "same_id"
+        assert people[who].get("/api/labels/7/evidence").json()["item_id"] == 7
+    assert TestClient(app).get("/api/judgments/reasons").status_code == 401
+
+
+def test_students_and_teachers_cannot_reach_ask_topics_or_monitor(world):
+    atlas, ids, people = world
+    for who in ("甲同学", "张老师"):
+        for path in ("/api/analyses", "/api/topics", "/api/monitor/observations", "/api/investigations"):
+            assert people[who].get(path).status_code == 403, (who, path)
+    assert people["registered"].get("/api/topics").status_code == 200  # 注册账号不受这条限制
+    assert people["甲同学"].get("/api/vocab").status_code == 200  # 只读的照常
+
+
+def test_a_student_gets_only_the_first_four_tiers_and_nothing_without_trials(world, monkeypatch):
+    atlas, ids, people = world
+    rows = [
+        {"kind": "drug_link", "object": {"id": f"drug:a{t}", "name": f"d{t}"}, "other": None, "reason": "r", "trials": 3, "ncts": ["NCT1"], "tier": t}
+        for t in (0, 1, 2, 3, 4)
+    ] + [{"kind": "same_drug", "object": {"id": "drug:z", "name": "z"}, "other": {"id": "drug:y", "name": "y"}, "reason": "r", "trials": 0, "ncts": []}]
+    pending = {"counts": {}, "rows": rows}
+    monkeypatch.setattr(atlas, "judgments_pending", lambda kind=None: pending, raising=False)
+    monkeypatch.setattr("bioradar.judgments.impact_counts", lambda ncts, week: ({}, {}))
+    seen = {}
+    for who in ("甲同学", "张老师"):
+        got = people[who].get("/api/judgments/pending").json()["rows"]
+        seen[who] = sorted(r["object"]["name"] for r in got)
+    assert seen["甲同学"] == ["d0", "d1", "d2", "d3"]
+    assert seen["张老师"] == ["d0", "d1", "d2", "d3", "d4", "z"]
+
+
+def test_teacher_numbers_per_student_median_known_and_agreement(world):
+    atlas, ids, people = world
+    pa, pb = ids["甲同学"][0], ids["乙同学"][0]
+    people["甲同学"].post("/api/judgments/submit", json={**SAME_DRUG, "reason_code": "same_id", "seconds": 40})
+    atlas.subs[-1]["seconds"] = 40
+    atlas.labels = lambda **p: [
+        {"item_id": 1, "agree": True, "answers": [{"labeler": pa, "answer": "same", "seconds": 10, "correct": True}, {"labeler": pb, "answer": "same", "seconds": 20}]},
+        {"item_id": 2, "agree": False, "answers": [{"labeler": pa, "answer": "same", "seconds": 30, "correct": False}, {"labeler": pb, "answer": "different", "seconds": 5}]},
+        {"item_id": 3, "agree": None, "answers": [{"labeler": pa, "answer": "same", "seconds": 50}]},
+    ] if p.get("labeler") == pa else []
+    got = {p["name"]: p for p in people["张老师"].get("/api/judgments/group/people").json()["people"]}
+    a = got["甲同学"]
+    assert a["median_seconds"] == 35 and a["known_n"] == 2 and a["known_correct_pct"] == 50 and a["agree_n"] == 2 and a["agree_pct"] == 50
+    assert got["乙同学"]["median_seconds"] is None and got["乙同学"]["agree_pct"] is None
+
+
+def test_the_trail_shows_names_to_a_teacher_only(world, monkeypatch):
+    atlas, ids, people = world
+    pa, pt = ids["甲同学"][0], ids["张老师"][0]
+    row = {"judgment_id": 5, "kind": "same_drug", "by": pt, "at": "t", "submitted_by": pa, "submitted_at": "2026-12-02T01:00:00Z", "decided_by": pt, "decided_at": "2026-12-02T02:00:00Z"}
+    monkeypatch.setattr(atlas, "judgments_trail", lambda **p: {"rows": [dict(row)], "next": None}, raising=False)
+    got = people["张老师"].get("/api/judgments/trail").json()["rows"][0]
+    assert (got["submitted_by_name"], got["decided_by_name"], got["submitted_at"], got["decided_at"]) == ("甲同学", "张老师", row["submitted_at"], row["decided_at"])
+    plain = people["reviewer1"].get("/api/judgments/trail").json()["rows"][0]
+    assert "submitted_by_name" not in plain and plain["submitted_by"] == pa
+    assert people["甲同学"].get("/api/judgments/trail").status_code == 403
+
+
+def test_export_card_drugs_collects_trial_drugs_and_writes_the_file_whole(world, tmp_path, monkeypatch):
+    from bioradar import card_drugs
+
+    class Atlas2:
+        def trial(self, nct):
+            return {"drugs": [{"object_id": "drug:name:aspirin"}], "test_drugs": [{"object_id": "drug:name:aspirin"}, {"object_id": "drug:name:cisplatin"}]}
+
+        def object_search(self, q):
+            return {"exact": {"ref": "drug:name:saifa"}} if q == "塞伐艾替尼片" else {"exact": None}
+
+    monkeypatch.setattr(card_drugs, "signal_keys", lambda: [
+        ("S1", "NCT07028268", {}),
+        ("S2", "regulatory:cde_list:conditional:x", {"title": "附条件批准上市品种：塞伐艾替尼片（Bayer）"}),
+        ("S2", "regulatory:cde_list:conditional:y", {"title": "没有冒号"}),
+        ("B1", "drug:name:x", {}),
+    ])
+    got = card_drugs.collect(Atlas2())
+    assert got["drugs"] == ["drug:name:aspirin", "drug:name:cisplatin", "drug:name:saifa", "drug:name:x"] and got["skipped"] == 1
+    out = tmp_path / "sub" / "card_drugs.txt"
+    card_drugs.write(got["drugs"], out)
+    assert out.read_text(encoding="utf-8").splitlines() == got["drugs"] and not list(out.parent.glob("*.tmp"))

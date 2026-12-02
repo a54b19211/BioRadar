@@ -164,5 +164,16 @@ class Atlas:
         got = self._call("GET", "/api/labels/disputes", params={"group_id": self._g(group_id)} if group_id is not None else None)
         return got.get("rows", []) if isinstance(got, dict) else (got or [])
 
+    def evidence(self, ids):
+        """GET /api/judgments/evidence?a=&b=: for each object the trial total and the first three trials."""
+        params = dict(zip("ab", ids[:2], strict=False))
+        return self._call("GET", "/api/judgments/evidence", params=params, timeout=60)
+
+    def label_evidence(self, item_id):
+        return self._call("GET", f"/api/labels/{int(item_id)}/evidence", timeout=60)
+
+    def reasons(self):
+        return self._call("GET", "/api/judgments/reasons")
+
     def label_decide(self, item_id, body, by):
         return self._call("POST", f"/api/labels/{int(item_id)}/decide", json=body)

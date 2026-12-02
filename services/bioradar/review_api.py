@@ -5,12 +5,14 @@ checks the role and the group, passes the call on, and puts names back (from the
 
 from typing import Literal
 
+from statistics import median
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from bioradar import db, judgments, judgments_api
-from bioradar.app import require_any
+from bioradar.app import require, require_any
 
 router = APIRouter(prefix="/api")
 
@@ -87,7 +89,7 @@ def _shaped(rows: list) -> list:
         payload = row.get("payload") or {}
         for key, ref in (("object", row.get("object_id")), ("other", row.get("other_id"))):
             row[key] = None if not ref else {"id": ref, "name": names.setdefault(ref, _object_name(ref))}
-        row["verdict"] = payload.get("verdict") or ("country" if row.get("kind") == "country" else None)
+        row["verdict"] = row.get("choice") or payload.get("verdict") or ("country" if row.get("kind") == "country" else None)
         row["country"] = payload.get("country")
         for key in HIDDEN:
             row.pop(key, None)
@@ -121,10 +123,15 @@ class Submit(BaseModel):
     expect_claim_id: int | None = None
     object_id: str | None = None  # optional: derived from the payload; a different one is refused
     other_id: str | None = None
+    choice: Literal["unsure", "not_drug"] | None = None  # no yes/no: only the opinion is kept
+    reason_code: str | None = Field(None, max_length=40)  # required with "same", one of the configured reasons
+    seconds: int | None = Field(None, ge=0, le=86400)  # from opening the screen to sending
 
 
 def _checked(body: Submit) -> tuple[dict, str, str | None]:
     payload = {**body.payload, "note": body.note}
+    if body.choice and body.kind != "country":
+        payload["verdict"] = "different"  # a stand-in only for the check below; no verdict is kept
     if body.expect_claim_id is not None:
         payload["expect_claim_id"] = body.expect_claim_id
     model, a, b = {
@@ -157,6 +164,9 @@ def submit(body: Submit, user: db.User = STUDENT):
             "group_id": group,
             "note": body.note,
             "expect_claim_id": body.expect_claim_id,
+            "choice": body.choice,
+            "reason_code": body.reason_code,
+            "seconds": body.seconds,
         },
         user.public_id,
     )
@@ -173,12 +183,13 @@ def label_next(user: db.User = STUDENT):
     got = _call(_atlas().label_next, user.public_id, _own_group(user))
     if not got or got.get("item_id") is None:
         return {"item_id": None, "done": True}
-    return {k: got[k] for k in ("item_id", "a", "b", "remaining") if k in got}  # never a known answer or another's
+    return {k: got[k] for k in ("item_id", "a", "b", "remaining", "evidence") if k in got}  # never a known answer or another's
 
 
 class Answer(BaseModel):
-    answer: Literal["same", "different", "unsure"]
+    answer: Literal["same", "different", "unsure", "not_drug"]
     note: str = Field("", max_length=500)
+    seconds: int | None = Field(None, ge=0, le=86400)
 
 
 @router.post("/labels/{item_id}")
@@ -192,6 +203,7 @@ def label_answer(item_id: int, body: Answer, user: db.User = STUDENT):
                 "group_id": _own_group(user),
                 "answer": body.answer,
                 "note": body.note,
+                "seconds": body.seconds,
             },
             user.public_id,
         )
@@ -283,6 +295,11 @@ def group_people(group: int | None = Query(None, ge=1), user: db.User = TEACHER)
         stamps = [r.get("submitted_at") for r in mine_ if r.get("submitted_at")]
         labels = _call(_atlas().labels, group_id=gid, labeler=pid)
         stamps += [r.get(k) for r in labels for k in ("answered_at", "labeled_at") if r.get(k)]
+        own = [a for r in labels for a in r.get("answers", []) if a.get("labeler") == pid]
+        seconds = [x["seconds"] for x in own if x.get("seconds") is not None]
+        seconds += [r["seconds"] for r in mine_ if r.get("seconds") is not None]
+        known = [a["correct"] for a in own if "correct" in a]
+        both = [r["agree"] for r in labels if r.get("agree") is not None]
         people.append(
             {
                 "id": pid,
@@ -293,6 +310,11 @@ def group_people(group: int | None = Query(None, ge=1), user: db.User = TEACHER)
                 "pending": count("pending_teacher"),
                 "labeled": len(labels),
                 "last_at": max(stamps) if stamps else None,
+                "median_seconds": round(median(seconds)) if seconds else None,
+                "known_n": len(known),
+                "known_correct_pct": round(100 * sum(known) / len(known)) if known else None,
+                "agree_n": len(both),
+                "agree_pct": round(100 * sum(both) / len(both)) if both else None,
             }
         )
     return {"people": people}
@@ -314,7 +336,7 @@ def labels_disputes(group: int | None = Query(None, ge=1), user: db.User = TEACH
 
 
 class Decide(BaseModel):
-    answer: Literal["same", "different", "unsure"]
+    answer: Literal["same", "different", "unsure", "not_drug"]
 
 
 @router.post("/labels/{item_id}/decide")
@@ -327,3 +349,26 @@ def labels_decide(item_id: int, body: Decide, user: db.User = TEACHER):
         _atlas().label_decide, item_id, {"decided_by": user.public_id, "answer": body.answer}, user.public_id
     )
     return _named(_found(out), _names())
+
+
+# ---- evidence and reasons: read-only, for every signed-in account ----------------------------------------
+
+
+@router.get("/judgments/evidence")
+def evidence(a: str = Query(..., max_length=300), b: str | None = Query(None, max_length=300), user: db.User = Depends(require("viewer"))):
+    """Where each writing appears: the trial total and the first three trials (number, sponsor, disease, phase, the
+    registry's own words). Taken from Atlas."""
+    ids = [x for x in (a, b) if x]
+    if any(len(i) < 3 for i in ids):
+        raise HTTPException(422, "对象写法不对")
+    return _found(_call(_atlas().evidence, ids))
+
+
+@router.get("/labels/{item_id}/evidence")
+def label_evidence(item_id: int, user: db.User = Depends(require("viewer"))):
+    return _found(_call(_atlas().label_evidence, item_id))
+
+
+@router.get("/judgments/reasons")
+def reasons(user: db.User = Depends(require("viewer"))):
+    return _found(_call(_atlas().reasons))

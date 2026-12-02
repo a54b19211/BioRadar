@@ -1,7 +1,13 @@
 <script setup lang="ts">
 // 审核台（老师看本组，管理员看全部）：待过队列一条一屏，通过/驳回（理由必填），不批量；标注分歧由老师定；左边每人一行。
 import { computed, onMounted, ref, watch } from "vue";
+import EvidenceBlock from "../components/EvidenceBlock.vue";
 import {
+  getTrialEvidence,
+  getLabelEvidence,
+  getReasons,
+  type EvidenceSide,
+  type Reasons,
   approveSubmission,
   decideLabel,
   getDisputes,
@@ -30,12 +36,34 @@ const rejecting = ref(false);
 const reason = ref("");
 
 const cur = computed(() => queue.value[0] ?? null);
+const curEvidence = ref<EvidenceSide[] | null>(null);
+const disputeEvidence = ref<Record<number, EvidenceSide[]>>({});
+const reasons = ref<Reasons | null>(null);
+const reasonText = (c?: string | null) => reasons.value?.same_reasons.find((r) => r.code === c)?.label ?? c ?? "";
+const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
+watch(cur, async (c) => {
+  curEvidence.value = null;
+  if (!c) return;
+  try {
+    curEvidence.value = (await getTrialEvidence([c.object.id, ...(c.other ? [c.other.id] : [])])).evidence;
+  } catch {
+    curEvidence.value = null;
+  }
+});
+watch(disputes, (rows) => {
+  for (const r of rows)
+    if (!disputeEvidence.value[r.item_id])
+      getLabelEvidence(r.item_id)
+        .then((got) => (disputeEvidence.value = { ...disputeEvidence.value, [r.item_id]: got.evidence }))
+        .catch(() => undefined);
+});
 
 const STATUS: Record<string, string> = { pending_teacher: "等老师", approved: "已通过", rejected: "被驳回" };
 const VERDICT: Record<string, string> = { same: "是同一个", different: "不是", subsidiary: "是子公司" };
-const ANSWER: Record<string, string> = { same: "是同一个", different: "不是", unsure: "拿不准" };
+const ANSWER: Record<string, string> = { same: "是同一个", different: "不是同一个", unsure: "拿不准", not_drug: "这不是药名" };
+const CHOICE: Record<string, string> = { unsure: "拿不准", not_drug: "这不是药名" };
 const KIND: Record<string, string> = { country: "公司国别", same_drug: "两个药是不是同一个", same_company: "两家公司是不是同一家" };
-const verdictText = (m: GroupSubmission) => (m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是中国企业（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
+const verdictText = (m: GroupSubmission) => (m.choice ? CHOICE[m.choice] : m.kind === "country" ? (m.country === "CN" ? "是中国企业" : `不是中国企业（${m.country ?? ""}）`) : (VERDICT[m.verdict] ?? m.verdict));
 const object = (id: string) => `/object/${encodeURIComponent(id)}`;
 const fail = (e: unknown) => (error.value = e instanceof Error ? e.message : "出错了");
 
@@ -98,7 +126,10 @@ async function openPerson(p: PersonRow) {
   }
 }
 watch(tab, () => (person.value = null));
-onMounted(loadAll);
+onMounted(() => {
+  loadAll();
+  getReasons().then((r) => (reasons.value = r)).catch(() => undefined);
+});
 </script>
 
 <template>
@@ -118,6 +149,9 @@ onMounted(loadAll);
         >
           <strong>{{ p.name }}</strong>
           <div class="muted">提交 {{ p.submitted }}　通过 {{ p.approved }}　驳回 {{ p.rejected }}　标注 {{ p.labeled }}</div>
+          <div class="muted">
+            每条中位 {{ p.median_seconds == null ? "—" : p.median_seconds + " 秒" }}　已知答案对 {{ pct(p.known_correct_pct) }}　和另一人一致 {{ pct(p.agree_pct) }}
+          </div>
         </div>
         <div v-if="!people.length" class="muted">还没有人</div>
       </aside>
@@ -177,7 +211,10 @@ onMounted(loadAll);
                 <router-link :to="object(cur.object.id)" target="_blank">{{ cur.object.name }}</router-link>
                 <template v-if="cur.other"> ／ <router-link :to="object(cur.other.id)" target="_blank">{{ cur.other.name }}</router-link></template>
               </p>
+              <EvidenceBlock :sides="curEvidence" />
               <p>备注：{{ cur.note }}</p>
+              <p v-if="cur.reason_code" class="muted">理由：{{ reasonText(cur.reason_code) }}<span v-if="cur.seconds != null">　用时 {{ cur.seconds }} 秒</span></p>
+              <p v-else-if="cur.seconds != null" class="muted">用时 {{ cur.seconds }} 秒</p>
               <p v-if="cur.object_state" class="muted">对象现状：{{ cur.object_state }}</p>
               <p v-if="cur.impact" class="muted">影响 {{ cur.impact.trials }} 个试验<span v-if="cur.impact.cards != null">，{{ cur.impact.cards }} 张卡</span></p>
               <el-alert v-if="cur.stale" type="warning" show-icon :closable="false" title="对象已被别人改过，通过会失败，请驳回让学生重提。" style="margin-bottom: 12px" />
@@ -190,12 +227,14 @@ onMounted(loadAll);
             <el-empty v-if="!disputes.length && !loading" description="没有待定的分歧" />
             <el-card v-for="r in disputes" :key="r.item_id" shadow="never" style="margin-bottom: 12px">
               <p class="pair">{{ r.a.name }} ／ {{ r.b.name }}</p>
+              <EvidenceBlock :sides="disputeEvidence[r.item_id] ?? null" />
               <p v-for="a in r.answers" :key="a.labeler" class="muted">
-                {{ a.labeler_name ?? a.labeler }}：{{ ANSWER[a.answer] }}<span v-if="a.note">（{{ a.note }}）</span>
+                {{ a.labeler_name ?? a.labeler }}：{{ ANSWER[a.answer] }}<span v-if="a.seconds != null">（{{ a.seconds }} 秒）</span><span v-if="a.note">（{{ a.note }}）</span>
               </p>
               <el-button type="primary" size="small" :disabled="busy" @click="decide(r, 'same')">定为：是同一个</el-button>
               <el-button size="small" :disabled="busy" @click="decide(r, 'different')">定为：不是</el-button>
               <el-button size="small" :disabled="busy" @click="decide(r, 'unsure')">定为：拿不准</el-button>
+              <el-button size="small" :disabled="busy" @click="decide(r, 'not_drug')">定为：这不是药名</el-button>
             </el-card>
           </template>
         </template>

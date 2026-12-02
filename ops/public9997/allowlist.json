@@ -133,6 +133,19 @@
       "path": "/api/labels/next"
     },
     {
+      "path": "/api/labels/{item_id}/evidence"
+    },
+    {
+      "path": "/api/judgments/evidence",
+      "query": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "path": "/api/judgments/reasons"
+    },
+    {
       "path": "/api/labels/{item_id}",
       "methods": [
         "POST"
