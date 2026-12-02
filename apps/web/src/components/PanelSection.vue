@@ -16,7 +16,7 @@ const LEVEL: Record<string, string> = { strong: "强", weak: "弱，仅供参考
       {{ section.title }}
       <span v-if="section.level" class="lv" :class="section.level">{{ section.level_label ?? LEVEL[section.level] }}</span>
     </h3>
-    <div v-if="section.empty || !section.items.length" class="box none">{{ section.empty_text ?? "这一项没有资料。" }}</div>
+    <div v-if="section.empty || !section.items.length" class="box none" :class="{ warn: section.unavailable }">{{ section.empty_text ?? (section.unavailable ? "暂时取不到，稍后再看。" : "这一项没有资料。") }}</div>
     <div v-else class="box" :class="{ warn: section.level === 'warn' }">
       <div v-for="(it, i) in section.items" :key="i" class="it">
         <span v-if="it.text">{{ it.text }}</span>

@@ -3,28 +3,22 @@ import type { ReasonOpt, SubmitBody } from "./api";
 
 export type Pick = "" | "cn" | "other" | "unsure" | "insufficient";
 
-export const DEFAULT_BASIS: Record<"cn" | "other" | "unsure", ReasonOpt[]> = {
-  cn: [
-    { code: "cn_hq", label: "总部或主要营业地在中国" },
-    { code: "cn_reg", label: "注册地在中国" },
-    { code: "cn_group", label: "是中国集团的子公司" },
-    { code: "cn_other", label: "其他" },
-  ],
-  other: [
-    { code: "non_hq", label: "总部或主要营业地不在中国" },
-    { code: "non_reg", label: "注册在国外，没有中国总部" },
-    { code: "non_group", label: "是外国集团的子公司" },
-    { code: "non_other", label: "其他" },
-  ],
-  unsure: [
-    { code: "unsure_nosrc", label: "找不到可靠的出处" },
-    { code: "unsure_conflict", label: "出处互相矛盾" },
-    { code: "unsure_other", label: "其他" },
-  ],
-};
+// 后端 config/review_reasons.json 的 country_basis（取不到理由接口时的备用，代码和短句与后端一致）
+export const DEFAULT_BASIS: ReasonOpt[] = [
+  { code: "hq_or_main_place_cn", label: "总部或主要营业地在中国" },
+  { code: "registered_cn", label: "注册地在中国" },
+  { code: "cn_group_subsidiary", label: "是中国集团的子公司" },
+  { code: "hospital_university_location", label: "医院、高校，所在地在中国" },
+  { code: "other", label: "其他（必写说明）" },
+];
 
 export const NOTE_MIN = 6;
-export const isOtherCode = (c: string) => c.endsWith("_other") || c === "other";
+export const isOtherCode = (c: string) => c === "other";
+
+// “凭哪一条”的可选项：后端只有说“是中国”的理由和 other。选“是中国企业”给全部；选“不是”只能用 other（写说明）；拿不准、依据不够不要理由。
+export function basisFor(p: Pick, all: ReasonOpt[]): ReasonOpt[] {
+  return p === "cn" ? all : p === "other" ? all.filter((b) => isOtherCode(b.code)) : [];
+}
 
 export interface CountryForm {
   pick: Pick;
@@ -48,6 +42,7 @@ export function validateCountry(f: CountryForm): string {
   if (!f.pick) return "先选一个判断";
   if (f.pick === "insufficient") return f.missing.trim().length < NOTE_MIN ? "写一下缺什么资料（至少几个字）" : "";
   if (f.pick === "other" && !/^[A-Za-z]{2}$/.test(f.country.trim())) return "“不是”要填两位国家代码，如 US";
+  if (f.pick === "unsure") return "";
   if (!f.reason) return "从理由里选一条";
   if (isOtherCode(f.reason) && f.note.trim().length < NOTE_MIN) return "选“其他”要在备注里写清楚";
   if (f.agree === false && f.disagree.trim().length < NOTE_MIN) return "和程序初判不一致，请写一句说明";
@@ -57,8 +52,15 @@ export function validateCountry(f: CountryForm): string {
 export function buildCountryBody(f: CountryForm, orgId: string, extra: { seconds: number; opened: string[]; labelOf: (code: string) => string }): SubmitBody {
   const base = { kind: "country" as const, org_id: orgId, seconds: extra.seconds, source_opened: extra.opened };
   if (f.pick === "insufficient") return { ...base, choice: "insufficient", note: f.missing.trim() };
+  if (f.pick === "unsure") return { ...base, choice: "unsure", note: f.note.trim() || "拿不准" };
   const note = f.note.trim() || extra.labelOf(f.reason);
   const disagree = f.agree === false ? { disagree_note: f.disagree.trim() } : {};
-  if (f.pick === "unsure") return { ...base, choice: "unsure", reason_code: f.reason, note, ...disagree };
-  return { ...base, country: f.pick === "cn" ? "CN" : f.country.trim().toUpperCase(), reason_code: f.reason, note, ...disagree };
+  return {
+    ...base,
+    country: f.pick === "cn" ? "CN" : f.country.trim().toUpperCase(),
+    reason_code: f.reason,
+    note,
+    pick_shown: f.agree !== null,
+    ...disagree,
+  };
 }

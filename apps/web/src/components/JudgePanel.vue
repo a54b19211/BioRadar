@@ -2,8 +2,8 @@
 // 右边固定的判断栏（审核页改版，先做国别）。从上到下：问题、口径、依据、试验（折叠）、你的判断、理由、备注、提交。
 // 程序的初判在人选完以后才请求、才显示；不一致要写一句说明；点开过的出处随提交带上。
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { getPanel, getReasons, submitJudgment, type PanelCompare, type PanelResp, type PendingRow, type ReasonOpt, type Reasons } from "../api";
-import { buildCountryBody, chosenValue, DEFAULT_BASIS, validateCountry, type Pick } from "../judgeLogic";
+import { getInitial, getPanel, getReasons, submitJudgment, type PanelCompare, type PanelResp, type PendingRow, type ReasonOpt, type Reasons } from "../api";
+import { basisFor, buildCountryBody, chosenValue, DEFAULT_BASIS, validateCountry, type Pick } from "../judgeLogic";
 import PanelSection from "./PanelSection.vue";
 
 const props = defineProps<{ row: PendingRow }>();
@@ -27,11 +27,7 @@ const openedAt = ref(Date.now());
 const busy = ref(false);
 const error = ref("");
 
-const basis = computed<ReasonOpt[]>(() => {
-  const k = pick.value;
-  if (k !== "cn" && k !== "other" && k !== "unsure") return [];
-  return reasons.value?.country_basis?.[k] ?? DEFAULT_BASIS[k];
-});
+const basis = computed<ReasonOpt[]>(() => basisFor(pick.value, reasons.value?.country_basis ?? DEFAULT_BASIS));
 const labelOf = (code: string) => basis.value.find((b) => b.code === code)?.label ?? code;
 const agree = computed(() => (compare.value ? compare.value.agree : null));
 
@@ -75,9 +71,8 @@ async function fetchCompare() {
   if (!v) return;
   const my = ++seq;
   try {
-    const r = await getPanel("country", props.row.object.id, undefined, v);
-    if (my === seq) compare.value = r.compare ?? null;
-    if (my === seq && !r.compare) compareErr.value = "程序初判暂时取不到";
+    const r = await getInitial("country", props.row.object.id, v);
+    if (my === seq) compare.value = r;
   } catch {
     if (my === seq) compareErr.value = "程序初判暂时取不到";
   }
@@ -128,8 +123,8 @@ async function submit() {
 const programText = computed(() => {
   const c = compare.value;
   if (!c) return "";
-  const what = c.program_pick_label ?? c.program_pick ?? "没有初判";
-  return `程序的初判：${what}${c.source ? `（${c.source}）` : ""}。`;
+  if (!c.program_pick) return "程序对这一家没有初判。";
+  return `程序的初判：${c.program_pick}${c.source ? `（${c.source}）` : ""}。`;
 });
 </script>
 
@@ -178,10 +173,10 @@ const programText = computed(() => {
 
       <section v-if="pick === 'insufficient'">
         <h3>缺什么（必填）</h3>
-        <textarea v-model="missing" :placeholder="reasons?.insufficient_hint ?? '例如：没有年报，查不到注册地'" />
+        <textarea v-model="missing" placeholder="例如：没有年报，查不到注册地" />
       </section>
       <template v-else-if="pick">
-        <section>
+        <section v-if="basis.length">
           <h3>凭哪一条判的（必选）</h3>
           <div class="chips">
             <button v-for="b in basis" :key="b.code" type="button" class="chip" :class="{ on: reason === b.code }" @click="reason = b.code">{{ b.label }}</button>
@@ -192,7 +187,7 @@ const programText = computed(() => {
           <textarea v-model="disagree" placeholder="你看到了什么，所以不同意程序" />
         </section>
         <section>
-          <h3>备注（选填）</h3>
+          <h3>备注（{{ reason === "other" ? "必填" : "选填" }}）</h3>
           <textarea v-model="note" placeholder="可以补一句：你看了原件的哪一段" />
         </section>
       </template>

@@ -969,6 +969,7 @@ export interface SubmitBody {
   source_opened?: string[]; // 点开过的出处链接（审核页改版）
   disagree_note?: string; // 和程序初判不一致时写的说明
   seconds?: number; // 从打开这一屏到提交，前端记
+  pick_shown?: boolean; // 人选完后看到了程序初判
   kind: SubmitKind;
   verdict?: string; // same | different | subsidiary
   org_id?: string;
@@ -988,7 +989,7 @@ export interface MineRow {
   id: number;
   candidate?: DrugCandidate | null; // 认药：学生选的候选（提交时的样子）
   suggested_name?: string | null;
-  choice?: "unsure" | "not_drug" | "none_of_these" | null;
+  choice?: "unsure" | "not_drug" | "none_of_these" | "insufficient" | null;
   reason_code?: string | null;
   seconds?: number | null;
   kind: SubmitKind;
@@ -1025,7 +1026,7 @@ export interface PersonRow {
 }
 // 雷达要 {kind, payload, note}：内容字段放进 payload（备注由雷达并进去）。
 export const submitJudgment = (body: SubmitBody) => {
-  const { kind, note, choice, reason_code, seconds, source_opened, disagree_note, ...rest } = body;
+  const { kind, note, choice, reason_code, seconds, source_opened, disagree_note, pick_shown, ...rest } = body;
   const payload = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== ""));
   return request<{ id: number; status: SubmissionStatus }>("POST", "/api/judgments/submit", {
     kind,
@@ -1036,6 +1037,7 @@ export const submitJudgment = (body: SubmitBody) => {
     seconds,
     source_opened,
     disagree_note,
+    pick_shown,
   });
 };
 export const getMine = () => request<{ rows: MineRow[] }>("GET", "/api/judgments/mine");
@@ -1086,8 +1088,7 @@ export interface ReasonOpt {
 export interface Reasons {
   same_reasons: ReasonOpt[];
   other_note_min: number;
-  country_basis?: { cn?: ReasonOpt[]; other?: ReasonOpt[]; unsure?: ReasonOpt[] }; // 国别判断的理由短句
-  insufficient_hint?: string; // “依据不够”的提示语
+  country_basis?: ReasonOpt[]; // 国别“凭哪一条”：后端只给一串（说中国的理由 + other）
 }
 export const getTrialEvidence = (ids: string[]) =>
   request<{ evidence: EvidenceSide[] }>("GET", `/api/judgments/evidence?a=${encodeURIComponent(ids[0])}${ids[1] ? `&b=${encodeURIComponent(ids[1])}` : ""}`);
@@ -1126,6 +1127,7 @@ export interface PanelSection {
   level?: "strong" | "weak" | "warn" | "info";
   level_label?: string;
   empty?: boolean; // 没有资料：照实写
+  unavailable?: boolean; // 取不到（不等于没有）
   empty_text?: string;
   note?: string; // 例如“程序只存了网址，请点开看原件”
   items: PanelItem[];
@@ -1146,22 +1148,104 @@ export interface PanelData {
   trials?: PanelTrial[];
 }
 export interface PanelCompare {
-  program_pick: string | null; // 程序初判（国别：国家代码）
-  program_pick_label?: string;
-  source?: string; // 初判来路
+  program_pick: string | null; // 程序初判（国别：国家代码）；null = 没有初判
+  source?: string; // 初判来路（后端的 how）
   agree: boolean | null;
 }
-export interface PanelResp extends PanelData {
-  compare?: PanelCompare; // 只在带 chosen 时返回
+// 后端（Atlas /panel、/initial，雷达原样转接）的原样：每栏 {key,title,strength, value|records|countries+trials|links|text…, empty?, unavailable?, note?}。
+// 下面的 adaptPanel / getInitial 是唯一的转换处；组件只读上面的 PanelData / PanelCompare。
+interface RawRecord {
+  source: string;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  address_text?: string | null;
+  letter_date?: string | null;
+  url?: string | null;
 }
-export const getPanel = (kind: string, a: string, b?: string, chosen?: string) =>
-  request<PanelResp>("GET", `/api/judgments/panel${q({ kind, a, b, chosen })}`);
+interface RawSection {
+  key: string;
+  title: string;
+  strength: string;
+  value?: string;
+  records?: RawRecord[];
+  countries?: { country: string; trials: number }[];
+  trials?: number;
+  cn_site_trials?: number;
+  links?: string[];
+  text?: string;
+  empty?: boolean;
+  unavailable?: boolean;
+  note?: string;
+}
+interface RawPanel {
+  kind: string;
+  unsupported?: boolean;
+  object?: { id: string; name: string };
+  question?: string;
+  rule?: string;
+  sections: RawSection[];
+}
+const levelOf = (strength: string): PanelSection["level"] =>
+  strength.startsWith("模型") ? "warn" : strength.startsWith("弱") ? "weak" : strength.startsWith("官方") ? "strong" : "info";
+const hostOf = (u: string) => u.replace(/^https?:\/\//i, "").split("/")[0];
+function sectionItems(s: RawSection): PanelItem[] {
+  if (s.value) return [{ text: s.value }];
+  if (s.records)
+    return s.records.map((r) =>
+      r.address_text !== undefined || r.letter_date !== undefined
+        ? { text: `${r.source}：${r.address_text || "地址没写"}${r.letter_date ? `（${r.letter_date}）` : ""}`, url: r.url ?? undefined, url_label: "打开回应函" }
+        : { text: `${r.source}：${[r.city, r.state, r.country].filter(Boolean).join("，") || "地址没写"}` },
+    );
+  if (s.countries?.length)
+    return [{ text: `${s.trials ?? ""} 个试验里，各国的点位数：${s.countries.map((c) => `${c.country} ${c.trials}`).join("、")}` }];
+  if (s.links) return s.links.map((u) => ({ url: u, url_label: hostOf(u) }));
+  return [];
+}
+function adaptPanel(r: RawPanel): PanelData {
+  const after = r.sections.find((s) => s.key === "after");
+  return {
+    kind: r.kind,
+    question: r.question ?? "",
+    subject: { name: r.object?.name ?? "" },
+    rule: r.rule,
+    consequence: after?.text,
+    trials_n: after?.trials,
+    sections: r.sections
+      .filter((s) => s.key !== "after")
+      .map((s) => ({
+        key: s.key,
+        title: s.title,
+        level: levelOf(s.strength),
+        level_label: s.strength,
+        empty: s.empty || s.unavailable || undefined,
+        unavailable: s.unavailable,
+        empty_text: s.empty || s.unavailable ? s.note : undefined,
+        note: s.empty || s.unavailable ? undefined : s.note,
+        items: sectionItems(s),
+      })),
+  };
+}
+export type PanelResp = PanelData;
+export const getPanel = async (kind: string, a: string, b?: string) =>
+  adaptPanel(await request<RawPanel>("GET", `/api/judgments/panel${q({ kind, a, b })}`));
+// 程序初判：人选完才取，answer 是人选的国家代码；学生不带 answer 会被拒
+interface RawInitial {
+  has_initial: boolean;
+  pick?: string;
+  how?: string;
+  differs?: boolean;
+}
+export const getInitial = async (kind: string, a: string, answer: string, b?: string): Promise<PanelCompare> => {
+  const r = await request<RawInitial>("GET", `/api/judgments/initial${q({ kind, a, b, answer })}`);
+  return r.has_initial ? { program_pick: r.pick ?? null, source: r.how, agree: !r.differs } : { program_pick: null, agree: null };
+};
 export interface Progress {
   todo: number;
   waiting: number;
   approved: number;
   rejected: number;
-  assigned?: number;
-  done?: number;
+  total?: number; // 分给这个人的总条数
+  by_key?: Record<string, "todo" | SubmissionStatus>; // 每条的状态（目前页面不用）
 }
 export const getProgress = () => request<Progress>("GET", "/api/judgments/progress");
