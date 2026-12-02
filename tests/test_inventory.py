@@ -1115,3 +1115,19 @@ def test_the_ticker_takes_turns_across_categories_and_papers_only_count_after_th
     before_cut = datetime(2026, 12, 1, 4, 0, tzinfo=timezone.utc)
     old_only = {"asked_at": live["asked_at"], "sources": {"s": {**live["sources"]["s3"], "samples": old_papers}}}
     assert build.overview(snap, old_only, None, before_cut)["ticker"] == []
+
+
+def test_the_drug_line_says_linked_drugs_and_how_far_checked_and_never_counts_the_names_as_drugs():
+    """12-02 ruling: 认上的药 = linked + 规则并, the checking state beside it, the unchecked names rounded; names_unsure not shown."""
+    counts = {"kinds": {"drug": 95974}, "drugs_detail": {"merged": 40},
+              "drug_linking": {"linked": 4566, "linked_ai_pass_pending_teacher": 4566, "linked_teacher_passed": 0,
+                               "names_unchecked": 59235, "names_unsure": 8581}}
+    text = build.atlas_numbers(counts)["drug_text"]
+    assert text == "认上的药 4,606 个（其中 4,566 个 AI 抽检通过、待老师复看，40 个规则并），另有药名约 5.9 万个还没核"
+    assert "8,581" not in text and "95,974" not in text
+    plain = build.drug_phrases({"drug_linking": counts["drug_linking"]})["drug_text"]
+    assert plain == "认上的药 4,566 个（AI 抽检通过、待老师复看），另有药名约 5.9 万个还没核"
+    both = build.drug_phrases({"drug_linking": {**counts["drug_linking"], "linked_ai_pass_pending_teacher": 4000, "linked_teacher_passed": 566}})
+    assert "566 个老师复看通过" in both["drug_text"]
+    assert build.drug_phrases({"kinds": {"drug": 95974}}) == {}  # not given: nothing made up
+    assert "95,974" not in build.numbers(None, None, counts, NOW)["drug_text"]

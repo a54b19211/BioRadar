@@ -40,7 +40,7 @@
         "text": "从原件里认出药、企业、试验、适应症、注册申请，每条认定都记着出自哪份原件。",
         "kinds": [
           { "key": "application", "name": "注册申请" },
-          { "key": "drug", "name": "药名（多数还没核过，正在筛）" },
+          { "key": "drug", "name": "药名" },
           { "key": "trial", "name": "试验" },
           { "key": "org", "name": "公司" },
           { "key": "condition", "name": "疾病" }

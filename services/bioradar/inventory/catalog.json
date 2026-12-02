@@ -1,6 +1,8 @@
 {
  "version": "inventory.2026-12-02.2",
- "ticker_since": {"papers": "2026-12-02T02:29:03+00:00"},
+ "ticker_since": {
+  "papers": "2026-12-02T02:29:03+00:00"
+ },
  "ui": {
   "title": "数据家底",
   "eyebrow": "数据家底",
@@ -883,7 +885,7 @@
      "kind": "atlas",
      "count_key": "drug",
      "unit": "个",
-     "note": "多数还没核过，正在筛",
+     "note": "{drug_note}",
      "since_text": "",
      "table": [
       {
@@ -894,7 +896,8 @@
        "header": "官方编号",
        "from": "id"
       }
-     ]
+     ],
+     "count_text_key": "drug_linked_text"
     },
     {
      "id": "trials",
@@ -1003,7 +1006,7 @@
     }
    ],
    "span_fixed": true,
-   "count_template": "公司名 {org|个}，药名 {drug|个}（多数还没核过，正在筛），试验 {trial|项}，疾病 {condition|种}",
+   "count_template": "公司名 {org|个}，{drug_text}，试验 {trial|项}，疾病 {condition|种}",
    "fresh_text": "随原件更新"
   }
  ]

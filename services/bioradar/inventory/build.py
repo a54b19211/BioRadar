@@ -55,7 +55,36 @@ def fill(template: str, numbers: dict) -> str:
         value = numbers.get(found.group(1))
         return f"{value:,} {found.group(2)}" if isinstance(value, int) and value > 0 else st.NOT_COUNTED
 
-    return re.sub(r"\{(\w+)\|([^}]*)\}", one, template)
+    text = re.sub(r"\{(\w+)\|([^}]*)\}", one, template)
+    # a phrase the numbers already carry whole ({drug_text}); one that cannot be given reads 还没统计
+    return re.sub(r"\{(\w+)\}", lambda m: str(numbers.get(m.group(1)) or st.NOT_COUNTED), text)
+
+
+def rounded(n: int) -> str:
+    """"约 5.9 万" for a big count, "约 8,581" for a small one."""
+    return f"约 {n / 10000:.1f} 万" if n >= 10000 else f"约 {n:,}"
+
+
+def drug_phrases(counts: dict) -> dict:
+    """12-02 ruling: the drug line says only what is linked, and how far it is checked; the 95 thousand names are not a
+    drug count. From Atlas's drug_linking: linked, linked_ai_pass_pending_teacher, linked_teacher_passed, names_unchecked
+    (names_unsure is not shown). Not given: nothing is made up."""
+    link = counts.get("drug_linking")
+    if not isinstance(link, dict) or not isinstance(link.get("linked"), int) or not isinstance(link.get("names_unchecked"), int):
+        return {}
+    pending, passed = link.get("linked_ai_pass_pending_teacher") or 0, link.get("linked_teacher_passed") or 0
+    detail = counts.get("drugs_detail")
+    merged = detail.get("merged") if isinstance(detail, dict) and isinstance(detail.get("merged"), int) else 0  # 规则并的也是认上的
+    total = link["linked"] + merged
+    if not passed and not merged:
+        how = "AI 抽检通过、待老师复看"
+    else:
+        parts = [f"{pending:,} 个 AI 抽检通过、待老师复看"] if pending else []
+        parts += [f"{passed:,} 个老师复看通过"] if passed else []
+        parts += [f"{merged:,} 个规则并"] if merged else []
+        how = "其中 " + "，".join(parts)
+    linked, rest = f"认上的药 {total:,} 个", f"另有药名{rounded(link['names_unchecked'])}个还没核"
+    return {"drug_linked_text": linked, "drug_note": f"（{how}），{rest}", "drug_text": f"{linked}（{how}），{rest}"}
 
 
 def atlas_numbers(counts: dict | None) -> dict:
@@ -68,6 +97,7 @@ def atlas_numbers(counts: dict | None) -> dict:
             for name in ("china_orgs", "jiangsu_orgs", "drugs_with_target", "trials_linked")
         }
     )
+    numbers.update(drug_phrases(counts))
     return numbers
 
 
@@ -248,6 +278,7 @@ def atlas_column(column: dict, numbers: dict, ui: dict) -> dict:
     value = numbers.get(column["count_key"])
     has = isinstance(value, int) and value > 0
     kind = st.SHORT if has else st.NONE
+    shown = numbers.get(column.get("count_text_key") or "")  # a column whose count line is a phrase (the drug line)
     return {
         "id": column["id"],
         "name": column["name"],
@@ -255,7 +286,7 @@ def atlas_column(column: dict, numbers: dict, ui: dict) -> dict:
         "url": None,
         "stored": value if has else 0,
         "table": has,
-        "count": st.count_text(value or 0, column.get("unit", "个")),
+        "count": shown or (st.WORDS[st.NONE] if column.get("count_text_key") else st.count_text(value or 0, column.get("unit", "个"))),
         "status": {"kind": st.OK, "text": st.ONGOING} if has else st.status(kind, None),  # no site total to reconcile
         "span": column.get("since_text", ""),
         "fresh": ui["made_fresh"] if has else "计划中",
@@ -598,6 +629,7 @@ def numbers(snapshot: dict | None, live: dict | None, counts: dict | None, now: 
         "originals_by_column": by_column,
         "status_by_column": status_by_column,
         "objects": {k: v for k, v in (kinds or {}).items() if isinstance(v, int)},
+        "drug_text": nums.get("drug_text"),
         "graph": (counts or {}).get("graph"),
     }
 

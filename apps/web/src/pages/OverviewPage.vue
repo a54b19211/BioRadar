@@ -78,7 +78,13 @@ const fmt = (v: number | null | undefined): string => {
 
 // 认出来: one count per kind, as Atlas gives them (0 when it gives none)
 const kindList = computed(() =>
-  recognise.kinds.map((k) => ({ key: k.key, name: k.name, n: nums.value ? (nums.value.objects[k.key] ?? 0) : null })),
+  recognise.kinds.map((k) => ({
+    key: k.key,
+    name: k.name,
+    // the drug line is Atlas's own phrase (linked drugs and how far they are checked), never the count of names
+    n: k.key === "drug" ? null : nums.value ? (nums.value.objects[k.key] ?? 0) : null,
+    text: k.key === "drug" ? (nums.value?.drug_text ?? null) : null,
+  })),
 );
 // ClinicalTrials.gov alone (the "ct" column of the trials category), not the China registry that is still being read
 const trialOriginals = computed(() => nums.value?.originals_by_column?.["trials/ct"] ?? null);
@@ -284,7 +290,8 @@ const toInventory = () => router.push("/inventory");
           <p>{{ recognise.text }}</p>
           <ul class="kinds">
             <li v-for="k in kindList" :key="k.key">
-              {{ k.name }} <b>{{ fmt(k.n) }}</b>
+              <template v-if="k.key === 'drug'">{{ k.text ?? k.name + " " + c.s3.unreadable }}</template>
+              <template v-else>{{ k.name }} <b>{{ fmt(k.n) }}</b></template>
             </li>
           </ul>
           <p class="note">{{ trialNote }}</p>
