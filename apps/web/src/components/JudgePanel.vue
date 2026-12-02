@@ -2,12 +2,36 @@
 // 右边固定的判断栏（审核页改版，先做国别）。从上到下：问题、口径、依据、试验（折叠）、你的判断、理由、备注、提交。
 // 程序的初判在人选完以后才请求、才显示；不一致要写一句说明；点开过的出处随提交带上。
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { getInitial, getPanel, getReasons, submitJudgment, type PanelCompare, type PanelResp, type PendingRow, type ReasonOpt, type Reasons } from "../api";
+import { getInitial, getPanel, getReasons, submitJudgment, type DrugSection, type GroupSubmission, type PanelCompare, type PanelResp, type PendingRow, type ReasonOpt, type Reasons } from "../api";
 import { basisFor, buildCountryBody, chosenValue, DEFAULT_BASIS, validateCountry, type Pick } from "../judgeLogic";
 import PanelSection from "./PanelSection.vue";
+import PanelCompareTable from "./PanelCompare.vue";
+import PanelDrug from "./PanelDrug.vue";
 
-const props = defineProps<{ row: PendingRow }>();
-const emit = defineEmits<{ (e: "submitted"): void; (e: "skip"): void }>();
+// 老师屏也用这一栏：传 review（学生的那条提交）就是老师模式——依据照旧，“你的判断”换成学生的判断，底部是通过/驳回。
+const props = defineProps<{ row: { kind: PendingRow["kind"]; object: PendingRow["object"]; other: PendingRow["other"] }; review?: GroupSubmission; busy?: boolean; stale?: boolean }>();
+const emit = defineEmits<{ (e: "submitted"): void; (e: "skip"): void; (e: "approve"): void; (e: "reject", reason: string): void }>();
+const teacher = computed(() => !!props.review);
+// 同药、认药的面板是 object / other + 按 key 的栏（见 面板接口-同药认药.md），没有 subject / items
+const isDrug = computed(() => props.row.kind === "same_drug" || props.row.kind === "drug_link");
+const drugSections = computed(() => (panel.value?.sections ?? []) as unknown as DrugSection[]);
+const subjectParts = computed(() => [panel.value?.object?.name ?? props.row.object.name, panel.value?.other?.name ?? props.row.other?.name ?? ""]);
+const SAME: Record<string, string> = { same: "是同一个", different: "不是同一个", subsidiary: "是子公司", member_of: "是子公司" };
+const CHOICE_TEXT: Record<string, string> = { insufficient: "依据不够，没法判", unsure: "拿不准", not_drug: "这不是药名", none_of_these: "候选里都不是" };
+function reviewVerdict(r: GroupSubmission): string {
+  if (r.choice) return CHOICE_TEXT[r.choice as string] ?? (r.choice as string);
+  if (r.kind === "country") return r.country === "CN" ? "是中国企业" : `不是中国企业（${r.country ?? ""}）`;
+  if (r.kind === "drug_link") return `认成 ${r.candidate?.name ?? ""}`;
+  return SAME[r.verdict] ?? r.verdict;
+}
+const rejecting = ref(false);
+const rejectReason = ref("");
+function doReject() {
+  if (!rejectReason.value.trim()) return;
+  emit("reject", rejectReason.value.trim());
+  rejecting.value = false;
+  rejectReason.value = "";
+}
 
 const panel = ref<PanelResp | null>(null);
 const loading = ref(false);
@@ -52,7 +76,7 @@ async function load() {
   loading.value = true;
   const id = props.row.object.id;
   try {
-    panel.value = await getPanel("country", id);
+    panel.value = await getPanel(props.row.kind, id, props.row.other?.id);
     if (!reasons.value) reasons.value = await getReasons().catch(() => null);
   } catch (e) {
     if (props.row.object.id === id) loadError.value = e instanceof Error ? e.message : "依据加载失败";
@@ -60,7 +84,7 @@ async function load() {
     loading.value = false;
   }
 }
-watch(() => props.row.object.id, load, { immediate: true });
+watch(() => `${props.row.kind}|${props.row.object.id}|${props.row.other?.id ?? ""}`, load, { immediate: true });
 
 // 选完才问程序的初判（国别：选“是”立刻问；选“不是”要填好两位代码再问）
 let seq = 0;
@@ -136,12 +160,19 @@ const programText = computed(() => {
       <div>
         <div class="q">{{ panel.question }}</div>
         <div class="obj">
-          {{ panel.subject.name }}<small v-if="panel.subject.sub">{{ panel.subject.sub }}</small>
+          {{ panel.subject?.name ?? subjectParts.filter(Boolean).join(" ／ ") }}<small v-if="panel.subject?.sub">{{ panel.subject.sub }}</small>
         </div>
       </div>
       <div v-if="panel.rule" class="rule"><b>怎么算：</b>{{ panel.rule }}</div>
 
-      <PanelSection v-for="s in panel.sections" :key="s.key" :section="s" @open="onOpen" />
+      <template v-if="isDrug">
+        <p v-if="panel.ok === false" class="err">没有足够依据：这个写法没有出处，或候选里没有带资料卡的。</p>
+        <template v-for="s in drugSections" :key="s.key">
+          <PanelCompareTable v-if="s.key === 'compare'" :compare="s" :warning="drugSections.find((x) => x.key === 'sponsor_warning')" :a-name="subjectParts[0]" :b-name="subjectParts[1] ?? ''" />
+          <PanelDrug v-else-if="['origin', 'trials', 'spelling', 'candidates'].includes(s.key)" :section="s" :picked-anchor="review?.candidate?.anchor" />
+        </template>
+      </template>
+      <PanelSection v-for="s in (isDrug ? [] : panel.sections)" :key="s.key" :section="s" @open="onOpen" />
 
       <details v-if="panel.trials?.length" class="trials">
         <summary>它的试验（{{ panel.trials_n ?? panel.trials.length }} 个）</summary>
@@ -152,7 +183,23 @@ const programText = computed(() => {
         </div>
       </details>
 
-      <section>
+      <section v-if="teacher && review" class="theirs">
+        <h3>学生的判断</h3>
+        <div class="ans">
+          <b>{{ reviewVerdict(review) }}</b>
+          <span v-if="review.seconds != null" class="m">　用时 {{ review.seconds }} 秒</span>
+        </div>
+        <div v-if="review.program_pick !== undefined" class="after" :class="{ bad: review.differs }">
+          <template v-if="review.program_pick == null">程序没有初判。</template>
+          <template v-else>程序的初判：{{ review.program_pick_label ?? review.program_pick }}。<b>{{ review.differs ? "和学生不一致。" : "和学生一致。" }}</b></template>
+        </div>
+        <p v-if="review.disagree_note" class="dn">学生的说明：{{ review.disagree_note }}</p>
+        <p v-if="review.note" class="nt">备注：{{ review.note }}</p>
+        <p class="m">点开过出处 {{ review.source_opened?.length ?? 0 }} 个<template v-if="!review.source_opened?.length">（没点开看过原件）</template></p>
+        <a v-for="u in review.source_opened ?? []" :key="u" class="src-link" :href="u" target="_blank" rel="noopener noreferrer">{{ u }}</a>
+      </section>
+
+      <section v-if="!teacher && row.kind === 'country'">
         <h3>你的判断</h3>
         <div class="opts">
           <button type="button" class="opt" :class="{ on: pick === 'cn' }" @click="choose('cn')">是中国企业</button>
@@ -171,11 +218,11 @@ const programText = computed(() => {
         <div v-else-if="compareErr" class="after">{{ compareErr }}</div>
       </section>
 
-      <section v-if="pick === 'insufficient'">
+      <section v-if="!teacher && pick === 'insufficient'">
         <h3>缺什么（必填）</h3>
         <textarea v-model="missing" placeholder="例如：没有年报，查不到注册地" />
       </section>
-      <template v-else-if="pick">
+      <template v-else-if="!teacher && pick">
         <section v-if="basis.length">
           <h3>凭哪一条判的（必选）</h3>
           <div class="chips">
@@ -194,7 +241,19 @@ const programText = computed(() => {
 
       <div v-if="error" class="err">{{ error }}</div>
 
-      <div class="foot">
+      <div v-if="teacher" class="foot">
+        <template v-if="rejecting">
+          <input v-model="rejectReason" class="rj" maxlength="300" placeholder="驳回理由（必填，学生会看到）" @keyup.enter="doReject" />
+          <button type="button" class="b ghost" @click="rejecting = false">取消</button>
+          <button type="button" class="b pri" :disabled="busy || !rejectReason.trim()" @click="doReject">确定驳回</button>
+        </template>
+        <template v-else>
+          <small>{{ stale ? "对象已被别人改过，通过会失败，请驳回让学生重提。" : (panel.consequence ?? "通过后按这条判断更新对象。") }}</small>
+          <button type="button" class="b ghost" :disabled="busy" @click="rejecting = true">驳回</button>
+          <button type="button" class="b pri" :disabled="busy || stale" @click="emit('approve')">通过</button>
+        </template>
+      </div>
+      <div v-else-if="row.kind === 'country'" class="foot">
         <small>{{ panel.consequence ?? "老师通过后才生效，能撤。" }}</small>
         <button type="button" class="b ghost" @click="emit('skip')">跳过</button>
         <button type="button" class="b pri" :disabled="busy" @click="submit">提交给老师</button>
@@ -416,5 +475,37 @@ textarea {
   background: #fff;
   border-color: var(--rv-line);
   color: var(--rv-ink2);
+}
+.theirs .ans {
+  font-size: 17px;
+}
+.theirs .m,
+.theirs p.m {
+  color: var(--rv-mute);
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.theirs .dn,
+.theirs .nt {
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+.theirs .dn {
+  color: var(--rv-red);
+}
+.src-link {
+  display: block;
+  font-size: 12.5px;
+  word-break: break-all;
+  color: var(--rv-brand2);
+  text-decoration: none;
+}
+.rj {
+  flex: 1;
+  border: 1px solid var(--rv-line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 14px;
 }
 </style>

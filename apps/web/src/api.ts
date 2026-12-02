@@ -1250,3 +1250,50 @@ export interface Progress {
   by_key?: Record<string, "todo" | SubmissionStatus>; // 每条的状态（目前页面不用）
 }
 export const getProgress = () => request<Progress>("GET", "/api/judgments/progress");
+
+// ---- 审核页改版 第二块：老师屏、同药并排、认药面板（接口形状以 面板接口-同药认药.md 为准，到位后核对） -------------------------------------
+export interface GroupSubmission {
+  program_pick?: string | null; // 程序的初判（国别：国家代码）
+  program_pick_label?: string | null;
+  differs?: boolean; // 学生和初判不一致
+  source_opened?: string[]; // 点开过的出处
+  disagree_note?: string | null; // 不一致时学生写的说明
+  reason_code?: string | null;
+}
+// 同药并排：compare 栏的一行（state：same 有重合 / differ 两边都有资料但对不上 / missing 至少一边没资料 / only 天然不同不比较）
+export interface CompareSide {
+  values: string[];
+  empty?: boolean;
+}
+export interface CompareRow {
+  key: string;
+  label: string;
+  a: CompareSide;
+  b: CompareSide;
+  state: "same" | "differ" | "missing" | "only";
+}
+// 同药、认药面板里按 key 渲染的栏（国别的栏仍走 PanelSection）；没见过的 key 跳过
+export interface DrugSection {
+  key: string;
+  title?: string;
+  strength?: string;
+  empty?: boolean;
+  note?: string;
+  rows?: CompareRow[]; // compare
+  differ?: string[];
+  trials?: unknown; // compare：{a,b} 试验数；spelling：试验列表
+  warning?: boolean; // sponsor_warning
+  text?: string;
+  origins?: { ref: string; text: string }[]; // origin
+  origin?: string; // spelling
+  name?: string;
+  trials_n?: number;
+  sides?: { ref: string; name?: string; trials_n: number; trials: { nct: string; sponsor?: string; conditions?: string[]; phase?: string[]; quote?: string }[] }[]; // trials
+  candidates?: DrugCandidate[]; // candidates
+}
+export interface PanelData {
+  object?: ObjRef; // 同药、认药的面板是 object / other，没有 subject
+  other?: ObjRef;
+  ok?: boolean; // 认药：false = 没有足够依据
+  strength?: string;
+}

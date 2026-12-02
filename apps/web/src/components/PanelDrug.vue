@@ -1,0 +1,149 @@
+<script setup lang="ts">
+// 同药、认药面板里除并排表以外的栏：origin（为什么在待核里）、trials（两边出现在哪些试验）、
+// spelling（认药：这个写法在试验里怎么出现的）、candidates（认药：候选药卡，用 M69 的 CandidateCard，不改它）。
+// 没资料的栏照实写“这一项没有资料”。老师屏传 pickedAnchor，标出学生选的那个候选。
+import type { DrugSection } from "../api";
+import CandidateCard from "./CandidateCard.vue";
+
+defineProps<{ section: DrugSection; pickedAnchor?: string }>();
+type Tr = { nct: string; sponsor?: string; conditions?: string[]; phase?: string[]; quote?: string };
+const trialList = (s: DrugSection) => (Array.isArray(s.trials) ? (s.trials as Tr[]) : []);
+</script>
+
+<template>
+  <section class="pd">
+    <h3>{{ section.title }}<span v-if="section.strength" class="lv">{{ section.strength }}</span></h3>
+
+    <template v-if="section.key === 'candidates'">
+      <div v-if="section.empty || !section.candidates?.length" class="box none">{{ section.note ?? "没有找到候选。" }}</div>
+      <div v-for="c in section.candidates ?? []" :key="c.anchor" class="cand" :class="{ picked: pickedAnchor === c.anchor }">
+        <span v-if="pickedAnchor === c.anchor" class="pk">学生选的</span>
+        <CandidateCard :cand="c" />
+      </div>
+    </template>
+
+    <template v-else-if="section.key === 'origin'">
+      <div v-if="section.empty || !section.origins?.length" class="box none">这一项没有资料。</div>
+      <div v-else class="box"><p v-for="o in section.origins" :key="o.ref" class="o">{{ o.text }}</p></div>
+    </template>
+
+    <template v-else-if="section.key === 'spelling'">
+      <div v-if="section.empty" class="box none">这一项没有资料。</div>
+      <div v-else class="box">
+        <p v-if="section.origin" class="o">{{ section.origin }}</p>
+        <p class="m">在 {{ section.trials_n ?? trialList(section).length }} 个试验里写作 {{ section.name }}</p>
+        <div v-for="t in trialList(section)" :key="t.nct" class="tr">
+          <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ t.phase.join("、") }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
+          <q v-if="t.quote" class="quote">{{ t.quote }}</q>
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="section.key === 'trials'">
+      <div v-if="section.empty || !section.sides?.length" class="box none">这一项没有资料。</div>
+      <details v-for="sd in section.sides ?? []" :key="sd.ref" class="side">
+        <summary>{{ sd.name ?? sd.ref }}（{{ sd.trials_n }} 个试验）</summary>
+        <div v-if="!sd.trials.length" class="tr none">这一项没有资料。</div>
+        <div v-for="t in sd.trials" :key="t.nct" class="tr">
+          <code>{{ t.nct }}</code><span v-if="t.phase?.length">　{{ t.phase.join("、") }}</span><span v-if="t.sponsor">　{{ t.sponsor }}</span><span v-if="t.conditions?.length">　治 {{ t.conditions.join("、") }}</span>
+        </div>
+      </details>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+h3 {
+  font-size: 13px;
+  color: var(--rv-mute);
+  font-weight: 600;
+  margin: 0 0 8px;
+  letter-spacing: 0.5px;
+}
+.lv {
+  font-size: 11.5px;
+  font-weight: 400;
+  border-radius: 5px;
+  padding: 0 6px;
+  margin-left: 6px;
+  background: var(--rv-tint);
+  color: var(--rv-brand2);
+}
+.box {
+  border: 1px solid var(--rv-line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: #fff;
+  font-size: 14px;
+}
+.box.none,
+.tr.none {
+  color: var(--rv-mute);
+  background: var(--rv-tint2);
+  border-style: dashed;
+}
+.o {
+  margin: 0 0 6px;
+}
+.m {
+  margin: 0 0 6px;
+  color: var(--rv-mute);
+  font-size: 13px;
+}
+.tr {
+  padding: 6px 0;
+  border-top: 1px solid var(--rv-line);
+  font-size: 13.5px;
+}
+.tr code {
+  font: 12.5px Consolas, monospace;
+  color: var(--rv-brand2);
+}
+.tr span {
+  color: var(--rv-mute);
+}
+.quote {
+  display: block;
+  color: var(--rv-ink2);
+  border-left: 3px solid var(--rv-line);
+  padding-left: 8px;
+  margin-top: 2px;
+}
+.side {
+  border: 1px solid var(--rv-line);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+.side summary {
+  padding: 8px 14px;
+  cursor: pointer;
+  background: var(--rv-tint2);
+  font-size: 14px;
+  color: var(--rv-ink2);
+}
+.side .tr {
+  padding: 6px 14px;
+}
+.cand {
+  margin-bottom: 8px;
+  position: relative;
+  border-left: 4px solid transparent;
+  padding-left: 6px;
+}
+.cand.picked {
+  border-left-color: var(--rv-brand2);
+}
+.pk {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--rv-brand2);
+  border-radius: 5px;
+  padding: 0 7px;
+  z-index: 1;
+}
+</style>
