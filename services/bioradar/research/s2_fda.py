@@ -18,7 +18,7 @@ import re
 import unicodedata
 from datetime import UTC, date, datetime
 
-from bioradar.research import detectors
+from bioradar.research import detectors, parse_gate
 
 CRL = "fda_crl"
 RECALL = "fda_recall"
@@ -208,11 +208,26 @@ def crl_of(version: dict) -> dict:
     }
 
 
-def header_of(version: dict, n: int = 600) -> str:
+def header_of(version: dict, n: int = 600, *, parse_gate_passed: bool | None = None) -> str:
+    """Only read openFDA PDF-extracted `facts.text[:n]` when the version passed the PDF parse gate."""
+    passed = (
+        parse_gate_passed
+        if parse_gate_passed is not None
+        else parse_gate.version_has_passed_mark(version)
+    )
+    if passed is not True:
+        return ""
     return (_facts(version).get("text") or "")[:n]
 
 
-def crl_signal(version: dict, info: dict, rule: dict, book: CountryBook) -> dict | None:
+def crl_signal(
+    version: dict,
+    info: dict,
+    rule: dict,
+    book: CountryBook,
+    *,
+    parse_gate_passed: bool | None = None,
+) -> dict | None:
     cfg = fda_rule(rule)
     if info.get("from_version_id") or is_history(version, rule):
         return None
@@ -232,7 +247,7 @@ def crl_signal(version: dict, info: dict, rule: dict, book: CountryBook) -> dict
         return None
     letter = crl["letter_date"]
     old = letter is None or date.fromisoformat(letter) < years_before(seen, cfg["crl_old_years"])
-    jiang = jiangsu_of([crl["company"], header_of(version)], None, rule)
+    jiang = jiangsu_of([crl["company"], header_of(version, parse_gate_passed=parse_gate_passed)], None, rule)
     if judged["verdict"] == "taiwan":
         event = _event("fda_crl_taiwan", "normal", date=letter)
     elif judged["verdict"] == "pending":
@@ -371,7 +386,16 @@ def candidate(version: dict, rule: dict) -> bool:
     return wanted_recall(version)
 
 
-def detect(version: dict, info: dict, rule: dict, book: CountryBook | None) -> dict | None:
+def detect(
+    version: dict,
+    info: dict,
+    rule: dict,
+    book: CountryBook | None,
+    *,
+    parse_gate_passed: bool | None = None,
+) -> dict | None:
     if version.get("source_id") == "fda_crl":
-        return crl_signal(version, info, rule, book) if book is not None else None
+        if book is None:
+            return None
+        return crl_signal(version, info, rule, book, parse_gate_passed=parse_gate_passed)
     return recall_signal(version, info, rule)

@@ -196,7 +196,11 @@ def test_jiangsu_label_by_name_by_city_pinyin_and_not_for_taizhou():
     assert s2_fda.jiangsu_of(["Xiamen GFA"], "Xiamen", RULE) is None
     assert s2_fda.jiangsu_of(["Some Co"], None, RULE) is None
     head = LETTER_TEXT.replace("c/o Hengrui U.S.A., Inc.", "Lianyungang, Jiangsu, China")
-    sig = crl_signal(crl("Zhejiang Novus Pharma Co., Ltd.", text=head, rid="h", vid="h"))
+    passed_v = {
+        **crl("Zhejiang Novus Pharma Co., Ltd.", text=head, rid="h", vid="h"),
+        "parse_gate": {"status": "过门"},
+    }
+    sig = crl_signal(passed_v)
     assert sig["jiangsu"]["basis"] == "jiangsu" and sig["tags"] == [
         "jiangsu_applicant",
         "fda_crl",
@@ -347,7 +351,7 @@ def test_letter_card_quotes_only_the_letters_own_words(model, monkeypatch):  # n
         "Please resubmit the application after the deficiencies are addressed.",  # the third that fits
         "We have completed our review of this application.",  # a fourth: over the limit
     ])  # fmt: skip
-    card = s2_fda_cards.write_card(Conf, sig, v)
+    card = s2_fda_cards.write_card(Conf, sig, v, parse_gate_passed=True)
     assert card["status"] == "ready"
     texts = [x["text"] for x in card["body"]["happened"]]
     assert texts[0] == (

@@ -3,6 +3,7 @@
 import json
 import time
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import httpx
@@ -11,6 +12,7 @@ from bioradar import guard
 from bioradar.adapters.capabilities import CapabilityError, SourceCapabilities
 from bioradar.config import Settings
 from bioradar.material import Material, part_key
+from bioradar.research import parse_gate
 
 CURRENT = "current"
 OPERATIONAL = "operational_replay"
@@ -145,7 +147,7 @@ UNCLEANED = "【清洗层正文不可用（{state}）：以下是该版本自带
 def noticed(window, state):
     """A window as sent: when the version's cleaned text was not there, the notice heads the window itself,
     whatever part of the text it kept (a long text cut to paragraphs or quotes loses its first line)."""
-    if state in (None, "processed"):
+    if state in (None, "processed", parse_gate.HELD_STATE):
         return window
     notice = UNCLEANED.format(state=state)
     return window if window.text.startswith(notice) else Material.literal(notice) + window
@@ -275,9 +277,9 @@ def document(record: dict) -> dict:
         "clean_text_state": None,
         "clean_text_choice": None,
         "artifact_wanted": None,  # set by read_versions for a search hit: {processor_version, text_sha256}
-        # the mode and cutoff this version was read at (Fabric.complete); its difference is asked at the same
-        # pair
-        "read_at": None,
+        "read_at": None,  # the mode and cutoff this version was read at (Fabric.complete)
+        "parse_gate_held": parse_gate.version_has_passed_mark(record) is False,
+        "parse_gate": record.get("parse_gate"),
     }
     # Until the cleaning layer's text is attached, the text is the version's own projection text. `material`
     # is the text with where each character came from (bioradar.material); `text` is always material.text.
@@ -334,6 +336,9 @@ class Fabric:
         # what Fabric declared when this analysis or monitoring round began (load_capabilities): planning
         # and audit only, never a permission. None: not read yet, or Fabric could not say (unknown)
         self.caps: SourceCapabilities | None = None
+        self._parse_gate_cache: dict[str, dict | None] = {}
+        self._parse_gate_rules: str | None = None
+        self.held_part_versions: set[str] = set()
 
     def _get(self, path, params, token=None):
         endpoint = path.removeprefix("/api/fabric/").split("/")[0]
@@ -618,6 +623,112 @@ class Fabric:
             params["processor_version"] = processor_version
         return self._get("/api/fabric/clean-text", params).get("versions") or {}
 
+    def _get_redacted(self, path: str, params: dict, token=None):
+        """Read-only GET with strictly redacted errors (only error type or HTTP status code)."""
+        endpoint = path.removeprefix("/api/fabric/").split("/")[0]
+        count = self.requests.setdefault(endpoint, {"n": 0, "errors": 0})
+        count["n"] += 1
+        try:
+            response = self.client.get(
+                path,
+                params=params,
+                headers={"Authorization": f"Bearer {token or self.settings.fabric_read_token}"},
+            )
+        except httpx.HTTPError as exc:
+            count["errors"] += 1
+            raise FabricError(f"parse_gate_{type(exc).__name__}", type(exc).__name__) from None
+        if response.status_code >= 400:
+            count["errors"] += 1
+            raise FabricError(f"fabric_http_{response.status_code}", f"HTTP {response.status_code}")
+        try:
+            return response.json()
+        except ValueError:
+            count["errors"] += 1
+            raise FabricError("parse_gate_invalid_json", "ValueError") from None
+
+    def parse_gate(self, version_ids: Sequence[str] | None = None, *, use_cache: bool = True) -> dict:
+        """Query Fabric PDF parse quality gate (`GET /api/fabric/parse-gate`).
+        With no `version_ids`, returns the summary table; otherwise batches requests (<=100 per call),
+        deduplicates and caches per-version gate entries on this client instance."""
+        if version_ids is None:
+            data = self._get_redacted("/api/fabric/parse-gate", {})
+            if not isinstance(data, dict):
+                raise FabricError("parse_gate_invalid_response", "invalid_response")
+            return data
+        ids = list(dict.fromkeys(str(v) for v in version_ids if v))
+        if not ids:
+            return {"rules": self._parse_gate_rules, "versions": {}}
+        missing = [v for v in ids if not use_cache or v not in self._parse_gate_cache]
+        for start in range(0, len(missing), 100):
+            batch = missing[start : start + 100]
+            data = self._get_redacted("/api/fabric/parse-gate", {"version_ids": batch})
+            if not isinstance(data, dict) or not isinstance(data.get("versions"), dict):
+                raise FabricError("parse_gate_invalid_response", "invalid_response")
+            self._parse_gate_rules = data.get("rules") or self._parse_gate_rules
+            versions = data["versions"]
+            for vid in batch:
+                self._parse_gate_cache[vid] = versions.get(vid)
+        return {
+            "rules": self._parse_gate_rules,
+            "versions": {vid: gate for vid in ids if (gate := self._parse_gate_cache.get(vid)) is not None},
+        }
+
+    def parse_gate_passed(
+        self,
+        version_id: str,
+        source_id: str | None = None,
+        *,
+        role: str | None = None,
+        file_ext: str | None = None,
+        record_id: str | None = None,
+    ) -> tuple[bool, dict | None]:
+        """Return (passed, gate_info) for a version; fail-closed for PDF-controlled sources."""
+        att = bool(self.caps is not None and source_id and self.caps.attachment_text(source_id))
+        return parse_gate.check_version_passed(
+            self,
+            version_id,
+            source_id,
+            role=role,
+            file_ext=file_ext,
+            record_id=record_id,
+            attachment_source=att,
+        )
+
+    def _mark_parse_gate_held(self, d: dict, entry: dict, fallback_reason: str | None = None) -> None:
+        """Clear any projection or derived text on a document blocked by the PDF parse quality gate."""
+        gate = entry.get("parse_gate")
+        if not isinstance(gate, dict):
+            reason = fallback_reason or entry.get("state") or parse_gate.HELD_STATE
+            gate = {"status": "暂缓", "reason": reason}
+        d["material"] = Material.literal("")
+        d["text"] = ""
+        d["clean_text_state"] = parse_gate.HELD_STATE
+        d["text_level"] = parse_gate.HELD_STATE
+        d["parse_gate_held"] = True
+        d["parse_gate"] = gate
+
+    def _apply_uncleaned_fallback(self, d: dict, entry: dict, clean: dict) -> None:
+        """Handle non-parsed /clean-text results: block PDF-held and PDF-text sources without falling back
+        to projection text; preserve UNCLEANED projection fallback for non-PDF sources."""
+        state = clean.get("status") or entry.get("state") or "unavailable"
+        if parse_gate.is_entry_held(entry) or parse_gate.is_pdf_text_source(d.get("source")):
+            self._mark_parse_gate_held(d, entry, fallback_reason=state)
+            return
+        d["clean_text_state"], d["text_level"] = state, "uncleaned_projection"
+        d["parse_gate_held"] = False
+        # said inside the text: each receiver (triage, reader, BioCheck, MechEvidence) gets it
+        d["material"] = Material.literal(UNCLEANED.format(state=state)) + d["material"]
+        d["text"] = d["material"].text
+
+    def _screen_attachment_state(self, d: dict, raw_state: dict | None) -> dict:
+        """Apply PDF parse-gate isolation to a /derived-text entry without retaining any held text."""
+        state = raw_state or {"state": "unavailable"}
+        if parse_gate.is_entry_held(state):
+            self._mark_parse_gate_held(d, state)
+            return {k: v for k, v in state.items() if k != "text"}
+        d["parse_gate"] = state.get("parse_gate")
+        return state
+
     def complete(self, docs, *, is_demo, mode, cutoff):
         """What the radar reads of each version: the cleaning layer's text (or the parsed attachment),
         with the registry diff block on top for trials. Each document also gets the mode and cutoff it
@@ -672,7 +783,9 @@ class Fabric:
                     wanted = d.get("artifact_wanted") or {}
                     if wanted and clean and clean.get("text_sha256") != wanted.get("text_sha256"):
                         clean = {"status": "artifact_changed"}
-                    if clean.get("status") == "parsed" and (clean.get("text") or "").strip():
+                    if not parse_gate.is_entry_held(entry) and clean.get("status") == "parsed" and (
+                        clean.get("text") or ""
+                    ).strip():
                         body = Material.part(
                             clean["text"],
                             part(d, "clean_text", processor_version=clean["processor_version"]),
@@ -689,61 +802,101 @@ class Fabric:
                             "parse_method": clean.get("basis"),
                             "locator_kind": clean.get("locator_kind"),
                         }
+                        d["parse_gate_held"], d["parse_gate"] = False, entry.get("parse_gate")
                     else:
-                        state = clean.get("status") or entry.get("state") or "unavailable"
-                        d["clean_text_state"], d["text_level"] = state, "uncleaned_projection"
-                        # said inside the text: each receiver (triage, reader, BioCheck, MechEvidence) gets it
-                        d["material"] = Material.literal(UNCLEANED.format(state=state)) + d["material"]
-                        d["text"] = d["material"].text
+                        self._apply_uncleaned_fallback(d, entry, clean)
+
+    def _held_part_versions(self, parts) -> set[str]:
+        """Batch-verify PDF parse-gate status for PDF-controlled bound parts; returns blocked version_ids."""
+        by_group: dict[tuple[str, bool, bool], list[str]] = {}
+        held: set[str] = set()
+        for p in parts:
+            if p.get("kind") not in ("clean_text", "projection_text"):
+                continue
+            source = str(p.get("source") or "")
+            rid = p.get("record_id")
+            att = bool(self.caps is not None and source and self.caps.attachment_text(source))
+            if not parse_gate.is_pdf_controlled_source(source, record_id=rid, attachment_source=att):
+                continue
+            vid = str(p.get("version_id") or "")
+            if not vid:
+                held.add("")
+                continue
+            strict = parse_gate.strict_pdf_required(source, record_id=rid)
+            by_group.setdefault((source, att, strict), []).append(vid)
+        for (source, att, strict), vids in by_group.items():
+            rid_hint = "doc.pdf" if strict and not parse_gate.is_pdf_text_source(source) else None
+            checked = parse_gate.check_versions_passed(
+                self, vids, source, record_id=rid_hint, attachment_source=att
+            )
+            held.update(vid for vid, (passed, _) in checked.items() if not passed)
+        self.held_part_versions.update(v for v in held if v)
+        return held
+
+    def _read_one_part(self, p: dict, common: dict, now: str) -> str | None:
+        """Read back one bound part's text from Fabric, returning None if missing, mismatched, or held."""
+        if p["kind"] == "clean_text":
+            entry = (
+                self.clean_texts(
+                    p["source"], [p["version_id"]], processor_version=p["processor_version"], **common
+                ).get(p["version_id"])
+                or {}
+            )
+            if parse_gate.is_entry_held(entry):
+                self.held_part_versions.add(p["version_id"])
+                return None
+            clean = entry.get("clean") or {}
+            if clean.get("processor_version") == p["processor_version"]:
+                return clean.get("text") or ""
+            return None
+        if p["kind"] == "projection_text":
+            record = self._get(
+                f"/api/fabric/versions/{p['version_id']}",
+                {
+                    "source_id": p["source"],
+                    "source_record_id": p["record_id"],
+                    "is_demo": str(p["is_demo"]).lower(),
+                    "mode": CURRENT,
+                    "cutoff": now,
+                },
+            )
+            if record.get("parser_version") == p["parser_version"]:
+                return record.get("clean_text") or ""
+            return None
+        if p["kind"] == "registry_diff" and p["renderer"] == REGISTRY_DIFF_RENDERER:
+            found = self.registry_changes(p["source"], [p["version_id"]], **common)
+            diff = found.get(p["version_id"]) or {}
+            if (diff.get("processor_version"), diff.get("from_version_id")) == (
+                p["processor_version"],
+                p["from_version_id"],
+            ):
+                return registry_change_block(diff, p["version_id"])
+        return None
 
     def part_texts(self, parts):
         """Read back the full text of each bound part (bioradar.material.reread): {part_key: text}, at
         the bound identity: the clean text of the bound processor version, the projection text of the
         bound parser, the registry diff of the bound processor rendered by the bound renderer. A part
-        Fabric no longer gives (revoked, withdrawn, another processor's output only), or one bound to
-        nothing (unbound), is left out; reread reports it."""
+        Fabric no longer gives (revoked, withdrawn, another processor's output only, or held by the PDF
+        parse quality gate), or one bound to nothing (unbound), is left out; reread reports it."""
         now = datetime.now(UTC).isoformat()
+        held = self._held_part_versions(parts)
         out = {}
         for p in parts:
             key = part_key(p)
             if key in out or p.get("kind") not in ("clean_text", "projection_text", "registry_diff"):
                 continue
+            if p.get("kind") in ("clean_text", "projection_text") and str(p.get("version_id") or "") in held:
+                continue
             common = {"is_demo": p["is_demo"], "mode": CURRENT, "cutoff": now}
             try:
-                if p["kind"] == "clean_text":
-                    entry = (
-                        self.clean_texts(
-                            p["source"], [p["version_id"]], processor_version=p["processor_version"], **common
-                        ).get(p["version_id"])
-                        or {}
-                    )
-                    clean = entry.get("clean") or {}
-                    if clean.get("processor_version") == p["processor_version"]:
-                        out[key] = clean.get("text") or ""
-                elif p["kind"] == "projection_text":
-                    record = self._get(
-                        f"/api/fabric/versions/{p['version_id']}",
-                        {
-                            "source_id": p["source"],
-                            "source_record_id": p["record_id"],
-                            "is_demo": str(p["is_demo"]).lower(),
-                            "mode": CURRENT,
-                            "cutoff": now,
-                        },
-                    )
-                    if record.get("parser_version") == p["parser_version"]:
-                        out[key] = record.get("clean_text") or ""
-                elif p["kind"] == "registry_diff" and p["renderer"] == REGISTRY_DIFF_RENDERER:
-                    found = self.registry_changes(p["source"], [p["version_id"]], **common)
-                    diff = found.get(p["version_id"]) or {}
-                    if (diff.get("processor_version"), diff.get("from_version_id")) == (
-                        p["processor_version"],
-                        p["from_version_id"],
-                    ):
-                        out[key] = registry_change_block(diff, p["version_id"])
+                text = self._read_one_part(p, common, now)
             except FabricError as error:
                 if error.code not in NOT_VISIBLE:
                     raise
+                continue
+            if text is not None:
+                out[key] = text
         return out
 
     def attach_attachment_text(self, docs, *, is_demo, mode, cutoff):
@@ -766,7 +919,7 @@ class Fabric:
                 except (FabricError, httpx.HTTPError):
                     found = {}
                 for d in page:
-                    state = found.get(d["version_id"]) or {"state": "unavailable"}
+                    state = self._screen_attachment_state(d, found.get(d["version_id"]))
                     d["attachment_text"] = {k: v for k, v in state.items() if k != "text"}
                     wanted = d.get("artifact_wanted")
                     if wanted:

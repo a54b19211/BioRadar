@@ -13,7 +13,8 @@ import re
 from pydantic import Field
 
 from bioradar.adapters import llm
-from bioradar.research import cards, s2, s2_fda
+from bioradar.adapters.fabric import Fabric
+from bioradar.research import cards, parse_gate, s2, s2_fda
 from bioradar.vocab import zh
 
 log = logging.getLogger("bioradar")
@@ -140,8 +141,11 @@ def letter_url(current: dict) -> str | None:
     return None
 
 
-def crl_material(signal: dict, current: dict, rule: dict) -> tuple[str, str, str, list[tuple]]:
-    """(m1 text, m2 text, the fact sentence, [(m1 line name, value) the sentence carries])."""
+def crl_material(
+    signal: dict, current: dict, rule: dict, *, include_letter: bool = True
+) -> tuple[str, str, str, list[tuple]]:
+    """(m1 text, m2 text, the fact sentence, [(m1 line name, value) the sentence carries]).
+    When `include_letter` is False (PDF parse gate not passed), `facts.text` is never read."""
     crl = s2_fda.crl_of(current)
     seen = s2.beijing_day(signal.get("first_seen_at"))
     seen = seen.isoformat() if seen else "无"
@@ -159,6 +163,9 @@ def crl_material(signal: dict, current: dict, rule: dict) -> tuple[str, str, str
     ]
     own = letter_url(current)
     lines.append(f"原文网址：{own}" if own else f"原文网址：{NO_URL}")
+    lines.append(f"原件回看路径：{parse_gate.original_path(signal['version_id'])}")
+    if not include_letter:
+        lines.append(f"PDF 解析质量门：{parse_gate.CRL_HELD_NOTE}")
     text = (
         f"美国药监局（FDA）公开的完整回应函：信函日期 {crl['letter_date']}，我们首次采到 {seen}，"
         f"公司 {crl['company']}，申请号 {nums}。"
@@ -169,7 +176,9 @@ def crl_material(signal: dict, current: dict, rule: dict) -> tuple[str, str, str
         ("公司名称", crl["company"]),
         ("申请号", nums),
     ]
-    letter = ((current.get("facts") or {}).get("text") or "")[: rule["fda"]["crl_text_chars"]]
+    letter = ""
+    if include_letter:
+        letter = ((current.get("facts") or {}).get("text") or "")[: rule["fda"]["crl_text_chars"]]
     return "\n".join(lines), letter, text, parts
 
 
@@ -241,61 +250,173 @@ def _verdict(ok: bool, reason: str, fid: str, quote: str = "") -> dict:
     }
 
 
-def write_card(s, signal: dict, current: dict) -> dict:
-    """One FDA card: {status, body, check, materials, model}. `current` is the record's Fabric version."""
-    rule = s2.rules()
-    crl_card = signal["list"] == s2_fda.CRL
-    event = next((e for e in signal.get("events") or [] if e.get("class") == "upgrade"), None)
-    if event is None:
-        return {"status": "failed", "body": {}, "check": {"error": "not an FDA card event"}, "materials": []}
-    mats, facts, program, letter = [], [], {}, ""
+def _resolve_crl_parse_gate(
+    s,
+    signal: dict,
+    current: dict,
+    *,
+    fabric=None,
+    parse_gate_passed: bool | None = None,
+) -> tuple[bool, dict | None]:
+    """Verify whether an `fda_crl` version passed Fabric's PDF parse quality gate (fail-closed)."""
+    if parse_gate_passed is not None:
+        default = (
+            {"status": parse_gate.PASSED_STATUS}
+            if parse_gate_passed
+            else {"status": "暂缓", "reason": "parse_gate_held"}
+        )
+        return parse_gate_passed, current.get("parse_gate") or default
+    marked = parse_gate.version_has_passed_mark(current)
+    if marked is not None:
+        default = (
+            {"status": parse_gate.PASSED_STATUS}
+            if marked
+            else {"status": "暂缓", "reason": "parse_gate_held"}
+        )
+        return marked, current.get("parse_gate") or default
+    vid = signal.get("version_id") or ""
+    if fabric is not None:
+        return parse_gate.check_version_passed(fabric, vid, s2_fda.CRL)
+    if getattr(s, "fabric_url", "") and getattr(s, "fabric_read_token", ""):
+        client = Fabric(s)
+        try:
+            return parse_gate.check_version_passed(client, vid, s2_fda.CRL)
+        finally:
+            client.client.close()
+    return False, {"status": "暂缓", "reason": "parse_gate_unverified"}
+
+
+def _prepare_materials(
+    signal: dict, current: dict, rule: dict, *, crl_card: bool, gate_passed: bool
+) -> tuple[dict | None, list[dict], list[tuple], str, str]:
+    """Build materials and template sentences, or return an early withheld card when source fields drifted."""
     if crl_card:
-        m1, letter, text, parts = crl_material(signal, current, rule)
+        m1, letter, text, parts = crl_material(signal, current, rule, include_letter=gate_passed)
         crl = s2_fda.crl_of(current)
         if crl["company"] != signal["crl"]["company"] or crl["letter_date"] != signal["crl"]["letter_date"]:
-            return {
+            err = {
                 "status": "withheld",
                 "body": {},
                 "check": {"error": "信号里的公司或信函日期和原件现在的不一样"},
                 "materials": [],
             }
-        mats.append({"id": "m1", "version_id": signal["version_id"], "url": None, "label": LABEL, "text": m1})
-        mats.append(
-            {"id": "m2", "version_id": signal["version_id"], "url": None, "label": TEXT_LABEL, "text": letter}
-        )
-        sentences = [(text, parts)]
-    else:
-        m1, text, parts, more = recall_material(signal, current)
-        r = s2_fda.recall_of(current)
-        if r["firm"] != signal["recall"]["firm"] or r["classification"] != signal["recall"]["classification"]:
-            return {
-                "status": "withheld",
-                "body": {},
-                "check": {"error": "信号里的企业或分类和原件现在的不一样"},
-                "materials": [],
+            return err, [], [], "", ""
+        own = letter_url(current)
+        orig = parse_gate.original_path(signal["version_id"])
+        mats = [
+            {
+                "id": "m1",
+                "version_id": signal["version_id"],
+                "url": own,
+                "original_path": orig,
+                "label": LABEL,
+                "text": m1,
             }
-        mats.append({"id": "m1", "version_id": signal["version_id"], "url": None, "label": LABEL, "text": m1})
-        sentences = [(text, parts), *([more] if more else [])]
-    pairs = []
+        ]
+        if gate_passed:
+            mats.append(
+                {
+                    "id": "m2",
+                    "version_id": signal["version_id"],
+                    "url": own,
+                    "label": TEXT_LABEL,
+                    "text": letter,
+                }
+            )
+        return None, mats, [(text, parts)], m1, letter
+    m1, text, parts, more = recall_material(signal, current)
+    r = s2_fda.recall_of(current)
+    if r["firm"] != signal["recall"]["firm"] or r["classification"] != signal["recall"]["classification"]:
+        err = {
+            "status": "withheld",
+            "body": {},
+            "check": {"error": "信号里的企业或分类和原件现在的不一样"},
+            "materials": [],
+        }
+        return err, [], [], "", ""
+    mats = [{"id": "m1", "version_id": signal["version_id"], "url": None, "label": LABEL, "text": m1}]
+    sentences = [(text, parts), *([more] if more else [])]
+    return None, mats, sentences, m1, ""
+
+
+def _build_template_facts(sentences: list[tuple], m1: str) -> tuple[list[dict], list[tuple], dict]:
+    """Build template facts and run deterministic field checks against m1."""
+    facts, pairs, program = [], [], {}
     for i, (sentence, sparts) in enumerate(sentences, 1):
         fact = {"id": f"f{i}", "kind": "fact", "text": sentence, "cites": ["m1"], "uses": []}
         facts.append(fact)
         pairs.append((fact, [v for _, v in sparts]))
         ok, basis = program_check(sparts, sentence, m1)
         program[fact["id"]] = _verdict(ok, basis, fact["id"])
-    why_lines = why(signal)
-    lost = cards.missing_values(pairs, m1)
-    if lost:  # a value of the sentence is not in the material: the card is held, the model is not asked
-        body = {
-            "happened": facts,
-            "logic": [],
-            "counter": [],
-            "gaps": fixed_gaps(signal),
-            "direction": "",
-            "why": why_lines,
-        }
-        why_not = {"template_fact_rejected": True, "missing_value": lost[0], "missing_values": lost}
-        return {"status": "withheld", "body": body, "check": why_not, "materials": mats}
+    return facts, pairs, program
+
+
+def _held_crl_card(
+    signal: dict,
+    current: dict,
+    mats: list[dict],
+    facts: list[dict],
+    program: dict,
+    why_lines: list[str],
+    gate_info: dict | None,
+) -> dict:
+    """Pure m1 metadata card for an fda_crl version held by the PDF parse gate (0 LLM calls, no m2)."""
+    ok = all(v["verdict"] == cards.PROGRAM_OK for v in program.values())
+    body = {
+        "happened": facts,
+        "logic": [],
+        "counter": ["完整回应函不等于最终不批准，具体原因需回看原件确认。"],
+        "gaps": [parse_gate.CRL_HELD_NOTE, *fixed_gaps(signal)],
+        "direction": "",
+        "why": why_lines,
+        "parse_gate_held": True,
+        "parse_gate_note": parse_gate.CRL_HELD_NOTE,
+        "original_url": letter_url(current),
+        "original_path": parse_gate.original_path(signal["version_id"]),
+    }
+    check = {
+        "sentences": list(program.values()),
+        "parse_gate_held": True,
+        "parse_gate": gate_info,
+        "note": parse_gate.CRL_HELD_NOTE,
+    }
+    if not ok:
+        check["template_fact_rejected"] = True
+    return {
+        "status": "ready" if ok else "withheld",
+        "body": body,
+        "check": check,
+        "materials": mats,
+        "model": None,
+        "parse_gate_held": True,
+        "parse_gate": gate_info,
+    }
+
+
+def _append_crl_reasons(
+    happened: list[cards.Line], draft, letter: str, rule: dict, program: dict
+) -> None:
+    """Attach verbatim letter reasons (f2..f4) when a CRL version has passed the PDF parse gate."""
+    for quote in verified_reasons(getattr(draft, "reasons", []), letter, rule):
+        fid = f"f{len(happened) + 1}"
+        happened.append(cards.Line(id=fid, kind="fact", text=f"信中写道：“{quote}”", cites=["m2"], uses=[]))
+        program[fid] = _verdict(True, "程序对着信件全文逐字核过这一句", fid, quote)
+
+
+def _finish_model_card(
+    s,
+    signal: dict,
+    *,
+    crl_card: bool,
+    mats: list[dict],
+    facts: list[dict],
+    letter: str,
+    rule: dict,
+    program: dict,
+    why_lines: list[str],
+    gate_info: dict | None,
+) -> dict:
+    """Run model drafting and BioCheck verification for a recall card or a parse-gate-passed CRL card."""
     payload = {
         "signal": {k: signal[k] for k in ("object_key", "title", "events", "tags")},
         "why": why_lines,
@@ -304,19 +425,18 @@ def write_card(s, signal: dict, current: dict) -> dict:
         "note": NOTE,
     }
     draft, call = llm.chat_json(
-        s, "insight_card", SYSTEM_CRL if crl_card else SYSTEM_RECALL, payload,
-        CrlDraft if crl_card else cards.CardDraft, max_tokens=3000,
-    )  # fmt: skip
+        s,
+        "insight_card",
+        SYSTEM_CRL if crl_card else SYSTEM_RECALL,
+        payload,
+        CrlDraft if crl_card else cards.CardDraft,
+        max_tokens=3000,
+    )
     if draft is None:
         return {"status": "failed", "body": {}, "check": {"error": call.get("error")}, "materials": mats}
     happened = [cards.Line(**f) for f in facts]
     if crl_card:
-        for quote in verified_reasons(getattr(draft, "reasons", []), letter, rule):
-            fid = f"f{len(happened) + 1}"
-            happened.append(
-                cards.Line(id=fid, kind="fact", text=f"信中写道：“{quote}”", cites=["m2"], uses=[])
-            )
-            program[fid] = _verdict(True, "程序对着信件全文逐字核过这一句", fid, quote)
+        _append_crl_reasons(happened, draft, letter, rule, program)
     draft = draft.model_copy(update={"happened": happened, "logic": []})
     try:
         body, result = cards.check(s, draft, mats, program)
@@ -330,9 +450,65 @@ def write_card(s, signal: dict, current: dict) -> dict:
     body.pop("reasons", None)
     body["why"] = why_lines
     body["gaps"] = [*body["gaps"][: cards.MAX_MODEL_GAPS], *fixed_gaps(signal)]
-    kept = {x["id"] for x in body["happened"]}
-    rejected = not {f["id"] for f in facts} <= kept
+    rejected = not {f["id"] for f in facts} <= {x["id"] for x in body["happened"]}
     if rejected:
         result["template_fact_rejected"] = True
-    status = "withheld" if rejected else "ready"
-    return {"status": status, "body": body, "check": result, "materials": mats, "model": call.get("model")}
+    out = {
+        "status": "withheld" if rejected else "ready",
+        "body": body,
+        "check": result,
+        "materials": mats,
+        "model": call.get("model"),
+    }
+    if crl_card:
+        out["parse_gate_held"], out["parse_gate"] = False, gate_info
+    return out
+
+
+def write_card(
+    s, signal: dict, current: dict, *, fabric=None, parse_gate_passed: bool | None = None
+) -> dict:
+    """One FDA card: {status, body, check, materials, model}. `current` is the record's Fabric version."""
+    rule = s2.rules()
+    crl_card = signal["list"] == s2_fda.CRL
+    event = next((e for e in signal.get("events") or [] if e.get("class") == "upgrade"), None)
+    if event is None:
+        return {"status": "failed", "body": {}, "check": {"error": "not an FDA card event"}, "materials": []}
+    gate_passed, gate_info = (
+        _resolve_crl_parse_gate(s, signal, current, fabric=fabric, parse_gate_passed=parse_gate_passed)
+        if crl_card
+        else (True, None)
+    )
+    err, mats, sentences, m1, letter = _prepare_materials(
+        signal, current, rule, crl_card=crl_card, gate_passed=gate_passed
+    )
+    if err is not None:
+        return err
+    facts, pairs, program = _build_template_facts(sentences, m1)
+    why_lines = why(signal)
+    lost = cards.missing_values(pairs, m1)
+    if lost:  # a value of the sentence is not in the material: the card is held, the model is not asked
+        gaps = (
+            [parse_gate.CRL_HELD_NOTE, *fixed_gaps(signal)]
+            if crl_card and not gate_passed
+            else fixed_gaps(signal)
+        )
+        body = {
+            "happened": facts, "logic": [], "counter": [], "gaps": gaps, "direction": "", "why": why_lines
+        }
+        why_not = {"template_fact_rejected": True, "missing_value": lost[0], "missing_values": lost}
+        return {"status": "withheld", "body": body, "check": why_not, "materials": mats}
+    if crl_card and not gate_passed:
+        return _held_crl_card(signal, current, mats, facts, program, why_lines, gate_info)
+    return _finish_model_card(
+        s,
+        signal,
+        crl_card=crl_card,
+        mats=mats,
+        facts=facts,
+        letter=letter,
+        rule=rule,
+        program=program,
+        why_lines=why_lines,
+        gate_info=gate_info,
+    )
