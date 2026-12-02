@@ -941,6 +941,38 @@ export interface IngredientProducts {
   clues: { ref: string; name: string; approval_no: string; written: string; text: string; nature: "线索"; note: string; origin: string }[];
   refused?: string;
 }
+// ---- 同靶点（链二用的图函数；整块是线索）：Atlas /api/graph/drugs/{id}/peers ---------------------------------------------
+export interface PeerStep {
+  rel: string;
+  ref: string;
+  tier: string; // 来路五档
+  source_name?: string;
+  source_dbs?: string[];
+  version_id: string | null;
+  version_label: string;
+}
+export interface DrugPeers {
+  graph: { build_id: number; built_at: string; skeleton: string; skeleton_license: string } | null;
+  drug: { key: string; name: string }[];
+  peer_count: number;
+  version_unknown: number;
+  target_status: string;
+  note: string | null;
+  own_targets: { gene: string; steps: PeerStep[] }[];
+  not_connected: { name: string; waiting_for: string }[];
+  peers: {
+    nature: string;
+    gene: string;
+    peer: string;
+    max_phase: string | null;
+    trial_count: number;
+    sponsors: string[];
+    target_steps: PeerStep[];
+    trials: { nct: string; phases: string[]; status: string; sponsor: string; steps: PeerStep[] }[];
+  }[];
+}
+export const getDrugPeers = (ref: string) => request<DrugPeers>("GET", `/api/object-page/peers?ref=${encodeURIComponent(ref)}`);
+
 export const searchObjects = (q: string) =>
   request<ObjSearch>("GET", `/api/object-page/search?q=${encodeURIComponent(q)}`);
 export const getObjectPage = (ref: string, block?: "own" | "about", group?: string | null, cursor?: number | null) =>

@@ -4,7 +4,7 @@
 // and what is not yet matched (the entrance to M60). Nothing on this page edits anything.
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { getObjectPage, type ObjBlock, type ObjClaim, type ObjPage, type ObjSource } from "../api";
+import { getDrugPeers, getObjectPage, type DrugPeers, type ObjBlock, type ObjClaim, type ObjPage, type ObjSource } from "../api";
 import ProductProfile from "../components/ProductProfile.vue";
 
 const route = useRoute();
@@ -48,6 +48,22 @@ async function load() {
   }
 }
 watch(ref_, load, { immediate: true });
+
+// 同靶点（药页）：图里同一个靶点上的别的药。整块是线索：不是“受影响名单”，不进任何事实句和计数。
+const peers = ref<DrugPeers | null>(null);
+const peersError = ref("");
+const PHASE_ZH: Record<string, string> = { EARLY_PHASE1: "早期一期", PHASE1: "一期", PHASE2: "二期", PHASE3: "三期", PHASE4: "四期", NA: "不适用" };
+async function loadPeers() {
+  peers.value = null;
+  peersError.value = "";
+  if (!ref_.value.startsWith("drug:")) return;
+  try {
+    peers.value = await getDrugPeers(ref_.value);
+  } catch (e) {
+    peersError.value = e instanceof Error ? e.message : "同靶点暂时读不到";
+  }
+}
+watch(ref_, loadPeers, { immediate: true });
 
 const blockRef = (b: "own" | "about") => (b === "own" ? own : about);
 
@@ -230,6 +246,42 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
       <el-button v-if="page.timeline.length > TIMELINE_SHOWN" size="small" @click="allTimeline = !allTimeline">
         {{ allTimeline ? "收起" : `展开全部 ${page.timeline.length} 条` }}
       </el-button>
+
+      <!-- 同靶点（药页，线索）：每行带底图那条线的编号和我们自己的原件 -->
+      <template v-if="page.kind === 'drug'">
+        <h3>同靶点（{{ peers?.peer_count ?? 0 }}）<el-tag size="small" type="info" effect="plain" style="margin-left: 6px">线索：可能相关，待核对</el-tag></h3>
+        <p v-if="peersError" class="muted">{{ peersError }}</p>
+        <template v-else-if="peers">
+          <p class="muted">
+            来自底图 {{ peers.graph?.skeleton }}（第 {{ peers.graph?.build_id }} 次建图，{{ day(peers.graph?.built_at) }}）。
+            本药的靶点：<span v-for="t in peers.own_targets" :key="t.gene">{{ t.gene }}（<span v-for="s in t.steps" :key="s.ref">底图线 {{ s.ref }}，{{ s.tier }}</span>）</span>。
+            这是同一靶点上的别的药，只说明值得接着看，不是受影响名单。
+          </p>
+          <p v-for="n in peers.not_connected" :key="n.name" class="muted">还没接上：{{ n.name }}（{{ n.waiting_for }}）</p>
+          <el-table :data="peers.peers" size="small">
+            <el-table-column label="" width="62"><template #default="{ row }"><el-tag size="small" type="info" effect="plain">{{ row.nature }}</el-tag></template></el-table-column>
+            <el-table-column prop="gene" label="靶点" width="90" />
+            <el-table-column prop="peer" label="同靶点的药" width="150" />
+            <el-table-column label="最高期别" width="90"><template #default="{ row }">{{ PHASE_ZH[row.max_phase] ?? row.max_phase ?? "—" }}</template></el-table-column>
+            <el-table-column prop="trial_count" label="试验数" width="70" />
+            <el-table-column label="申办方" min-width="150"><template #default="{ row }">{{ row.sponsors.slice(0, 3).join("、") || "—" }}</template></el-table-column>
+            <el-table-column label="出处：底图的线" min-width="230">
+              <template #default="{ row }">
+                <div v-for="s in row.target_steps" :key="s.ref" class="muted">底图线 {{ s.ref }}（{{ s.tier }}{{ s.source_dbs?.length ? "，" + s.source_dbs.join("、") : "" }}）</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="出处：我们的原件" min-width="230">
+              <template #default="{ row }">
+                <div v-for="t in row.trials.slice(0, 3)" :key="t.nct" class="muted">
+                  <router-link :to="`/object/${encodeURIComponent('trial:nct:' + t.nct)}`">{{ t.nct }}</router-link>（{{ t.steps[0]?.tier }}，版本 {{ t.steps[0]?.version_label }}）
+                </div>
+                <span v-if="!row.trials.length" class="muted">库里还没有它的试验</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <p class="muted">共 {{ peers.peer_count }} 个同靶点的药；出处里“版本未知”的 {{ peers.version_unknown }} 条（底图的线没有原件版本号）。</p>
+        </template>
+      </template>
 
       <!-- 它连着谁 -->
       <h3>它连着谁</h3>

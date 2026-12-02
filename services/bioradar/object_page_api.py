@@ -7,6 +7,7 @@ A short per-process cache (30 s) means one reader paging through does not ask At
 
 import re
 import time
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import select
@@ -137,6 +138,23 @@ def object_search(q: str = Query("", max_length=100)):
         raise HTTPException(503, "暂时查不了") from None
     if got is None:
         raise HTTPException(503, "暂时查不了")
+    return _clean(got)
+
+
+@router.get("/peers")
+def object_peers(ref: str):
+    """A drug's same-target list from Atlas's graph (GET /api/graph/drugs/{ref}/peers, read only): every row is a lead
+    (线索), with the base-map line it stands on and our own originals. Only drugs have it."""
+    ref = _ref(ref)
+    if not ref.startswith("drug:"):
+        raise HTTPException(422, "只有药有同靶点")
+    try:
+        got = _cached(("peers", ref), lambda: _atlas()._call(
+            "GET", f"/api/graph/drugs/{quote(ref, safe='')}/peers", params={"limit": 200, "trial_limit": 5}, timeout=8))
+    except AtlasError:
+        raise HTTPException(503, "同靶点暂时读不到") from None
+    if got is None:
+        raise HTTPException(404, "图里没有这个药")
     return _clean(got)
 
 

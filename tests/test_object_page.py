@@ -117,3 +117,22 @@ def test_site_countries_come_in_chinese_with_the_english_as_hint(monkeypatch):
     monkeypatch.setattr(Atlas, "object_page", lambda self, ref, block, group, cursor: page)
     item = client().get("/api/object-page/page", params={"ref": "trial:nct:NCT1"}).json()["claims"]["own"]["items"][0]
     assert item["text"] == "日本、中国" and item["hint"] == "Japan、China" and "parts" not in item
+
+
+def test_peers_asks_atlas_graph_for_drugs_only_and_fails_soft(monkeypatch):
+    asked = []
+
+    def fake_call(self, method, path, **kw):
+        asked.append((method, path, kw.get("params")))
+        return {"peer_count": 1, "peers": [{"nature": "线索", "peer": "EXENATIDE", "sponsors": ["联系人：张三 13800138000"]}]}
+
+    monkeypatch.setattr(Atlas, "_call", fake_call)
+    c = client()
+    got = c.get("/api/object-page/peers", params={"ref": "drug:name:exendin 9 39"})
+    assert got.status_code == 200 and got.json()["peers"][0]["nature"] == "线索"
+    assert asked == [("GET", "/api/graph/drugs/drug%3Aname%3Aexendin%209%2039/peers", {"limit": 200, "trial_limit": 5})]
+    assert "13800138000" not in got.text  # 联系方式照样去掉
+    assert c.get("/api/object-page/peers", params={"ref": "trial:nct:NCT07028268"}).status_code == 422
+    monkeypatch.setattr(Atlas, "_call", lambda self, *a, **k: (_ for _ in ()).throw(AtlasError("unreachable", "x")))
+    object_page_api.CACHE.clear()
+    assert c.get("/api/object-page/peers", params={"ref": "drug:name:exendin 9 39"}).status_code == 503
