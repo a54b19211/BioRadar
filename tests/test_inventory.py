@@ -1072,7 +1072,7 @@ def test_every_category_ends_with_an_unfiled_row_that_makes_the_total_equal_the_
 def test_a_stopped_read_that_holds_the_whole_file_says_so_in_the_columns_own_words():
     snap = snapshot(*[row(p, 9, scheduled=False, verdict="unknown", state=None, gap=None, bottom_reached_at=None) for p in NEW_FDA])
     cols = {c["id"]: c for c in build.category_page("fda", snap, None, None, NOW)["columns"]}
-    assert cols["drugsfda_files"]["status"]["text"] == "整份已取，定期更新"
+    assert cols["drugsfda_files"]["status"]["text"] == "整份已取"
     assert cols["orangebook_files"]["status"]["kind"] == "ok"
 
 

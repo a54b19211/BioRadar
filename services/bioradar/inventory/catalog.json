@@ -553,7 +553,7 @@
      "since_text": "全部",
      "unit": "条",
      "official_url": "https://www.accessdata.fda.gov/scripts/cder/daf/",
-     "fixed_text": "整份已取，定期更新"
+     "fixed_text": "整份已取"
     },
     {
      "id": "drugsfda_files",
@@ -565,7 +565,7 @@
      "since_text": "全部",
      "unit": "条",
      "official_url": "https://www.accessdata.fda.gov/scripts/cder/daf/",
-     "fixed_text": "整份已取，定期更新"
+     "fixed_text": "整份已取"
     },
     {
      "id": "orangebook",
@@ -588,7 +588,7 @@
      "since_text": "全部",
      "unit": "条",
      "official_url": "https://www.fda.gov/drugs/drug-approvals-and-databases/orange-book-data-files",
-     "fixed_text": "整份已取，定期更新"
+     "fixed_text": "整份已取"
     },
     {
      "id": "ema_medicines",
