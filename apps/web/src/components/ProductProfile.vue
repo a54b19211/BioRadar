@@ -14,7 +14,7 @@ const SourceCell = defineComponent({
       const link = s.url
         ? h("a", { href: s.url, target: "_blank", rel: "noopener" }, `原件《${s.title || "目录集"}》`)
         : h("span", { style: "color:#777" }, "原件暂时读不到");
-      return h("span", [link, h("div", { style: "color:#777;font-size:12px" }, `${s.at ? `“${s.at}”一栏，` : ""}${s.version}`)]);
+      return h("span", [link, h("div", { style: "color:#777;font-size:12px" }, `${s.at ? `“${s.at}”一栏，` : ""}${s.version}（版本 ${s.version_label}）`)]);
     };
   },
 });

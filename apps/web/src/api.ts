@@ -883,6 +883,8 @@ export interface ProductSource {
   quote: string;
   published_at: string | null;
   missing: boolean;
+  version_id: string | null; // 原件版本号（和对象页同一套 provenance）
+  version_label: string; // 前 12 位；没有写“版本未知”
 }
 export interface ProductRow {
   section: string;
