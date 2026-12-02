@@ -1,14 +1,15 @@
-"""Replay evaluation (M33, second draft): take a true event, run the detectors on what existed before the
-Monday after it, and say whether the event reached that week's brief.
+"""Replay evaluation (M33): take a true event, run the detectors on what existed before the Monday after it,
+and say whether the event reached that week's brief.
 
     python -m bioradar.research.evaluate --check-bank | --check-fixtures
-    python -m bioradar.research.evaluate --case <id>
-    python -m bioradar.research.evaluate --all [--prospective]
+    python -m bioradar.research.evaluate --case <id> [--dry-run]
+    python -m bioradar.research.evaluate --all [--prospective] [--dry-run]
     python -m bioradar.research.evaluate --report
 
-This batch runs the trial-registry signal (S1). A case of another signal is read and counted, and recorded as
-"rule_missing" (its module is not connected yet) or "unjudged" (no source). Nothing here asks a model, nothing
-here asks Atlas to sync, and no verdict reads the clock: every date comes from the case and from as_of.
+Runs S1 (trial registry) and S2 (CDE M21 + FDA M23). In --dry-run (Stage 1 preview) mode nothing is written
+to PostgreSQL, Atlas, or disk: it verifies pipeline wiring and lists why each case is missing data or rules,
+without reporting official judgeable counts or official scores. Nothing here asks a model, nothing here asks
+Atlas to sync, and no verdict reads the clock: every date comes from the case and from as_of.
 The last line printed is one JSON line."""
 
 import argparse
@@ -23,12 +24,16 @@ from pathlib import Path
 from sqlalchemy import select
 
 from bioradar import db
-from bioradar.research import detectors
+from bioradar.research import detectors, evaluate_s2, s2
 
 ROOT = Path(__file__).resolve().parents[3]
 EVAL_DIR = ROOT / "tests" / "eval"
 OUT_DIR = "/data/tmp"
 RULES_DIR = detectors.RULES_DIR
+STAGE1_DISCLAIMER = (
+    "阶段 1 预演（双日期未做实，国别/归属仍用当前口径与模型判，"
+    "仅验证链路与缺资料原因，不作正式可判题数和正式分数）"
+)
 
 KEYS = (
     "id signal event strong_ids event_date date_kind expect_card why rule_basis source_url source_level "
@@ -329,11 +334,16 @@ def fixture_diff(before: dict, after: dict) -> dict:
 
 
 class Sources:
-    """The three reads a replay makes: Fabric's current version of a trial and its registry diff, Atlas's
-    trial. All read-only; Atlas is never asked to sync (that asks a model)."""
+    """Read-only Fabric and Atlas lookups for S1 and S2 replay. Atlas is never asked to sync (that asks a
+    model); when read_only_atlas is True, first_phase3 reads only cached claims and never writes to Atlas."""
 
-    def __init__(self, fabric, atlas, cutoff: str):
-        self.fabric, self.atlas, self.cutoff = fabric, atlas, cutoff
+    def __init__(self, fabric, atlas, cutoff: str, *, read_only_atlas: bool = False):
+        self.fabric = fabric
+        self.atlas = evaluate_s2.ReadOnlyAtlas(atlas) if (read_only_atlas and atlas is not None) else atlas
+        self.cutoff = cutoff
+        self._s2_cache: dict[tuple, list[dict]] = {}
+        self._recall_index: dict[str, dict[str, list[dict]]] = {}
+        self._country_cache: dict[str, dict] = {}
 
     def version(self, nct):
         data = self.fabric._get(
@@ -368,6 +378,49 @@ class Sources:
 
     def trial(self, nct):
         return self.atlas.trial(nct)
+
+    def s2_records(self, source_id: str, terms: list[str], cutoff: str) -> list[dict]:
+        """Matching S2 records from Fabric at cutoff. Large recall source is indexed once per cutoff."""
+        if source_id == evaluate_s2.FDA_RECALL_SOURCE:
+            idx = self._recall_index.get(cutoff)
+            if idx is None:
+                idx = evaluate_s2.build_recall_index(self.fabric, cutoff, ident_key)
+                self._recall_index[cutoff] = idx
+            seen, out = set(), []
+            for term in terms:
+                for v in idx.get(ident_key(term), []):
+                    if v["version_id"] not in seen:
+                        seen.add(v["version_id"])
+                        out.append(v)
+            return out
+        key = (source_id, tuple(terms), cutoff)
+        if key not in self._s2_cache:
+            self._s2_cache[key] = evaluate_s2.fetch_records(self.fabric, source_id, terms, cutoff)
+        return self._s2_cache[key]
+
+    def s2_diffs(self, source_id: str, version_ids: list[str], cutoff: str) -> dict:
+        if not version_ids:
+            return {}
+        return self.fabric.version_differences(
+            source_id, version_ids, is_demo=False, mode="current", cutoff=cutoff
+        )
+
+    def company_countries(self, names: list[str]) -> list[dict]:
+        clean = [n for n in names if n]
+        missing = [n for n in clean if n not in self._country_cache]
+        if missing and self.atlas is not None:
+            for row in self.atlas.company_countries(missing) or []:
+                if row.get("name"):
+                    self._country_cache[row["name"]] = row
+                if row.get("name_norm"):
+                    self._country_cache[row["name_norm"]] = row
+        out, seen = [], set()
+        for n in clean:
+            row = self._country_cache.get(n) or self._country_cache.get(evaluate_s2.s2_fda.norm_org(n))
+            if row and row.get("name_norm") not in seen:
+                seen.add(row.get("name_norm"))
+                out.append(row)
+        return out
 
 
 def _updated(version) -> date | None:
@@ -565,22 +618,29 @@ def _gate_gaps(gate: dict) -> list[str]:
     return gaps + ([] if gate.get("weights") else ["weights"])
 
 
-def decide(c, m, as_of: date, rule, mnc, atlas=None) -> dict:
+def _is_fp3_uncached(nct, atlas) -> bool:
+    return bool(nct and isinstance(atlas, evaluate_s2.ReadOnlyAtlas) and atlas.had_first_phase3_miss(nct))
+
+
+def decide(c, m, as_of: date, rule, mnc, atlas=None, first_done=None) -> dict:
     """Would the S1 rules have put this event in the brief of the week it happened in, looking from as_of?"""
     if m["trial"] is None:
         return {"pushed": False, "miss": "identity"}
     if not detectors.in_scope(m["trial"], (m["version"] or {}).get("facts") or {}, rule):
         return {"pushed": False, "miss": "out_of_scope"}
+    nct = (_ncts(c) or [None])[0]
     res = detectors.evaluate(
-        trial={"nct": (_ncts(c) or [None])[0], **m["trial"]},
+        trial={"nct": nct, **m["trial"]},
         version=m["version"],
         diff=m["diff"],
         first_posted=m["first_posted"],
         rule=rule,
         mnc_rule=mnc,
         now=_at(as_of),
-        atlas=atlas,  # as online: Atlas answers first_phase3 (M12); no signal table is read, so first_done is None
+        atlas=atlas,  # as online: Atlas answers first_phase3 (M12); replay does not read InsightSignal
+        first_done=first_done,
     )
+    extra = {"first_phase3_uncached": True} if _is_fp3_uncached(nct, atlas) else {}
     if (
         res is not None
         and m["substitute"]
@@ -592,11 +652,17 @@ def decide(c, m, as_of: date, rule, mnc, atlas=None) -> dict:
             "pushed": False,
             "miss": "no_event",
             "events": [e["kind"] for e in (res or {}).get("events", [])],
+            **extra,
         }
     week = target_week(c)
     if not week <= m["event_day"] < week + timedelta(days=7):
         return {"pushed": False, "miss": "no_event", "note": "event outside the case's week"}
-    out = {"events": [e["kind"] for e in res["events"]], "gate": res["gate"], "order_key": res["order_key"]}
+    out = {
+        "events": [e["kind"] for e in res["events"]],
+        "gate": res["gate"],
+        "order_key": res["order_key"],
+        **extra,
+    }
     if res["disposition"] == "listed":
         return {**out, "pushed": False, "miss": "gate", "gate_gaps": _gate_gaps(res["gate"])}
     return {**out, "pushed": True}
@@ -608,19 +674,20 @@ def run_s1(c, as_of, src, root) -> dict:
     if m["state"] != "ok":
         return {"unjudged": m["reason"]}
     atlas = getattr(src, "atlas", None)
-    d = decide(c, m, as_of, rule, mnc, atlas)
+    first_done = getattr(src, "first_done", None)
+    d = decide(c, m, as_of, rule, mnc, atlas, first_done)
     if "unjudged" in d:
         return d
     d.update(via=m["via"], used_model_country=m["used_model_country"], event_day=m["event_day"].isoformat())
     if m.get("fixture_source"):
         d["fixture_source"] = m["fixture_source"]
     if not d["pushed"] and c["expect_card"] is True:
-        later = decide(c, m, as_of + timedelta(days=7), rule, mnc, atlas)
+        later = decide(c, m, as_of + timedelta(days=7), rule, mnc, atlas, first_done)
         d["late"] = bool(later.get("pushed"))
     return d
 
 
-RUNNERS = {"S1": run_s1}
+RUNNERS = {"S1": run_s1, "S2": evaluate_s2.run_s2}
 
 # a module counts as connected when its rules file (or the key a later module adds) is in the repository
 MODULE_PROBES = {
@@ -629,6 +696,7 @@ MODULE_PROBES = {
     "M11": lambda r: True,  # first-phase-3 uplift: M12 rules are in the repository
     "M12": lambda r: "first_phase3" in str(r("s1")),  # M12 adds the first_phase3 upgrade rule to s1.json
     "M21": lambda r: (RULES_DIR / "s2.json").exists(),
+    "M23": lambda r: (RULES_DIR / "s2.json").exists() and "fda" in (r("s2") or {}),
     "M30": lambda r: (RULES_DIR / "s3.json").exists(),
     "M31": lambda r: (RULES_DIR / "s4.json").exists(),
 }
@@ -710,7 +778,20 @@ def judge(c, src, root=None) -> dict:
         "frozen_after": c["frozen_after"],
         **{
             k: out[k]
-            for k in ("via", "fixture_source", "used_model_country", "events", "order_key", "event_day")
+            for k in (
+                "via",
+                "fixture_source",
+                "used_model_country",
+                "events",
+                "order_key",
+                "event_day",
+                "s2_source",
+                "s2_list",
+                "s2_disposition",
+                "country_info",
+                "native_blocked",
+                "first_phase3_uncached",
+            )
             if k in out
         },
     }
@@ -718,12 +799,12 @@ def judge(c, src, root=None) -> dict:
     return rec
 
 
-def apply_quota(records: list[dict], per_week: int) -> None:
+def apply_quota(records: list[dict], per_week: int, signal: str = "S1") -> None:
     """The weekly quota, simulated among the bank's own cases only (Fabric's other signals of that week
     are not replayed): over the quota, the later ones in the fixed order become over_quota."""
     weeks: dict[str, list[dict]] = {}
     for r in records:
-        if r["signal"] == "S1" and r["verdict"] == "pushed":
+        if r["signal"] == signal and r["verdict"] == "pushed":
             weeks.setdefault(r["target_week"], []).append(r)
     for rows in weeks.values():
         rows.sort(key=lambda r: r["id"])  # the fixed order: tags, then newer event first, then id
@@ -843,8 +924,41 @@ def judge_official(sess, *, mode, bank_sha, rules_key, prints, dirty) -> tuple[b
 # ---------------------------------------------------------------- the run
 
 
-def run_all(cases, src, *, mode, bank_sha, bank_version, root=None, git=git_state) -> dict:
-    """Run the chosen cases, write the run into eval_runs and the result file; returns the result."""
+def _apply_quotas(records: list[dict]) -> None:
+    apply_quota(records, detectors.rules("s1")["quota"]["cards_per_week"], signal="S1")
+    if (RULES_DIR / "s2.json").exists():
+        apply_quota(records, s2.rules()["quota"]["cards_per_week"], signal="S2")
+
+
+def _build_result(
+    *, started, mode, bank_sha, bank_version, rules, commit, dirty, official, why, practice, records, numbers,
+    preview: bool,
+) -> dict:
+    out = {
+        "run_started": started,
+        "mode": mode,
+        "bank_sha256": bank_sha,
+        "bank_version": bank_version,
+        "rules": rules,
+        "commit": commit,
+        "dirty": dirty,
+        "official": official,
+        "not_official_because": why,
+        "practice": practice,
+        "cases": records,
+        "tally": numbers,
+        "over_quota_assessed": "bank_only",
+    }
+    if preview:
+        out["preview"] = True
+        out["stage1_disclaimer"] = STAGE1_DISCLAIMER
+    return out
+
+
+def run_all(
+    cases, src, *, mode, bank_sha, bank_version, root=None, git=git_state, dry_run: bool = False
+) -> dict:
+    """Run the chosen cases. With dry_run=True (Stage 1 preview), writes nothing to DB or disk."""
     started = datetime.now(UTC).isoformat()  # only written down, never read by a verdict
     commit, dirty = git()
     rules = rules_versions()
@@ -852,29 +966,28 @@ def run_all(cases, src, *, mode, bank_sha, bank_version, root=None, git=git_stat
     prints = {c["id"]: case_print(c) for c in cases}
     chosen = [c for c in cases if bool(c["frozen_after"]) == (mode == "prospective")]
     records = [judge(c, src, root) for c in chosen]
-    apply_quota(records, detectors.rules("s1")["quota"]["cards_per_week"])
+    _apply_quotas(records)
     numbers = tally(records)
+    if dry_run:
+        why = ["stage1_dry_run_only"] + (["uncommitted changes"] if dirty else [])
+        for r in records:
+            r["practice"] = False
+        return _build_result(
+            started=started, mode=mode, bank_sha=bank_sha, bank_version=bank_version, rules=rules,
+            commit=commit, dirty=dirty, official=False, why=why, practice=False, records=records,
+            numbers=numbers, preview=True,
+        )
     with db.session() as s:
         official, why, practice = judge_official(
             s, mode=mode, bank_sha=bank_sha, rules_key=rules_key, prints=prints, dirty=dirty
         )
         for r in records:
             r["practice"] = bool(practice and not r["frozen_after"])
-        result = {
-            "run_started": started,
-            "mode": mode,
-            "bank_sha256": bank_sha,
-            "bank_version": bank_version,
-            "rules": rules,
-            "commit": commit,
-            "dirty": dirty,
-            "official": official,
-            "not_official_because": why,
-            "practice": practice,
-            "cases": records,
-            "tally": numbers,
-            "over_quota_assessed": "bank_only",
-        }
+        result = _build_result(
+            started=started, mode=mode, bank_sha=bank_sha, bank_version=bank_version, rules=rules,
+            commit=commit, dirty=dirty, official=official, why=why, practice=practice, records=records,
+            numbers=numbers, preview=False,
+        )
         s.add(
             db.EvalRun(
                 mode=mode,
@@ -895,16 +1008,31 @@ def run_all(cases, src, *, mode, bank_sha, bank_version, root=None, git=git_stat
     return result
 
 
+def _preview_diagnostics(rows: list[dict]) -> dict:
+    return {
+        "disclaimer": STAGE1_DISCLAIMER,
+        "by_verdict": {
+            v: sum(r["verdict"] == v for r in rows)
+            for v in ("pushed", "not_pushed", "unjudged", "rule_missing", "unrecognized")
+        },
+        "current_substitute": [r["id"] for r in rows if r.get("via") == "fabric_current_substitute"],
+        "model_country": [r["id"] for r in rows if r.get("used_model_country")],
+        "native_blocked": {r["id"]: r["native_blocked"] for r in rows if r.get("native_blocked")},
+        "first_phase3_uncached": [r["id"] for r in rows if r.get("first_phase3_uncached")],
+    }
+
+
 def summary(result: dict) -> dict:
-    """The last line printed: the numbers of acceptance A2, A5, A6."""
+    """The last line printed: the numbers of acceptance A2, A5, A6 (with Stage 1 preview guard)."""
     rows, t = result["cases"], result["tally"]
     misses = t["misses"]
-    return {
+    out = {
         "mode": result["mode"],
         "cases": len(rows),
         "with_verdict": sum(bool(r["verdict"]) for r in rows),
         "has_score_key": _has_key(result),
         "rules_version": result["rules"].get("s1.json"),
+        "s2_rules_version": result["rules"].get("s2.json"),
         "commit": result["commit"],
         "bank_sha256": result["bank_sha256"],
         "official": result["official"],
@@ -922,10 +1050,46 @@ def summary(result: dict) -> dict:
         "current_substitute": t["current_substitute"],
         "file": result.get("file"),
     }
+    if result.get("preview"):
+        out["preview"] = True
+        out["stage1_disclaimer"] = result.get("stage1_disclaimer") or STAGE1_DISCLAIMER
+        out["stage1_diagnostics"] = _preview_diagnostics(rows)
+    return out
+
+
+def _preview_report_lines(result: dict) -> list[str]:
+    """Stage 1 preview report: pipeline verification & gap inventory only, no official score wording."""
+    rows = result["cases"]
+    diag = _preview_diagnostics(rows)
+    lines = [
+        f"【阶段 1 预演】{result.get('stage1_disclaimer') or STAGE1_DISCLAIMER}",
+        f"规则版本 S1={result['rules'].get('s1.json')} S2={result['rules'].get('s2.json')}；"
+        f"提交 {result['commit'][:10]}；题库 {result['bank_sha256'][:12]}；非正式只读预演",
+    ]
+    for s in SIGNALS:
+        mine = [r for r in rows if r["signal"] == s]
+        ran = sum(r["verdict"] in ("pushed", "not_pushed") for r in mine)
+        rm = sum(r["verdict"] == "rule_missing" for r in mine)
+        uj = sum(r["verdict"] == "unjudged" for r in mine)
+        lines.append(
+            f"{s} 链路摸底：共 {len(mine)} 题，跑通链路 {ran} 题，规则未接入 {rm} 题，缺资料 {uj} 题"
+        )
+    if diag["current_substitute"]:
+        lines.append(f"使用现行库原件替代历史版本：{', '.join(diag['current_substitute'])}")
+    if diag["model_country"]:
+        lines.append(f"依赖模型判国别（未人核）：{', '.join(diag['model_country'])}")
+    if diag["native_blocked"]:
+        lines.append(f"真实首次采集日会被首次灌库/窗口拦截：{len(diag['native_blocked'])} 题")
+    if diag["first_phase3_uncached"]:
+        lines.append(f"只读保护跳过未缓存 first_phase3：{', '.join(diag['first_phase3_uncached'])}")
+    lines.append("注：阶段 1 仅验证链路与缺资料归因，正式可判题数与正式回放成绩待阶段 2 双日期做实后再报。")
+    return lines
 
 
 def report_lines(result: dict) -> list[str]:
     """Acceptance A8: the two groups per signal, the singled-out counts, where the misses went."""
+    if result.get("preview"):
+        return _preview_report_lines(result)
     t = result["tally"]
     lines = [
         f"规则版本 {result['rules'].get('s1.json')}；提交 {result['commit'][:10]}；"
@@ -954,13 +1118,13 @@ def report_lines(result: dict) -> list[str]:
 # ---------------------------------------------------------------- command line
 
 
-def _sources():
+def _sources(*, read_only_atlas: bool = False):
     from bioradar.adapters.atlas import Atlas
     from bioradar.adapters.fabric import Fabric
     from bioradar.config import settings
 
     cfg = settings()
-    return Sources(Fabric(cfg), Atlas(cfg), datetime.now(UTC).isoformat())
+    return Sources(Fabric(cfg), Atlas(cfg), datetime.now(UTC).isoformat(), read_only_atlas=read_only_atlas)
 
 
 def _emit(obj) -> None:
@@ -975,15 +1139,23 @@ def latest(mode="all"):
         return None if row is None else {**row.result, "created_at": row.created_at.isoformat()}
 
 
-def main(argv=None, src=None) -> int:
+def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="回放评测（M33）")
     ap.add_argument("--check-bank", action="store_true")
     ap.add_argument("--check-fixtures", action="store_true")
     ap.add_argument("--case")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--prospective", action="store_true")
+    ap.add_argument(
+        "--dry-run", action="store_true", help="只读预演：不写库、不落盘，不触发未缓存的 Atlas 写"
+    )
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--bank")
+    return ap
+
+
+def main(argv=None, src=None) -> int:
+    ap = _build_parser()
     args = ap.parse_args(argv)
     try:
         cases, bank_sha, bank_version = load_bank(args.bank)
@@ -1011,11 +1183,29 @@ def main(argv=None, src=None) -> int:
         if not found:
             _emit({"error": "no such case", "id": args.case})
             return 2
-        _emit({"rules_version": rules_versions().get("s1.json"), "case": judge(found[0], src or _sources())})
+        got = judge(found[0], src or _sources(read_only_atlas=args.dry_run))
+        versions = rules_versions()
+        payload = {
+            "rules_version": versions.get("s1.json"),
+            "s2_rules_version": versions.get("s2.json"),
+            "case": got,
+        }
+        if args.dry_run:
+            payload |= {"preview": True, "stage1_disclaimer": STAGE1_DISCLAIMER}
+        _emit(payload)
         return 0
     if args.all:
         mode = "prospective" if args.prospective else "all"
-        result = run_all(cases, src or _sources(), mode=mode, bank_sha=bank_sha, bank_version=bank_version)
+        result = run_all(
+            cases,
+            src or _sources(read_only_atlas=args.dry_run),
+            mode=mode,
+            bank_sha=bank_sha,
+            bank_version=bank_version,
+            dry_run=args.dry_run,
+        )
+        if args.dry_run:
+            print("\n".join(report_lines(result)))
         _emit(summary(result))
         return 0
     ap.print_usage()
@@ -1023,4 +1213,8 @@ def main(argv=None, src=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as exc:  # never print connection strings, tokens, or env values on failure
+        _emit({"error": type(exc).__name__})
+        sys.exit(1)
