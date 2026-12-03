@@ -305,6 +305,32 @@ def group_reject(sid: int, body: Reject, user: db.User = TEACHER):
     return _named(_found(out), _names())
 
 
+class Revoke(BaseModel):
+    note: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/judgments/group/{sid}/revoke")
+def group_revoke(sid: int, body: Revoke, user: db.User = TEACHER):
+    """老师撤销本组一条已通过的判断（误审）：只认本组的、已通过的、还没撤销过的。撤销走 Atlas 已有的留痕撤销（追加一条撤销说法，
+    对象恢复到这条判断之前），撤销人只给 Atlas 账号编号。别组的一条和没有一样（404）。"""
+    row = _submission_in(sid, _scope(user, None))
+    if row.get("status") != "approved" or not row.get("judgment_id"):
+        raise HTTPException(409, "只有已通过的才能撤销")
+    if row.get("judgment_revoked"):
+        raise HTTPException(409, "这一条已经撤销过了")
+    out = _call(_atlas().judge, "revoke", {"judgment_id": row["judgment_id"], "note": body.note}, user.public_id) or {}
+    judgments_api._clear_numbers()
+    affected = out.get("affected") or {}
+    if out.get("judgment_id") and affected.get("scope") == "org" and out.get("china_changed") and affected.get("trials"):
+        judgments.start_follow(out["judgment_id"], affected["object_id"], affected["trials"])
+        follow = {"state": "running"}
+    elif out.get("judgment_id"):
+        follow = judgments.note_no_follow(out["judgment_id"], "revoke", affected.get("object_id") or row.get("object_id"))
+    else:
+        follow = None
+    return {"id": sid, "revoked": True, "follow": follow}
+
+
 RECORD_KEYS = ("id", "kind", "object", "other", "verdict", "choice", "country", "reason_code", "status", "submitted_at", "decided_at",
                "submitter", "decided_by", "reject_reason", "revoked")  # 页面要的就这些；账号只出编号，不出人名
 
