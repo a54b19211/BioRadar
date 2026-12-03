@@ -28,7 +28,7 @@ SECURITY = [
 PAGES = ("brief", "inventory", "object", "calendar", "login", "register", "judgments", "label", "review", "change-password")  # the front end routes the public build has
 # An object page link carries the object's number (drug:dev_code:YL202, sent percent-encoded): it never names a file,
 # it only gets the front end's index.html back, so it may hold ':' and '%' that file paths may not.
-OBJECT_PAGE = re.compile(r"^/object/[A-Za-z0-9_.:%-]{1,300}$")
+OBJECT_PAGE = re.compile(r"^/object/[A-Za-z0-9_.:%-]{1,512}$")  # 512: a percent-encoded object number can pass 300
 
 
 class Handler(relay.Base):

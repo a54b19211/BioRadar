@@ -65,6 +65,12 @@
       ]
     },
     {
+      "path": "/api/object-page/peers",
+      "query": [
+        "ref"
+      ]
+    },
+    {
       "path": "/api/brief",
       "query": [
         "week"
@@ -130,6 +136,16 @@
       "path": "/api/judgments/group/{sid}/reject",
       "methods": [
         "POST"
+      ]
+    },
+    {
+      "path": "/api/judgments/group/records",
+      "query": [
+        "status",
+        "kind",
+        "group",
+        "limit",
+        "offset"
       ]
     },
     {
