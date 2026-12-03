@@ -290,7 +290,32 @@ def _teacher_page(user, offset: int, limit: int) -> dict:
         cands = [{"key": _row_key(r), "object_id": r["object"]["id"], "other_id": None} for r in page]
         _call(atlas().claim, "judgment", user.public_id, user.group_id, len(cands), cands)
     shown = _with_candidates(atlas(), page)
-    return {"counts": {"teacher_only": len(rows)}, "rows": shown, "next": offset + limit if offset + limit < len(ranked) else None}
+    whole = _whole_tally()
+    return {"counts": {**(whole or {}).get("by_bucket", {}), "teacher_only": len(rows)}, "rows": shown,
+            "next": offset + limit if offset + limit < len(ranked) else None, **({"tally": whole} if whole else {})}
+
+
+def _whole_tally() -> dict | None:
+    """整池的计数（Atlas 算好的，带两条等式）：老师筛到研发代号时顶部总数不归零。取不到就不给，不拦清单。"""
+    try:
+        return _pending_of(None).get("tally")
+    except HTTPException:
+        return None
+
+
+BUCKETS = "^(student_ready|teacher_only|teacher_ready|held_tier4|key43)$"
+
+
+def _bucketed(got: dict, bucket: str | None, tier: int | None) -> dict:
+    """按档（Atlas 给每行标的 bucket；key43＝带 43 家重点企业标的）和认药档筛，计数照整池给。"""
+    rows = got["rows"]
+    if bucket == "key43":
+        rows = [r for r in rows if any(t.get("tag") == "key43" for t in r.get("priority_tags") or [])]
+    elif bucket:
+        rows = [r for r in rows if r.get("bucket") == bucket]
+    if tier is not None:
+        rows = [r for r in rows if r["kind"] == "drug_link" and r.get("tier", 0) == tier]
+    return {**got, "rows": rows}
 
 
 URL = re.compile(r"https?://[^\s)）]+")
@@ -351,16 +376,18 @@ def get_pending(
     kind: str | None = Query(None, pattern="^(country|same_drug|not_drug_name|same_company|drug_link)$"),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
+    bucket: str | None = Query(None, pattern=BUCKETS),
+    tier: int | None = Query(None, ge=0, le=4),
 ):
     from bioradar.app import current_user
 
     user = current_user(request)
     if user is not None and user.role == "student":
         return _student_page(_student_pending(), user, offset, limit)
-    if kind == "drug_link" and user is not None and user.role in ("teacher", "admin"):
+    if kind == "drug_link" and user is not None and user.role in ("teacher", "admin") and bucket in (None, "teacher_only") and tier is None:
         return _teacher_page(user, offset, limit)
     got = _pending_of(kind)  # the whole list (all kinds: some 42,000 rows on 12-02), kept PENDING_TTL seconds so the next pages do not read it again
-    return judgments.ranked(got, offset=offset, limit=limit)
+    return judgments.ranked(_bucketed(got, bucket, tier), offset=offset, limit=limit)
 
 
 def _may_see(request: Request, kind: str, a: str, b: str | None):

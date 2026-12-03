@@ -230,8 +230,11 @@ def ranked(pending: dict, *, today=None, offset: int = 0, limit: int = 50) -> di
             r["object"]["id"],
         )
     )
-    return {
+    got = {
         "counts": pending["counts"],
         "rows": out[offset : offset + limit],
         "next": offset + limit if offset + limit < len(out) else None,
     }
+    if pending.get("tally") is not None:  # Atlas 算好的整池计数和两条等式（筛选、翻页都不改它）
+        got["tally"] = pending["tally"]
+    return got
