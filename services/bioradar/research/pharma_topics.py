@@ -160,11 +160,10 @@ def _resolve_pdf_held(record: dict, route: dict, fabric=None) -> bool:
     source = str(record.get("source_id") or "")
     vid = str(record.get("version_id") or "")
     if route.get("pdf_guard") or _has_pdf_attachments(record) or parse_gate.is_pdf_text_source(source):
-        if fabric is not None and hasattr(fabric, "parse_gate_passed") and vid:
-            passed, _ = fabric.parse_gate_passed(vid, source, record_id=record.get("source_record_id"))
-            if not passed:
-                return True
-        if route.get("mode") == "metadata_only_pdf_guard" or _has_pdf_attachments(record):
+        if fabric is None or not hasattr(fabric, "parse_gate_passed") or not vid:
+            return True
+        passed, _ = fabric.parse_gate_passed(vid, source, record_id=record.get("source_record_id"))
+        if not passed or route.get("mode") == "metadata_only_pdf_guard" or _has_pdf_attachments(record):
             return True
     return False
 

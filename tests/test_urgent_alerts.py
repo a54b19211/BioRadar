@@ -1,9 +1,11 @@
 """Unit tests for Stage 2 Wave 1 A3: urgent alerts (3 single-source types, 2 gates, PDF gate, redaction)."""
 
 import json
+import os
 import subprocess
 import sys
 from datetime import date, datetime
+from pathlib import Path
 
 from bioradar.research import parse_gate, urgent_alerts
 
@@ -330,11 +332,19 @@ def test_cli_coverage_and_dry_run_guard_and_redacted_error(capsys):
     err = json.loads(capsys.readouterr().out)
     assert err["error"] == "dry_run_required"
 
-    # Subprocess smoke test: module entrypoint catches unexpected error without leaking credentials
+    # Rejected review_state must NEVER pass org verification even if method=="reviewed"
+    rej = urgent_alerts.check_org_verification(
+        "Demo Pharma Co., Ltd.", country_row=_cc(method="reviewed", state="rejected")
+    )
+    assert rej["verified"] is False and rej["gate_status"] == urgent_alerts.GATE_UNVERIFIED_ORG
+
+    # Subprocess smoke test: explicit repo-local PYTHONPATH ensures isolated clone tests its own code
+    sub_env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "services")}
     proc = subprocess.run(
         [sys.executable, "-m", "bioradar.research.urgent_alerts", "--coverage"],
         capture_output=True,
         text=True,
         check=False,
+        env=sub_env,
     )
     assert proc.returncode == 0 and "no_source" in proc.stdout

@@ -100,7 +100,14 @@ def _sanitize_ai_condensation(
 def _validate_event_enums(
     object_layer: str, actor_role: str, source_tier: str, primary_category: str
 ) -> None:
-    _validate_event_enums(object_layer, actor_role, source_tier, primary_category)
+    if object_layer not in VALID_OBJECT_LAYERS:
+        raise ValueError(f"invalid object_layer: {object_layer}")
+    if actor_role not in VALID_ACTOR_ROLES:
+        raise ValueError(f"invalid actor_role: {actor_role}")
+    if source_tier not in VALID_SOURCE_TIERS:
+        raise ValueError(f"invalid source_tier: {source_tier}")
+    if primary_category not in PRIMARY_CATEGORIES:
+        raise ValueError(f"invalid primary_category: {primary_category}")
 
 
 def _build_enterprise_provenance(
@@ -200,14 +207,7 @@ def build_enterprise_event(
     ai_condensed_verified: bool = False,
 ) -> dict:
     """构造监测动态（三层信源防污染、六类主类、原文直达链、个人脱敏、AI 浓缩护栏）。"""
-    if object_layer not in VALID_OBJECT_LAYERS:
-        raise ValueError(f"invalid object_layer: {object_layer}")
-    if actor_role not in VALID_ACTOR_ROLES:
-        raise ValueError(f"invalid actor_role: {actor_role}")
-    if source_tier not in VALID_SOURCE_TIERS:
-        raise ValueError(f"invalid source_tier: {source_tier}")
-    if primary_category not in PRIMARY_CATEGORIES:
-        raise ValueError(f"invalid primary_category: {primary_category}")
+    _validate_event_enums(object_layer, actor_role, source_tier, primary_category)
 
     safe_name = pharma_topics.sanitize_actor_name(object_name)
     safe_headline = pharma_topics.sanitize_public_text(headline)

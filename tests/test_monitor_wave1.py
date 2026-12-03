@@ -869,5 +869,17 @@ def test_a3_urgent_alerts_end_to_end_handoff_b_and_watchlist_activity():
     assert hb["counts"]["pdf_held_events"] == 1
     hb_by_id = {it["event_id"]: it for it in hb["included_events"]}
     assert hb_by_id[ev_trial["event_id"]]["effective_category"] == "研发进展"
+    assert hb_by_id[ev_trial["event_id"]]["object_layer"] == "L2_trial_app"
+    assert hb_by_id[ev_trial["event_id"]]["actor_role"] == "申办方"
     assert hb_by_id[ev_crl["event_id"]]["effective_category"] == "注册进展"
+    assert hb_by_id[ev_crl["event_id"]]["object_layer"] == "L2_trial_app"
+    assert hb_by_id[ev_crl["event_id"]]["actor_role"] == "申请人"
     assert hb_by_id[ev_crl["event_id"]]["source_tier"] == monitor_events.TIER_OFFICIAL
+
+    # 缺失披露日安全回退采集日北京日期（防 NOT NULL 冲突），且 fail-closed PDF 门无 fabric 时仍拦截
+    no_day_alert = {**alert_trial, "disclosed_date_cst": None}
+    no_day_ev = urgent_alerts.to_monitor_event(no_day_alert)
+    assert no_day_ev["disclosed_date_cst"] == "2026-12-01" and no_day_ev["disclosed_at_raw"] is None
+    assert pharma_topics._resolve_pdf_held(
+        {"source_id": "cde", "version_id": "v1"}, {"pdf_guard": True}, None
+    )

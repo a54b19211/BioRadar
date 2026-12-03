@@ -187,7 +187,7 @@ def check_org_verification(
                 "gate_status": GATE_TAIWAN,
                 "reason": "台湾地区企业单列，暂不发当天急事",
             }
-        is_confirmed = state == "confirmed" or method == "reviewed"
+        is_confirmed = state != "rejected" and (state == "confirmed" or method == "reviewed")
         return {
             "verified": is_confirmed,
             "org_name": sanitized,
@@ -570,7 +570,25 @@ ALERT_PRIMARY_CATEGORY = {
     TYPE_CRL: "注册进展",
     TYPE_RECALL: "注册进展",
 }
+ALERT_OBJECT_LAYER_MAP = {
+    "trial": "L2_trial_app",
+    "application": "L2_trial_app",
+    "product": "L3_product",
+    "org": "org",
+}
+ALERT_ACTOR_ROLE_MAP = {
+    "sponsor": "申办方",
+    "applicant": "申请人",
+    "recalling_firm": "召回企业",
+}
 TIER_OFFICIAL_STRUCTURED = "official_structured"
+
+
+def _safe_disclosed_cst(alert: dict) -> str:
+    if alert.get("disclosed_date_cst"):
+        return str(alert["disclosed_date_cst"])
+    fallback = beijing_date(alert.get("collected_at"))
+    return fallback.isoformat() if fallback else "1970-01-01"
 
 
 def to_monitor_event(alert: dict) -> dict:
@@ -583,6 +601,8 @@ def to_monitor_event(alert: dict) -> dict:
     if held:
         tags.append("parse_gate_held")
     primary_cat = ALERT_PRIMARY_CATEGORY.get(alert["alert_type"], "注册进展")
+    obj_layer = ALERT_OBJECT_LAYER_MAP.get(alert["object_layer"], alert["object_layer"])
+    actor_role = ALERT_ACTOR_ROLE_MAP.get(alert["actor_role"], alert["actor_role"])
     prov = dict(alert.get("provenance") or {})
     org_id = (alert.get("org_verification") or {}).get("org_id")
     if org_id:
@@ -598,10 +618,10 @@ def to_monitor_event(alert: dict) -> dict:
         "alert_type": alert["alert_type"],
         "event_kind": alert["alert_type"],
         "object_id": alert["object_id"],
-        "object_layer": alert["object_layer"],
+        "object_layer": obj_layer,
         "object_name": alert["org_name"],
         "drug_name": alert.get("drug_name"),
-        "actor_role": alert["actor_role"],
+        "actor_role": actor_role,
         "org_name": alert["org_name"],
         "source_tier": TIER_OFFICIAL_STRUCTURED,
         "primary_category": primary_cat,
@@ -617,8 +637,8 @@ def to_monitor_event(alert: dict) -> dict:
         "original_url": orig_url,
         "original_path": alert["original_path"],
         "provenance": prov,
-        "disclosed_date_cst": alert["disclosed_date_cst"],
-        "disclosed_at_raw": alert["disclosed_date_cst"],
+        "disclosed_date_cst": _safe_disclosed_cst(alert),
+        "disclosed_at_raw": alert.get("disclosed_date_cst"),
         "collected_at": alert["collected_at"],
         "late_arrival_note": alert["late_arrival_note"],
         "summary_zh": alert["fact_sentence"],
