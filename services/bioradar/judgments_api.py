@@ -446,7 +446,7 @@ def get_progress(request: Request):
 @read_router.get("/trail")
 def get_trail(
     request: Request,
-    kind: str | None = Query(None, pattern="^(country|same_drug|same_company)$"),
+    kind: str | None = Query(None, pattern="^(country|same_drug|same_company|link_drug|name_check)$"),  # 认药、是不是药名两类（12-03 补）
     by: str | None = Query(None, max_length=100),
     since: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     cursor: int | None = Query(None, ge=1),
