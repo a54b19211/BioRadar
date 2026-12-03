@@ -974,15 +974,17 @@ export interface IngredientProducts {
 // ---- 同靶点（链二用的图函数；整块是线索）：Atlas /api/graph/drugs/{id}/peers ---------------------------------------------
 export interface PeerStep {
   rel: string;
-  ref: string;
   tier: string; // 来路五档
+  basis: string; // 哪一类出处：底图的线 / 我们采到的原件 / 其他（雷达转发处给的，不带内部编号）
+  has_version: boolean; // 有没有原件版本
   source_name?: string;
   source_dbs?: string[];
-  version_id: string | null;
-  version_label: string;
+  source_urls?: string[]; // 公开库给的原文网址
+  original_url?: string; // 试验那几步：登记页
+  version_label?: string;
 }
 export interface DrugPeers {
-  graph: { build_id: number; built_at: string; skeleton: string; skeleton_license: string } | null;
+  graph: { built_at: string; skeleton: string; skeleton_license: string } | null;
   drug: { key: string; name: string }[];
   peer_count: number;
   version_unknown: number;

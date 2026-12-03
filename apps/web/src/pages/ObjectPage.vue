@@ -55,6 +55,8 @@ const peersError = ref("");
 const DB_ZH: Record<string, string> = { OPEN_TARGETS: "Open Targets", DRUG_BANK: "DrugBank", CHEMBL: "ChEMBL" };
 // 页面不露代码：去掉“还没接上”里括号中的说法代号
 const plainName = (s: string) => s.replace(/（[^（）]*[A-Za-z_.*%][^（）]*）/g, "");
+// 一步出处可点的原件：试验登记页，或公开库给的原文网址（最多两个）
+const stepLinks = (s: { original_url?: string; source_urls?: string[] }) => (s.original_url ? [s.original_url] : (s.source_urls ?? []).slice(0, 2));
 const PHASE_ZH: Record<string, string> = { EARLY_PHASE1: "早期一期", PHASE1: "一期", PHASE2: "二期", PHASE3: "三期", PHASE4: "四期", NA: "不适用" };
 async function loadPeers() {
   peers.value = null;
@@ -99,7 +101,7 @@ const skeletonSteps = computed(() => {
   if (!p) return 0;
   // 和 Atlas 的“版本未知”同一个数法：页头本药的靶点线，加每一行的同靶点药的靶点线和本药的靶点线（每行都带一遍）
   const steps = [...p.own_targets.flatMap((t) => t.steps), ...p.peers.flatMap((r) => [...r.target_steps, ...(r.own_target_steps ?? [])])];
-  return steps.filter((s) => (s.ref ?? "").startsWith("skel:") && !s.version_id).length;
+  return steps.filter((s) => s.basis === "底图的线" && !s.has_version).length;
 });
 const roleRows = computed(() => page.value?.roles?.groups.find((g) => g.role === roleTab.value)?.items ?? []);
 
@@ -310,14 +312,15 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
       </el-button>
       </template>
 
-      <!-- 同靶点（药页，线索）：每行带底图那条线的编号和我们自己的原件 -->
+      <!-- 同靶点（药页，线索）：每行写出处是底图的线还是我们采到的原件，给可点的原件；不露内部编号和公开库编号 -->
       <template v-if="page.kind === 'drug'">
         <h3>同靶点（{{ peers?.peer_count ?? 0 }}）<el-tag size="small" type="info" effect="plain" style="margin-left: 6px">线索：可能相关，待核对</el-tag></h3>
         <p v-if="peersError" class="muted">{{ peersError }}</p>
         <template v-else-if="peers">
           <p class="muted">
-            来自底图 {{ peers.graph?.skeleton }}（第 {{ peers.graph?.build_id }} 次建图，{{ day(peers.graph?.built_at) }}）。
-            本药的靶点：<span v-for="t in peers.own_targets" :key="t.gene">{{ t.gene }}（<span v-for="s in t.steps" :key="s.ref">底图线 {{ s.ref }}，{{ s.tier }}</span>）</span>。
+            来自底图 {{ peers.graph?.skeleton }}（{{ day(peers.graph?.built_at) }} 建的图）。
+            本药的靶点：<span v-for="(t, ti) in peers.own_targets" :key="ti">{{ t.gene }}（<span v-for="(s, si) in t.steps" :key="si">{{ s.basis }}，{{ s.tier }}<template
+              v-for="(u, ui) in stepLinks(s)" :key="ui">，<a :href="u" target="_blank" rel="noopener">原件</a></template></span>）</span>。
             这是同一靶点上的别的药，只说明值得接着看，不是受影响名单。
           </p>
           <p class="muted">期别和试验数只算我们库里已认上这个药的试验，不是全球总数。</p>
@@ -331,13 +334,17 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
             <el-table-column label="申办方" min-width="150"><template #default="{ row }">{{ row.sponsors.slice(0, 3).join("、") || "—" }}</template></el-table-column>
             <el-table-column label="出处：底图的线" min-width="230">
               <template #default="{ row }">
-                <div v-for="s in row.target_steps" :key="s.ref" class="muted">底图线 {{ s.ref }}（{{ s.tier }}{{ s.source_dbs?.length ? "，" + s.source_dbs.map((d: string) => DB_ZH[d] ?? d).join("、") : "" }}）</div>
+                <div v-for="(s, si) in row.target_steps" :key="si" class="muted">
+                  {{ s.basis }}（{{ s.tier }}{{ s.source_dbs?.length ? "，" + s.source_dbs.map((d: string) => DB_ZH[d] ?? d).join("、") : "" }}）<template
+                    v-for="(u, ui) in stepLinks(s)" :key="ui"> <a :href="u" target="_blank" rel="noopener">原件</a></template>
+                </div>
               </template>
             </el-table-column>
             <el-table-column label="出处：我们的原件" min-width="230">
               <template #default="{ row }">
-                <div v-for="t in row.trials.slice(0, 3)" :key="t.nct" class="muted">
-                  <router-link :to="`/object/${encodeURIComponent('trial:nct:' + t.nct)}`">{{ t.nct }}</router-link>（{{ t.steps[0]?.tier }}，版本 {{ t.steps[0]?.version_label }}）
+                <div v-for="(t, ti) in row.trials.slice(0, 3)" :key="ti" class="muted">
+                  <router-link :to="`/object/${encodeURIComponent('trial:nct:' + t.nct)}`">{{ t.nct }}</router-link>（{{ t.steps[0]?.basis }}，{{ t.steps[0]?.tier }}）<a
+                    v-if="t.steps[0]?.original_url" :href="t.steps[0].original_url" target="_blank" rel="noopener">原件</a>
                 </div>
                 <span v-if="!row.trials.length" class="muted">库里还没有它的试验</span>
               </template>
