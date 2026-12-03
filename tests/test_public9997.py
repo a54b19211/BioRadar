@@ -55,6 +55,7 @@ ALLOWED = [
     ("POST", "/api/labels/31/decide"),
     ("GET", "/api/judgments/group/records?status=approved&kind=country&group=2&limit=50&offset=0"),
     ("GET", "/api/object-page/peers?ref=drug%3Ainn%3Aaaaa"),
+    ("GET", "/api/judgments/pending?kind=drug_link&bucket=key43&tier=2&offset=0&limit=50"),
 ]
 DENIED = [
     # public review: what stays inside (account management, direct judging, revoking, the trail, refreshing labels)
@@ -77,6 +78,8 @@ DENIED = [
     ("POST", "/api/judgments/group/records"),
     ("GET", "/api/judgments/group/records?by=u7f3a21"),
     ("GET", "/api/object-page/peers?ref=x&block=own"),
+    ("POST", "/api/judgments/group/12/revoke"),  # own-group revoke stays inside
+    ("GET", "/api/judgments/pending?bucket=key43&bucket=x"),
     # methods
     ("DELETE", "/api/session"),
     ("POST", "/api/users"),
@@ -358,8 +361,9 @@ def test_public_serves_pages_and_falls_back_to_index(public):
     assert ask(public, "GET", "/object")[1] == b"<html>home</html>"  # M59: a refreshed or shared object page link
     assert ask(public, "GET", "/object/drug:dev_code:YL202")[1] == b"<html>home</html>"
     assert ask(public, "GET", "/object/drug%3Adev_code%3AYL202")[1] == b"<html>home</html>"
-    assert ask(public, "GET", "/object/drug%3A" + "%E8%8D%AF" * 56)[1] == b"<html>home</html>"  # 511 characters: under the 512 cap
-    assert ask(public, "GET", "/object/drug%3A" + "%E8%8D%AF" * 57)[0] == 404  # 520 characters: over the cap
+    long_ref = "drug%3A" + "%E8%8D%AF" * 56 + "a"  # 512 characters: was 404 under the old 300 cap
+    assert ask(public, "GET", "/object/" + long_ref)[1] == b"<html>home</html>"
+    assert ask(public, "GET", "/object/" + long_ref + "a")[0] == 404  # 513 characters: over the cap
     for bad in ("/object/%2e%2e/secret.txt", "/object/..%2fsecret.txt", "/object/a/b", "/object/x?y"):
         assert b"secret" not in ask(public, "GET", bad)[1]
     status, body, r = ask(public, "GET", "/assets/app.js")
