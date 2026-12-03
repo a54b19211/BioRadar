@@ -20,7 +20,7 @@ from bioradar import db, inventory_api, object_page_api, service_api
 from bioradar.adapters.capabilities import CapabilityError, SourceCapabilities
 from bioradar.adapters.fabric import Fabric, FabricError, time_value
 from bioradar.config import settings
-from bioradar.research import analyses, lineage, measure_history, monitor
+from bioradar.research import analyses, lineage, measure_history, monitor, parse_gate
 from bioradar.research.clock import parse_time
 from bioradar.research.topics import level_gates, observation_view, topic_view
 from bioradar.research.views import KEEP, blank, is_reason_code
@@ -359,7 +359,11 @@ def change_user(name: str, body: UserChange):
 # ---- source access: Fabric's source list is the authority ----------------------------------------
 
 READABLE_SECONDS = 300
-_readable: dict = {"at": None, "sources": None}
+PARSE_GATE_SECONDS = 300
+PDF_GATE_REASON = "含未过 PDF 解析门材料（暂缓，不当事实用）"
+_CITE_REF_RE = re.compile(r"\[(E\d+)\]")
+_readable: dict = {"at": None, "sources": None, "caps": None}
+_parse_gate_cache: dict[str, tuple[float, dict | None]] = {}
 
 
 def readable_sources() -> set[str] | None:
@@ -369,12 +373,157 @@ def readable_sources() -> set[str] | None:
     now = time.monotonic()
     if _readable["at"] is None or now - _readable["at"] >= READABLE_SECONDS:
         try:
-            _readable.update(
-                at=now, sources=set(SourceCapabilities.parse(Fabric(settings()).sources()).readable)
-            )
+            caps = SourceCapabilities.parse(Fabric(settings()).sources())
+            _readable.update(at=now, sources=set(caps.readable), caps=caps)
         except (FabricError, httpx.HTTPError, CapabilityError):
-            _readable.update(at=None, sources=None)
+            _readable.update(at=None, sources=None, caps=None)
     return _readable["sources"]
+
+
+def _attachment_source(source: str) -> bool:
+    caps = _readable.get("caps")
+    return bool(caps is not None and source and caps.attachment_text(source))
+
+
+def _pdf_gate_lookup(version_ids: list[str]) -> dict[str, dict | None]:
+    """Batch-query Fabric /api/fabric/parse-gate with 5-minute TTL cache (fail-closed, errors redacted)."""
+    ids = list(dict.fromkeys(str(v) for v in version_ids if v))
+    if not ids:
+        return {}
+    now = time.monotonic()
+    out: dict[str, dict | None] = {}
+    missing: list[str] = []
+    for vid in ids:
+        cached = _parse_gate_cache.get(vid)
+        if cached is not None and now - cached[0] < PARSE_GATE_SECONDS:
+            out[vid] = cached[1]
+        else:
+            missing.append(vid)
+    if not missing:
+        return out
+    client = None
+    try:
+        client = Fabric(settings())
+        if not hasattr(client, "parse_gate"):
+            raise FabricError("parse_gate_unavailable", "unavailable")
+        resp = client.parse_gate(missing, use_cache=False)
+        versions = (resp or {}).get("versions")
+        if not isinstance(versions, dict):
+            raise FabricError("parse_gate_invalid_response", "invalid_response")
+        for vid in missing:
+            gate = versions.get(vid)
+            _parse_gate_cache[vid] = (now, gate)
+            out[vid] = gate
+    except Exception as exc:  # 异常脱敏：只记错误码或类型，不缓存失败状态
+        code = getattr(exc, "code", type(exc).__name__)
+        logging.getLogger("bioradar").warning("parse-gate check failed: %s", code)
+        err_gate = {"status": "暂缓", "reason": f"parse_gate_error:{type(exc).__name__}"}
+        for vid in missing:
+            out[vid] = err_gate
+    finally:
+        http_client = getattr(client, "client", None)
+        if http_client is not None and hasattr(http_client, "close"):
+            http_client.close()
+    return out
+
+
+def _pdf_held_items(rows: list[dict]) -> dict[str, dict]:
+    """Return {ref: info} for evidence rows blocked by Fabric's PDF parse quality gate."""
+    controlled = [
+        r
+        for r in rows
+        if parse_gate.is_pdf_controlled_source(
+            r.get("source"),
+            role=r.get("role"),
+            file_ext=r.get("file_ext"),
+            record_id=r.get("record_id"),
+            attachment_source=_attachment_source(str(r.get("source") or "")),
+        )
+    ]
+    if not controlled:
+        return {}
+    states = _pdf_gate_lookup([str(r.get("version_id") or "") for r in controlled if r.get("version_id")])
+    held: dict[str, dict] = {}
+    for r in controlled:
+        vid = str(r.get("version_id") or "")
+        strict = parse_gate.strict_pdf_required(
+            r.get("source"), role=r.get("role"), file_ext=r.get("file_ext"), record_id=r.get("record_id")
+        )
+        gate = states.get(vid) if vid else {"status": "暂缓", "reason": "missing_version_id"}
+        if not parse_gate.is_gate_passed(gate, strict_pdf_source=strict):
+            ref = r["ref"]
+            held[ref] = {
+                "ref": ref,
+                "source": r.get("source") or "",
+                "record_id": r.get("record_id") or "",
+                "version_id": vid,
+                "original_path": parse_gate.original_path(vid) if vid else None,
+                "url": r.get("url"),
+                "reason": PDF_GATE_REASON,
+            }
+    return held
+
+
+def _claim_refs(claims) -> set[str]:
+    refs: set[str] = set()
+    for claim in claims or []:
+        if not isinstance(claim, dict):
+            continue
+        for r in claim.get("citations") or []:
+            if isinstance(r, str):
+                refs.add(r)
+        for q in claim.get("quotes") or []:
+            if isinstance(q, dict) and q.get("ref"):
+                refs.add(q["ref"])
+    return refs
+
+
+def _structured_refs(result: dict) -> set[str]:
+    refs: set[str] = set()
+    for judgment in (result.get("assessment") or {}).get("judgments") or []:
+        if isinstance(judgment, dict):
+            refs.update(r for r in (judgment.get("grounds") or []) if isinstance(r, str))
+    for comp in result.get("computations") or []:
+        if isinstance(comp, dict):
+            for op in comp.get("operands") or []:
+                if isinstance(op, dict) and op.get("ref"):
+                    refs.add(op["ref"])
+    return refs
+
+
+def _cited_refs_of(result: dict | None) -> set[str]:
+    """Evidence refs cited in draft, BioCheck claims, judgments, or computations of an analysis result."""
+    if not isinstance(result, dict):
+        return set()
+    draft_refs = set(_CITE_REF_RE.findall(str(result.get("draft") or "")))
+    claim_refs = _claim_refs((result.get("review") or {}).get("claims"))
+    return draft_refs | claim_refs | _structured_refs(result)
+
+
+def _pdf_item_notice(info: dict) -> str:
+    """Per-item Chinese notice for an unpassed PDF evidence row (includes original path for Vue UI)."""
+    orig, own = info.get("original_path"), info.get("url")
+    if orig and own:
+        return f"{PDF_GATE_REASON}；原件回看：{orig}（{own}）"
+    return f"{PDF_GATE_REASON}；原件回看：{orig}" if orig else PDF_GATE_REASON
+
+
+def _pdf_report_notice(pdf_cited: dict[str, dict], inherited_refs: list[str] | None = None) -> str:
+    """Report-level Chinese notice for an analysis citing unpassed PDF versions."""
+    refs = sorted(pdf_cited) + sorted(inherited_refs or ())
+    listed = "、".join(refs)
+    paths = list(
+        dict.fromkeys(
+            info["original_path"] for _, info in sorted(pdf_cited.items()) if info.get("original_path")
+        )
+    )
+    orig_part = f"；原件回看：{'、'.join(paths[:5])}" if paths else ""
+    if len(paths) > 5:
+        orig_part += f" 等 {len(paths)} 份原件"
+    return (
+        f"{PDF_GATE_REASON}：引用材料 {listed}，"
+        f"报告正文、逐句核验、判断与机制评价暂不显示，禁止导出{orig_part}"
+    )
 
 
 def withheld(source: str, readable: set[str] | None) -> str | None:
@@ -414,38 +563,102 @@ def notice(hidden: dict) -> str:
     return f"引用的材料 {listed} 现在不可读：报告正文、逐句核验、判断与机制评价的文字暂不显示，编号和状态保留"
 
 
-def redact(value: dict) -> dict:
-    """The one output check behind the analysis exits (original text, detail, list, export). It works on
-    the external view (analyses.view), which carries only the fields RunState marks shown, so a field added
-    later is not exposed until someone decides it may be. When any material of an analysis comes from a
-    source that cannot be read now, its own entry keeps only number, source and record id, and every piece
-    of model-written text that could carry its words (the draft, sentence checks, judgments and
-    hypotheses, the mechanism evaluation) is withheld with the reason; numbers, states and references
-    stay. Nothing stored is changed."""
-    readable = readable_sources()
-    hidden = hidden_refs(value["evidence"], readable)
-    # what the earlier rounds cited binds this one too: its text grew out of their reports
-    inherited = (
-        hidden_by_analysis([value["id"]], own=False).get(value["id"], {}) if value.get("parent_id") else {}
-    )
-    if not hidden and not inherited:
-        return value
-    value = copy.deepcopy(value)
+def _apply_pdf_material_redaction(evidence: list[dict], facts: list[dict], src_hidden: dict, pdf_held: dict):
+    """Redact unpassed PDF evidence items and their extracted facts while keeping original links."""
+    for e in evidence:
+        ref = e["ref"]
+        if ref not in src_hidden and ref in pdf_held:
+            info = pdf_held[ref]
+            e.update(
+                title="",
+                withheld=_pdf_item_notice(info),
+                original_path=info["original_path"],
+                parse_gate_held=True,
+            )
+    for f in facts:
+        ref = f.get("ref")
+        if ref not in src_hidden and ref in pdf_held:
+            f.update(text="", quote="", object="", withheld=PDF_GATE_REASON)
+
+
+def _combined_notice(src_hidden: dict, src_inherited: dict, pdf_cited: dict, pdf_inherited: dict) -> str:
+    """Preserve exact source-revocation notice when only source access triggers; emit PDF gate notice."""
+    src_all = {**src_hidden, **src_inherited}
+    if not pdf_cited and not pdf_inherited:
+        return notice(src_all)
+    pdf_msg = _pdf_report_notice(pdf_cited, list(pdf_inherited))
+    return f"{notice(src_all)}；{pdf_msg}" if src_all else pdf_msg
+
+
+def _clear_notes_and_reviews(value: dict, progress: dict) -> None:
+    for n in (progress.get("notes") or []) + ((value.get("result") or {}).get("notes") or []):
+        n["detail"] = ""
+    for r in value.get("reviews") or []:  # a reviewer's note may quote the sentence it is about
+        r["note"] = ""
+
+
+def _attach_parse_gate_meta(result: dict, pdf_cited: dict, pdf_inherited: dict) -> None:
+    if not result or (not pdf_cited and not pdf_inherited):
+        return
+    originals = [pdf_cited[r] for r in sorted(pdf_cited)] + [
+        pdf_inherited[r] for r in sorted(pdf_inherited)
+    ]
+    result["parse_gate_held"] = True
+    result["parse_gate_originals"] = originals
+
+
+def _withhold_analysis_body(
+    value: dict,
+    src_hidden: dict,
+    src_inherited: dict,
+    pdf_cited: dict,
+    pdf_inherited: dict,
+) -> None:
+    """Apply full report redaction (draft, checks, judgments, reviews) for revoked or PDF-cited analyses."""
     progress = value.get("progress") or {}
-    withhold_material(value["evidence"], progress.get("facts") or [], hidden)
+    hidden = {**{r: PDF_GATE_REASON for r in pdf_cited}, **src_hidden}
+    inherited = {**{r: PDF_GATE_REASON for r in pdf_inherited}, **src_inherited}
+    reason = _combined_notice(src_hidden, src_inherited, pdf_cited, pdf_inherited)
     safe = SafeTerms(value, hidden, inherited)
     withhold_terms(progress, safe)
     if inherited:
         withhold_check_texts(progress, value.get("result") or {}, safe)
-    for n in (progress.get("notes") or []) + ((value.get("result") or {}).get("notes") or []):
-        n["detail"] = ""
+    _clear_notes_and_reviews(value, progress)
     result = value.get("result") or {}
     if result:
-        withhold_result(result, hidden, notice({**hidden, **inherited}))
-    for r in value.get("reviews") or []:  # a reviewer's note may quote the sentence it is about
-        r["note"] = ""
+        withhold_result(result, hidden, reason)
     if inherited:
-        withhold_round(value, progress, result, hidden, notice({**hidden, **inherited}))
+        withhold_round(value, progress, result, hidden, reason)
+        result = value.get("result") or {}
+    _attach_parse_gate_meta(result, pdf_cited, pdf_inherited)
+
+
+def redact(value: dict) -> dict:
+    """The one output check behind the analysis exits (original text, detail, list, export). It works on
+    the external view (analyses.view), which carries only the fields RunState marks shown, so a field added
+    later is not exposed until someone decides it may be. Source revocation withholds the whole report; an
+    unpassed PDF version always redacts its evidence/facts, and withholds the report when cited in the
+    report (or inherited from an earlier round that cited one). Nothing stored is changed."""
+    readable = readable_sources()
+    src_hidden = hidden_refs(value["evidence"], readable)
+    src_inherited = (
+        hidden_by_analysis([value["id"]], own=False).get(value["id"], {}) if value.get("parent_id") else {}
+    )
+    pdf_held = _pdf_held_items(value["evidence"])
+    cited_refs = _cited_refs_of(value.get("result")) if pdf_held else set()
+    pdf_cited = {ref: info for ref, info in pdf_held.items() if ref in cited_refs}
+    pdf_inherited = (
+        _pdf_held_by_analysis([value["id"]], own=False).get(value["id"], {}) if value.get("parent_id") else {}
+    )
+    if not src_hidden and not src_inherited and not pdf_held and not pdf_inherited:
+        return value
+    value = copy.deepcopy(value)
+    progress = value.get("progress") or {}
+    withhold_material(value["evidence"], progress.get("facts") or [], src_hidden)
+    if pdf_held:
+        _apply_pdf_material_redaction(value["evidence"], progress.get("facts") or [], src_hidden, pdf_held)
+    if src_hidden or src_inherited or pdf_cited or pdf_inherited:
+        _withhold_analysis_body(value, src_hidden, src_inherited, pdf_cited, pdf_inherited)
     return value
 
 
@@ -602,14 +815,103 @@ def hidden_by_analysis(ids, *, own=True) -> dict:
     return found
 
 
+def _load_pdf_chains(ids: list[str], *, own: bool) -> tuple[dict[str, list[str]], list, dict]:
+    with db.session() as s:
+        chains: dict[str, list[str]] = {}
+        for a in ids:
+            try:
+                chains[a] = ([a] if own else []) + lineage.lineage(s, a)
+            except lineage.UnknownLineage:
+                chains[a] = [a] if own else []
+        wanted = {x for chain in chains.values() for x in chain}
+        if not wanted:
+            return chains, [], {}
+        ev_rows = s.execute(
+            select(
+                db.Evidence.analysis_id,
+                db.Evidence.ref,
+                db.Evidence.source,
+                db.Evidence.record_id,
+                db.Evidence.version_id,
+                db.Evidence.meta,
+            ).where(db.Evidence.analysis_id.in_(list(wanted)))
+        ).all()
+        res_rows = dict(
+            s.execute(
+                select(db.Analysis.id, db.Analysis.result).where(db.Analysis.id.in_(list(wanted)))
+            ).all()
+        )
+    return chains, ev_rows, res_rows
+
+
+def _pdf_held_by_analysis(ids, *, own: bool = True) -> dict[str, dict[str, dict]]:
+    """Batch-find {analysis_id: {ref_key: info}} for analyses citing unpassed PDF versions (no N+1)."""
+    unique_ids = list(dict.fromkeys(ids))
+    if not unique_ids:
+        return {}
+    chains, ev_rows, res_rows = _load_pdf_chains(unique_ids, own=own)
+    if not ev_rows:
+        return {}
+    by_analysis: dict[str, list[dict]] = {}
+    all_rows: list[dict] = []
+    for aid, ref, source, record_id, version_id, meta in ev_rows:
+        item = {
+            "ref": f"{aid}:{ref}",
+            "orig_ref": ref,
+            "source": source,
+            "record_id": record_id,
+            "version_id": version_id,
+            "url": (meta or {}).get("url"),
+        }
+        by_analysis.setdefault(aid, []).append(item)
+        all_rows.append(item)
+    held_all = _pdf_held_items(all_rows)
+    if not held_all:
+        return {}
+    cited_held: dict[str, dict[str, dict]] = {}
+    for aid, items in by_analysis.items():
+        cited = _cited_refs_of(res_rows.get(aid))
+        matched = {
+            it["orig_ref"]: {**held_all[it["ref"]], "ref": it["orig_ref"]}
+            for it in items
+            if it["ref"] in held_all and it["orig_ref"] in cited
+        }
+        if matched:
+            cited_held[aid] = matched
+    return _collect_chain_pdf_held(chains, cited_held)
+
+
+def _collect_chain_pdf_held(
+    chains: dict[str, list[str]], cited_held: dict[str, dict[str, dict]]
+) -> dict[str, dict[str, dict]]:
+    out: dict[str, dict[str, dict]] = {}
+    for a, chain in chains.items():
+        found: dict[str, dict] = {}
+        for x in chain:
+            for ref, info in cited_held.get(x, {}).items():
+                found[ref if x == a else f"上一轮{x[:8]}:{ref}"] = info
+        if found:
+            out[a] = found
+    return out
+
+
 def redact_summaries(values: list[dict]) -> list[dict]:
     """The analysis list carries each analysis's assessment: same rule as the detail."""
-    hidden_in = hidden_by_analysis(v["id"] for v in values if (v.get("result") or {}).get("assessment"))
+    target_ids = [v["id"] for v in values if (v.get("result") or {}).get("assessment")]
+    hidden_in = hidden_by_analysis(target_ids)
+    pdf_in = _pdf_held_by_analysis([v["id"] for v in values if v.get("result")])
     for v in values:
-        hidden = hidden_in.get(v["id"])
-        if hidden:
-            assessment = blank(v["result"]["assessment"])
-            v["result"] = dict(v["result"], assessment=assessment, withheld=notice(hidden))
+        hidden, pdf_cited = hidden_in.get(v["id"]), pdf_in.get(v["id"])
+        if not hidden and not pdf_cited:
+            continue
+        res = v["result"]
+        assessment = blank(res["assessment"]) if res.get("assessment") else res.get("assessment")
+        msg = _combined_notice(hidden or {}, {}, pdf_cited or {}, {})
+        updated = dict(res, assessment=assessment, withheld=msg)
+        if pdf_cited:
+            updated["parse_gate_held"] = True
+            updated["parse_gate_originals"] = [pdf_cited[r] for r in sorted(pdf_cited)]
+        v["result"] = updated
     return values
 
 
@@ -653,7 +955,23 @@ def redact_topics(values: list[dict]) -> list[dict]:
                             e[key] = [] if isinstance(e[key], list) else ""
                     e["withheld"] = withheld(sources.get(record, ""), readable)
         out.append(v)
-    return out
+    return _apply_topic_pdf_redaction(out)
+
+
+def _apply_topic_pdf_redaction(values: list[dict]) -> list[dict]:
+    """Withhold topic summaries whose latest analysis cites unpassed PDF versions."""
+    aids = [v["last_analysis_id"] for v in values if v.get("last_analysis_id")]
+    pdf_in = _pdf_held_by_analysis(aids)
+    if not pdf_in:
+        return values
+    for v in values:
+        pdf_cited = pdf_in.get(v.get("last_analysis_id") or "")
+        if pdf_cited:
+            v["summary"] = ""
+            v["parse_gate_held"] = True
+            if not v.get("withheld"):
+                v["withheld"] = _pdf_report_notice(pdf_cited)
+    return values
 
 
 @app.get("/api/options", dependencies=api)
@@ -752,7 +1070,10 @@ def followup(analysis_id: str, body: Followup):
     parent = analyses.get(analysis_id)
     # a report whose sources (through its earlier rounds) cannot be read now is not handed on; the run
     # checks again when it uses it
-    previous = parent.id not in hidden_by_analysis([parent.id])
+    previous = (
+        parent.id not in hidden_by_analysis([parent.id])
+        and parent.id not in _pdf_held_by_analysis([parent.id])
+    )
     reassess = []
     if body.about:
         if not previous:  # nothing of it is handed on while its sources cannot be read
@@ -798,6 +1119,19 @@ def evidence(analysis_id: str, ref: str):
     if reason:
         keep = ("ref", "source", "record_id", "version_id")
         return {**{k: item[k] for k in keep}, "title": "", "text": "", "url": None, "withheld": reason}
+    pdf_held = _pdf_held_items([item])
+    if item["ref"] in pdf_held:
+        info = pdf_held[item["ref"]]
+        keep = ("ref", "source", "record_id", "version_id")
+        return {
+            **{k: item[k] for k in keep},
+            "title": "",
+            "text": "",
+            "url": item.get("url"),
+            "original_path": info["original_path"],
+            "parse_gate_held": True,
+            "withheld": _pdf_item_notice(info),
+        }
     return item
 
 
@@ -813,10 +1147,17 @@ def held_notice(result) -> str:
     )
 
 
+def _check_export_allowed(result: dict) -> None:
+    """Hard-block export for reports citing unpassed PDF versions (HTTP 403)."""
+    if result.get("parse_gate_held"):
+        raise HTTPException(403, detail=result.get("withheld") or PDF_GATE_REASON)
+
+
 @app.get("/api/analyses/{analysis_id}/export", dependencies=api, response_class=PlainTextResponse)
 def export(analysis_id: str):
     value = redact(analyses.view(analyses.get(analysis_id), full=True))
     result = value["result"] or {}
+    _check_export_allowed(result)
     held = held_notice(result)
     lines = [
         f"# {value['question']}",
@@ -880,11 +1221,18 @@ def add_review(body: ReviewIn, user: db.User = Depends(require("analyst"))):
 @app.get("/api/reviews", dependencies=api)
 def list_reviews(analysis_id: str | None = None, topic_id: str | None = None, limit: int = 50):
     rows = analyses.reviews(analysis_id=analysis_id, topic_id=topic_id, limit=min(limit, 200))
-    hidden_in = hidden_by_analysis({r["analysis_id"] for r in rows if r["analysis_id"]})
-    return [
-        dict(r, note="", withheld=notice(hidden_in[r["analysis_id"]])) if r["analysis_id"] in hidden_in else r
-        for r in rows
-    ]
+    aids = {r["analysis_id"] for r in rows if r["analysis_id"]}
+    hidden_in = hidden_by_analysis(aids)
+    pdf_in = _pdf_held_by_analysis(aids)
+    out = []
+    for r in rows:
+        aid = r["analysis_id"]
+        if aid in hidden_in or aid in pdf_in:
+            msg = _combined_notice(hidden_in.get(aid, {}), {}, pdf_in.get(aid, {}), {})
+            out.append(dict(r, note="", withheld=msg))
+        else:
+            out.append(r)
+    return out
 
 
 @app.get("/api/investigations", dependencies=api)
