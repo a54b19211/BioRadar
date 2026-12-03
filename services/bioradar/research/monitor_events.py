@@ -686,15 +686,17 @@ def _window_start_day(window: str | None, ref_day: date) -> str:
 
 
 def _match_event_to_watchlist(ev: dict, wl_items: list[dict], *, org_scope: str) -> dict | None:
+    prov = ev.get("provenance") or {}
     ev_oid = str(ev.get("object_id") or "")
-    ev_parent = str((ev.get("provenance") or {}).get("parent_group_id") or "")
+    ev_org_id = str(prov.get("org_id") or "")
+    ev_parent = str(prov.get("parent_group_id") or "")
     for item in wl_items:
         if not item.get("enabled", True) or item.get("verification_status") != watchlist.VERIFY_VERIFIED:
             continue
         item_oid = str(item.get("object_id") or "")
         if not item_oid:
             continue
-        if ev_oid == item_oid:
+        if ev_oid == item_oid or (ev_org_id and ev_org_id == item_oid):
             return item
         scope = org_scope if org_scope in ("group", watchlist.SCOPE_SUBSIDIARIES) else item.get("scope_mode")
         if scope in ("group", watchlist.SCOPE_SUBSIDIARIES) and ev_parent == item_oid:

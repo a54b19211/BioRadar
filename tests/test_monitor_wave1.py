@@ -23,7 +23,7 @@ import importlib.util
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from bioradar.research import monitor_events, pharma_topics, watchlist
+from bioradar.research import monitor_events, pharma_topics, urgent_alerts, watchlist
 from bioradar.research import ontology_envelope as oe
 
 
@@ -751,3 +751,123 @@ def test_dynamic_watchlist_add_remove_six_dim_filters_and_selected_export():
     # Remove enterprise dynamically from watchlist
     assert watchlist.remove_watchlist_item(wl["id"], "江苏动态药业有限公司") is True
     assert watchlist.list_watchlist_items(wl["id"]) == []
+
+
+
+def test_a3_urgent_alerts_end_to_end_handoff_b_and_watchlist_activity():
+    """波次 1 联合集成：A3 急事 -> to_monitor_event -> upsert_events -> 名单.动态与交接面 b 周报。"""
+    wl = watchlist.create_watchlist("波次1联合监测", owner_type="personal", owner_id="u_a3_joint")
+    org_id = "org:cn_name:suncadia_demo"
+    watchlist.add_watchlist_item(
+        wl["id"],
+        "苏州盛迪亚生物医药有限公司",
+        tier="重点企业",
+        scope_mode=watchlist.SCOPE_ENTITY,
+        object_id=org_id,
+        verification_status=watchlist.VERIFY_VERIFIED,
+    )
+    verified_map = {
+        "Suzhou Suncadia Biopharmaceuticals Co., Ltd.": {
+            "object_id": org_id,
+            "verified": True,
+            "country": "CN",
+            "method": "official_org_object",
+        }
+    }
+
+    # 1) A3 试验终止急事（正式过门，primary_category=研发进展）
+    trial_ver = {
+        "source_id": "clinicaltrials",
+        "source_record_id": "NCT06394492",
+        "version_id": "07f5a4e15c9e88a3705b78c698a0b29ae56b65924438a9feebbc5f3de648f67a",
+        "source_updated_at": {"value": "2026-12-01"},
+        "source_url": "https://clinicaltrials.gov/study/NCT06394492",
+        "first_seen_at": "2026-12-01T14:55:27+00:00",
+        "facts": {
+            "status": "TERMINATED",
+            "phase": ["PHASE3"],
+            "lead_sponsor": {
+                "name": "Suzhou Suncadia Biopharmaceuticals Co., Ltd.",
+                "class": "INDUSTRY",
+            },
+        },
+    }
+    trial_diff = {
+        "from_version_id": "b12b4493f6a104707f6dd7df2767e4ce14fa0bf2d1ccd143881a1fd551d7ab52",
+        "changes": [
+            {
+                "field": "status",
+                "material": True,
+                "old_value": {"present": True, "value": "RECRUITING"},
+                "new_value": {"present": True, "value": "TERMINATED"},
+            }
+        ],
+    }
+    alert_trial = urgent_alerts.detect_trial_urgent(
+        trial_ver, diff=trial_diff, verified_orgs=verified_map, as_of_cst=date(2026, 12, 1)
+    )
+    assert alert_trial is not None and alert_trial["emitted"] is True
+
+    # 2) A3 FDA CRL 急事（PDF 解析门暂缓 -> parse_gate_held=True，primary_category=注册进展）
+    crl_ver = {
+        "source_id": "fda_crl",
+        "source_record_id": "CRL_NDA219846_20251023.pdf#demo",
+        "version_id": "676e3d9d78b95ce1c021c5e2b9267710ee647a1bf84196c511777dd7ddf39de9",
+        "source_published_at": {"value": "2026-12-01"},
+        "source_url": "https://www.fda.gov/media/crl-demo",
+        "first_seen_at": "2026-12-01T08:00:00+00:00",
+        "parse_gate": {"status": "暂缓", "reason": "解析未过门"},
+        "facts": _PoisonBodyDict(
+            {
+                "application_numbers": ["NDA 219846"],
+                "company_name": "Suzhou Suncadia Biopharmaceuticals Co., Ltd.",
+                "letter_date": "2026-12-01",
+                "letter_type": "COMPLETE RESPONSE",
+                "file_name": "CRL_NDA219846.pdf",
+            }
+        ),
+    }
+    alert_crl = urgent_alerts.detect_fda_crl_urgent(
+        crl_ver,
+        verified_orgs=verified_map,
+        as_of_cst=date(2026, 12, 1),
+    )
+    assert alert_crl is not None and alert_crl["emitted"] is True and alert_crl["parse_gate_held"] is True
+
+    ev_trial = urgent_alerts.to_monitor_event(alert_trial)
+    ev_crl = urgent_alerts.to_monitor_event(alert_crl)
+    for ev, want_cat, want_held in ((ev_trial, "研发进展", False), (ev_crl, "注册进展", True)):
+        assert ev["source_tier"] == monitor_events.TIER_OFFICIAL
+        assert ev["primary_category"] == want_cat
+        assert ev["parse_gate_held"] is want_held
+        assert ev["result_nature"] == oe.NATURE_FACT
+        assert ev["ai_condensed_title"] is None
+        assert ev["original_url"] and ev["original_path"]
+
+    # 幂等写入 A1 monitor_events，并验证单条独立四态（绝不互相影响）
+    up = monitor_events.upsert_events([ev_trial, ev_crl])
+    assert up["inserted"] == 2
+    monitor_events.set_event_state(ev_trial["event_id"], "u_a3_joint", monitor_events.STATE_HANDLED)
+
+    # 通过《09》名单.动态 读取已核企业的 A3 急事
+    act = monitor_events.watchlist_activity(
+        wl["id"], window="7d", user_id="u_a3_joint", today=date(2026, 12, 3)
+    )
+    by_id = {it["event_id"]: it for it in act["items"]}
+    assert set(by_id) == {ev_trial["event_id"], ev_crl["event_id"]}
+    assert by_id[ev_trial["event_id"]]["read_state"] == monitor_events.STATE_HANDLED
+    assert by_id[ev_crl["event_id"]]["read_state"] == monitor_events.STATE_UNREAD
+    assert by_id[ev_crl["event_id"]]["parse_gate_held"] is True
+    assert act["realtime_counts"]["unread_count"] == 1
+    assert act["realtime_counts"]["unhandled_count"] == 1
+
+    # 通过交接面 b 周报接口导出，验证 pdf_held_events=1 与来源/分类字段完整
+    hb = monitor_events.read_weekly_handoff_b(
+        wl["id"], "2026-12-01", week_end="2026-12-03", user_id="u_a3_joint"
+    )
+    assert hb["counts"]["included_events"] == 2
+    assert hb["counts"]["pdf_held_events"] == 1
+    hb_by_id = {it["event_id"]: it for it in hb["included_events"]}
+    assert hb_by_id[ev_trial["event_id"]]["effective_category"] == "研发进展"
+    assert hb_by_id[ev_crl["event_id"]]["effective_category"] == "注册进展"
+    assert hb_by_id[ev_crl["event_id"]]["source_tier"] == monitor_events.TIER_OFFICIAL

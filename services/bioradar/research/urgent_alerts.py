@@ -565,31 +565,68 @@ def detect_fda_recall_urgent(
     }
 
 
+ALERT_PRIMARY_CATEGORY = {
+    TYPE_TRIAL: "研发进展",
+    TYPE_CRL: "注册进展",
+    TYPE_RECALL: "注册进展",
+}
+TIER_OFFICIAL_STRUCTURED = "official_structured"
+
+
 def to_monitor_event(alert: dict) -> dict:
-    """将急事结果序列化为交接面 b 标准动态事件字典（幂等键＋出处＋事实/线索分离）。"""
+    """将急事结果序列化为交接面 b（interface_b.v1.1）标准动态事件字典（幂等键＋出处＋事实/线索分离）。"""
     event_id = _make_event_id(
         alert["alert_type"], alert["source"], alert["source_record_id"], alert["version_id"]
     )
     tags = ["urgent_alert", alert["alert_type"], alert["delivery_kind"]]
-    if alert.get("parse_gate_held"):
+    held = bool(alert.get("parse_gate_held"))
+    if held:
         tags.append("parse_gate_held")
+    primary_cat = ALERT_PRIMARY_CATEGORY.get(alert["alert_type"], "注册进展")
+    prov = dict(alert.get("provenance") or {})
+    org_id = (alert.get("org_verification") or {}).get("org_id")
+    if org_id:
+        prov.setdefault("org_id", org_id)
+    prov.setdefault("delivery_kind", alert["delivery_kind"])
+    prov.setdefault("gate_status", alert["gate_status"])
+    prov.setdefault("emitted", bool(alert["emitted"]))
+    prov.setdefault("pdf_body_extracted", not held)
+    orig_url = alert.get("original_url") or prov.get("source_url") or alert.get("original_path")
+    leads = list(alert.get("related_leads") or [])
     return {
         "event_id": event_id,
         "alert_type": alert["alert_type"],
+        "event_kind": alert["alert_type"],
         "object_id": alert["object_id"],
         "object_layer": alert["object_layer"],
+        "object_name": alert["org_name"],
+        "drug_name": alert.get("drug_name"),
         "actor_role": alert["actor_role"],
         "org_name": alert["org_name"],
+        "source_tier": TIER_OFFICIAL_STRUCTURED,
+        "primary_category": primary_cat,
+        "category_override": None,
+        "category_override_by": None,
+        "category_override_at": None,
+        "effective_category": primary_cat,
+        "topic_code": None,
         "category_tags": tags,
         "source": alert["source"],
         "source_record_id": alert["source_record_id"],
         "version_id": alert["version_id"],
+        "original_url": orig_url,
+        "original_path": alert["original_path"],
+        "provenance": prov,
         "disclosed_date_cst": alert["disclosed_date_cst"],
+        "disclosed_at_raw": alert["disclosed_date_cst"],
         "collected_at": alert["collected_at"],
         "late_arrival_note": alert["late_arrival_note"],
-        "provenance": alert["provenance"],
-        "original_path": alert["original_path"],
-        "parse_gate_held": bool(alert.get("parse_gate_held")),
+        "summary_zh": alert["fact_sentence"],
+        "ai_condensed_title": None,
+        "ai_condensed_points": [],
+        "ai_condensed_verified": False,
+        "group_id": None,
+        "parse_gate_held": held,
         "result_nature": NATURE_FACT,
         "emitted": bool(alert["emitted"]),
         "gate_status": alert["gate_status"],
@@ -599,7 +636,8 @@ def to_monitor_event(alert: dict) -> dict:
         "fact_sentence": alert["fact_sentence"],
         "affected_count": alert["affected_count"],
         "affected_objects": alert["affected_objects"],
-        "related_leads": alert.get("related_leads") or [],
+        "related_leads": leads,
+        "related_clues": leads,
         "disclaimer": alert["disclaimer"],
     }
 
