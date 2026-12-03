@@ -1,0 +1,265 @@
+{
+  "version": "monitor_topics.v1.1.2026-12-03",
+  "stale_hours": 72,
+  "enterprise_coverage": {
+    "研发进展": {
+      "status": "ok",
+      "label": "已覆盖",
+      "note": "首批已覆盖（试验登记与临床进展官方结构化源）"
+    },
+    "注册进展": {
+      "status": "ok",
+      "label": "已覆盖",
+      "note": "首批已覆盖（受理、审评通道与目录集官方结构化源）"
+    },
+    "交易与合作": {
+      "status": "incomplete_coverage",
+      "label": "待公告过门后接入",
+      "note": "公告标题/日期/原链元数据可经 filing_title_meta 先跑动态流，正文待 PDF 过门后接入（含 >=25% 并购）"
+    },
+    "融资": {
+      "status": "no_source",
+      "label": "这一类还没有来源",
+      "note": "这一类还没有来源"
+    },
+    "准入": {
+      "status": "no_source",
+      "label": "这一类还没有来源",
+      "note": "这一类还没有来源"
+    },
+    "产能": {
+      "status": "no_source",
+      "label": "这一类还没有来源",
+      "note": "这一类还没有来源"
+    }
+  },
+  "health_sources": [
+    "cde_xxgk",
+    "cde_ctr",
+    "cde_gs",
+    "cde_hymlj",
+    "clinicaltrials",
+    "nmpa",
+    "cde",
+    "cde_zdyz",
+    "fda_api_enforcement",
+    "fda_drug_safety",
+    "fda_crl"
+  ],
+  "non_mergeable_transitions": [
+    [
+      "trial_delay",
+      "trial_terminated"
+    ],
+    [
+      "trial_suspended",
+      "trial_terminated"
+    ],
+    [
+      "trial_delay",
+      "trial_suspended"
+    ],
+    [
+      "trial_recruiting",
+      "trial_terminated"
+    ],
+    [
+      "reg_acceptance",
+      "reg_approval"
+    ],
+    [
+      "reg_acceptance",
+      "reg_crl"
+    ]
+  ],
+  "pharma_topics": [
+    {
+      "topic_code": "quality_34",
+      "topic_name": "质量（#34）",
+      "category_tag": "药学质量",
+      "routes": [
+        {
+          "route_id": "nmpa_fxjzh",
+          "source": "nmpa",
+          "url_substrings": [
+            "/fxjzh/"
+          ],
+          "title_keywords": [
+            "飞行检查"
+          ],
+          "mode": "structured_web",
+          "event_kind": "nmpa_flight_inspection",
+          "sub_tag": "飞检",
+          "actor_role": "被检企业",
+          "object_layer": "org",
+          "pdf_guard": false,
+          "source_tier": "official_structured"
+        },
+        {
+          "route_id": "cde_zdyz",
+          "source": "cde_zdyz",
+          "url_substrings": [],
+          "title_keywords": [],
+          "mode": "metadata_only_pdf_guard",
+          "event_kind": "cde_guideline",
+          "sub_tag": "指导原则",
+          "actor_role": "监管机构",
+          "object_layer": "L2_trial_app",
+          "pdf_guard": true,
+          "source_tier": "official_structured"
+        },
+        {
+          "route_id": "nmpa_sampling",
+          "source": "nmpa",
+          "url_substrings": [
+            "/ypchjchgg/",
+            "/ypcj/"
+          ],
+          "title_keywords": [
+            "抽检",
+            "不符合规定"
+          ],
+          "mode": "metadata_only_pdf_guard",
+          "event_kind": "nmpa_quality_sampling",
+          "sub_tag": "抽检",
+          "actor_role": "监管机构",
+          "object_layer": "L3_product",
+          "pdf_guard": true,
+          "source_tier": "official_structured"
+        }
+      ],
+      "primary_category": "注册进展"
+    },
+    {
+      "topic_code": "clinical_pharmacy_36",
+      "topic_name": "临床药学（#36）",
+      "category_tag": "临床药学",
+      "routes": [
+        {
+          "route_id": "fda_recall",
+          "source": "fda_api_enforcement",
+          "url_substrings": [],
+          "title_keywords": [],
+          "mode": "structured_api",
+          "event_kind": "fda_drug_recall",
+          "sub_tag": "召回",
+          "actor_role": "召回企业",
+          "object_layer": "L3_product",
+          "pdf_guard": false,
+          "source_tier": "official_structured"
+        },
+        {
+          "route_id": "fda_drug_safety",
+          "source": "fda_drug_safety",
+          "url_substrings": [],
+          "title_keywords": [],
+          "mode": "structured_web",
+          "event_kind": "fda_safety_comm",
+          "sub_tag": "安全通讯",
+          "actor_role": "监管机构",
+          "object_layer": "L1_ingredient",
+          "pdf_guard": false,
+          "source_tier": "official_structured"
+        },
+        {
+          "route_id": "nmpa_label_revision",
+          "source": "nmpa",
+          "url_substrings": [],
+          "title_all_keywords": [
+            "修订",
+            "说明书"
+          ],
+          "mode": "metadata_only_pdf_guard",
+          "event_kind": "nmpa_label_revision",
+          "sub_tag": "说明书修订",
+          "actor_role": "监管机构",
+          "object_layer": "L3_product",
+          "pdf_guard": true,
+          "source_tier": "official_structured"
+        }
+      ],
+      "primary_category": "注册进展"
+    },
+    {
+      "topic_code": "tcm_protection_38",
+      "topic_name": "中药保护（#38）",
+      "category_tag": "中药保护",
+      "routes": [
+        {
+          "route_id": "nmpa_tcm_protection",
+          "source": "nmpa",
+          "url_substrings": [
+            "/zypzbhslgs/"
+          ],
+          "title_keywords": [
+            "中药品种保护",
+            "中药保护品种"
+          ],
+          "mode": "structured_web",
+          "event_kind": "nmpa_tcm_protection",
+          "sub_tag": "品种保护公示",
+          "actor_role": "申请人",
+          "object_layer": "L3_product",
+          "pdf_guard": false,
+          "source_tier": "official_structured"
+        }
+      ],
+      "primary_category": "注册进展"
+    },
+    {
+      "topic_code": "public_consultation_25",
+      "topic_name": "征求意见（#25）",
+      "category_tag": "征求意见",
+      "routes": [
+        {
+          "route_id": "cde_consultation",
+          "source": "cde",
+          "url_substrings": [],
+          "title_keywords": [
+            "征求意见",
+            "公开征求"
+          ],
+          "mode": "metadata_only_pdf_guard",
+          "event_kind": "cde_consultation",
+          "sub_tag": "CDE征求意见",
+          "actor_role": "监管机构",
+          "object_layer": "L2_trial_app",
+          "pdf_guard": true,
+          "source_tier": "official_structured"
+        },
+        {
+          "route_id": "nmpa_consultation",
+          "source": "nmpa",
+          "url_substrings": [
+            "/zhqyj/"
+          ],
+          "title_keywords": [
+            "征求意见",
+            "公开征求"
+          ],
+          "mode": "metadata_only_pdf_guard",
+          "event_kind": "nmpa_consultation",
+          "sub_tag": "NMPA征求意见",
+          "actor_role": "监管机构",
+          "object_layer": "L2_trial_app",
+          "pdf_guard": true,
+          "source_tier": "official_structured"
+        }
+      ],
+      "primary_category": "注册进展"
+    }
+  ],
+  "primary_categories": [
+    "研发进展",
+    "注册进展",
+    "交易与合作",
+    "融资",
+    "准入",
+    "产能"
+  ],
+  "source_tiers": [
+    "official_structured",
+    "filing_title_meta",
+    "media_or_press_clue"
+  ]
+}

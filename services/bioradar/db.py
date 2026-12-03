@@ -1012,6 +1012,112 @@ class InsightGroupState(Base):
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+
+class MonitorWatchlist(Base):
+    """Personal or team watchlist for focused monitoring (Stage 2 T2-03 A1)."""
+
+    __tablename__ = "monitor_watchlists"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(String(40), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    owner_type: Mapped[str] = mapped_column(String(16), default="team")
+    owner_id: Mapped[str] = mapped_column(String(80), default="default")
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class MonitorWatchlistItem(Base):
+    """One dynamically managed company/object entry with aliases, tier, scope switch, and verification."""
+
+    __tablename__ = "monitor_watchlist_items"
+    __table_args__ = (UniqueConstraint("watchlist_id", "entity_name_nfkc", name="uq_monitor_wl_item"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    watchlist_id: Mapped[str] = mapped_column(ForeignKey("monitor_watchlists.id"), index=True)
+    seq_no: Mapped[int | None] = mapped_column(Integer)
+    entity_name: Mapped[str] = mapped_column(String(200))
+    entity_name_nfkc: Mapped[str] = mapped_column(String(200), index=True)
+    short_names: Mapped[list] = mapped_column(Json, default=list)
+    former_names: Mapped[list] = mapped_column(Json, default=list)
+    english_names: Mapped[list] = mapped_column(Json, default=list)
+    stock_or_credit_code: Mapped[str | None] = mapped_column(String(64))
+    key_subsidiaries: Mapped[list] = mapped_column(Json, default=list)
+    tier: Mapped[str] = mapped_column(String(24), default="重点企业")
+    object_layer: Mapped[str] = mapped_column(String(24), default="org")
+    object_id: Mapped[str | None] = mapped_column(String(160), index=True)
+    scope_mode: Mapped[str] = mapped_column(String(32), default="legal_entity_only")
+    verification_status: Mapped[str] = mapped_column(String(24), default="pending_review")
+    review_hints: Mapped[dict] = mapped_column(Json, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class MonitorEvent(Base):
+    """Interface b unified monitoring event table (3 source tiers, 6 categories + override, idempotent)."""
+
+    __tablename__ = "monitor_events"
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(40), index=True)
+    object_id: Mapped[str] = mapped_column(String(160), index=True)
+    object_layer: Mapped[str] = mapped_column(String(24))
+    object_name: Mapped[str] = mapped_column(String(240))
+    drug_name: Mapped[str | None] = mapped_column(String(200), index=True)
+    actor_role: Mapped[str] = mapped_column(String(40))
+    event_kind: Mapped[str] = mapped_column(String(48))
+    source_tier: Mapped[str] = mapped_column(String(32), index=True, default="official_structured")
+    primary_category: Mapped[str] = mapped_column(String(32), index=True, default="研发进展")
+    category_override: Mapped[str | None] = mapped_column(String(32))
+    category_override_by: Mapped[str | None] = mapped_column(String(80))
+    category_override_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    topic_code: Mapped[str | None] = mapped_column(String(40), index=True)
+    category_tags: Mapped[list] = mapped_column(Json, default=list)
+    source: Mapped[str] = mapped_column(String(64), index=True)
+    source_record_id: Mapped[str] = mapped_column(String(400))
+    version_id: Mapped[str] = mapped_column(String(128), index=True)
+    original_url: Mapped[str | None] = mapped_column(String(500))
+    original_path: Mapped[str | None] = mapped_column(String(240))
+    provenance: Mapped[dict] = mapped_column(Json, default=dict)
+    disclosed_date_cst: Mapped[str] = mapped_column(String(10), index=True)
+    disclosed_at_raw: Mapped[str | None] = mapped_column(String(64))
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    late_arrival_note: Mapped[str | None] = mapped_column(String(64))
+    summary_zh: Mapped[str] = mapped_column(Text)
+    ai_condensed_title: Mapped[str | None] = mapped_column(String(300))
+    ai_condensed_points: Mapped[list] = mapped_column(Json, default=list)
+    ai_condensed_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    group_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    parse_gate_held: Mapped[bool] = mapped_column(Boolean, default=False)
+    result_nature: Mapped[str] = mapped_column(String(12), default="fact")
+    related_clues: Mapped[list] = mapped_column(Json, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class MonitorEventRead(Base):
+    """Per-user independent 4-state record for a single monitor_event (unread/read/handled/blocked)."""
+
+    __tablename__ = "monitor_event_reads"
+    __table_args__ = (UniqueConstraint("event_id", "user_id", name="uq_monitor_event_user"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    event_id: Mapped[str] = mapped_column(ForeignKey("monitor_events.event_id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(80), index=True)
+    state: Mapped[str] = mapped_column(String(16), default="unread")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class MonitorWeeklyExclusion(Base):
+    """Weekly brief exclusion record (preserved in excluded_appendix for 05-写 handoff b)."""
+
+    __tablename__ = "monitor_weekly_exclusions"
+    __table_args__ = (
+        UniqueConstraint("watchlist_id", "week_start", "event_id", name="uq_monitor_weekly_excl"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    watchlist_id: Mapped[str] = mapped_column(ForeignKey("monitor_watchlists.id"), index=True)
+    week_start: Mapped[str] = mapped_column(String(10), index=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("monitor_events.event_id"), index=True)
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    excluded_by: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
 @contextmanager
 def session():
     guard.check()
