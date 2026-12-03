@@ -1,0 +1,52 @@
+{
+  "signal": "urgent_alerts",
+  "version": "urgent.2026-12-03.1",
+  "timezone": "Asia/Shanghai",
+  "fresh_window_days": 1,
+  "max_urgent_per_day": 2,
+  "active_types": {
+    "trial_suspended_or_terminated": {
+      "label": "试验暂停/终止",
+      "source_id": "clinicaltrials",
+      "stop_statuses": ["TERMINATED", "SUSPENDED"],
+      "stop_statuses_zh": ["终止", "暂停"],
+      "scope_phases": ["PHASE2", "PHASE3"],
+      "industry_class": "INDUSTRY"
+    },
+    "fda_crl": {
+      "label": "FDA 完整回应函",
+      "source_id": "fda_crl",
+      "letter_type": "COMPLETE RESPONSE",
+      "crl_old_years": 2,
+      "pdf_parse_gate_required": true
+    },
+    "fda_recall": {
+      "label": "FDA 药品召回",
+      "source_id": "fda_api_enforcement",
+      "allowed_countries": ["China"],
+      "separate_countries": ["Taiwan"],
+      "urgent_classes": ["Class I"],
+      "jiangsu_class_ii_urgent": true
+    }
+  },
+  "pending_source_types": [
+    {
+      "alert_type": "cn_drug_safety_alert",
+      "label": "国内药警/停产召回急事",
+      "status": "no_source",
+      "reason": "等来源：国内药警与药监飞检公告实时规则与通道尚未接入"
+    },
+    {
+      "alert_type": "fda_warning_letter_483",
+      "label": "FDA 警告信 / 483 检查缺陷急事",
+      "status": "no_source",
+      "reason": "等来源：FDA Warning Letter 与 Form 483 尚未纳入定时采集范围"
+    },
+    {
+      "alert_type": "delisting_or_shortage_notice",
+      "label": "重大退市/断供公告急事",
+      "status": "no_source",
+      "reason": "等来源：交易所退市与官方断供公告通道尚未接入"
+    }
+  ]
+}
