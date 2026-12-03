@@ -891,6 +891,7 @@ export interface OrgRoles {
     role: string;
     what: string;
     count: number;
+    by_name?: boolean; // 按名字汇集（原件那一栏写着这个名字），不是对象引用
     items: { text: string; ref: string | null; source: { url: string | null; title: string } | null; version_label: string }[];
   }[];
   note: string;

@@ -78,9 +78,15 @@ watch(page, (p) => {
 const roleSentence = computed(() => {
   const gs = page.value?.roles?.groups ?? [];
   const n = (r: string) => gs.find((g) => g.role === r)?.count ?? 0;
-  const parts = [`它作为申请人出现在 ${n("申请人")} 个受理号上`, `作为上市许可持有人 ${n("上市许可持有人")} 个产品`, `作为生产企业 ${n("生产企业")} 个产品`];
+  const by = (r: string) => gs.find((g) => g.role === r)?.by_name;
+  const parts = [
+    by("申请人") ? `申请人一栏写着这个名字的受理号 ${n("申请人")} 个` : `作为申请人出现在 ${n("申请人")} 个受理号上`,
+    by("上市许可持有人") ? `上市许可持有人一栏写着这个名字的产品 ${n("上市许可持有人")} 个` : `作为上市许可持有人 ${n("上市许可持有人")} 个产品`,
+    by("生产企业") ? `生产企业一栏写着这个名字的产品 ${n("生产企业")} 个` : `作为生产企业 ${n("生产企业")} 个产品`,
+  ];
   for (const g of gs) if (!["申请人", "上市许可持有人", "生产企业"].includes(g.role)) parts.push(`作为${g.role} ${g.count} 个${g.what}`);
-  return parts.join("、");
+  const anyByName = gs.some((g) => g.by_name);
+  return (anyByName ? "按名字汇集：" : "") + parts.join("、") + (anyByName ? "（按名字对的，还没连成对象）" : "");
 });
 // 公司页：时间线、它连着谁、相关的卡，没有就不显示（也不显示“暂时读不到”）
 const isOrg = computed(() => page.value?.kind === "org");
@@ -151,7 +157,7 @@ const sameAsFrom = (row: ObjClaim) => !!row.about_name && (row.text === row.abou
       <!-- 公司页：按角色报数，分角色列（不把几十条角色平铺在说法表里） -->
       <section v-if="page.roles" class="roles">
         <el-radio-group v-model="roleTab" size="small">
-          <el-radio-button v-for="g in page.roles.groups" :key="g.role" :value="g.role">{{ g.role }}（{{ g.count }}）</el-radio-button>
+          <el-radio-button v-for="g in page.roles.groups" :key="g.role" :value="g.role">{{ g.role }}（{{ g.by_name ? "按名字，" : "" }}{{ g.count }}）</el-radio-button>
         </el-radio-group>
         <el-table :data="roleRows" size="small" max-height="420" style="margin-top: 8px">
           <el-table-column label="是什么" min-width="300">
