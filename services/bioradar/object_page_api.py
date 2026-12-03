@@ -141,6 +141,44 @@ def object_search(q: str = Query("", max_length=100)):
     return _clean(got)
 
 
+PUBLIC_IDS_NOTE = "公开库编号（ChEMBL、Ensembl、DrugBank 等），接口里留着给程序对数，页面不显示"
+PUBLIC_ID_FIELDS = ["drug[].key", "peers[].gene_keys", "peers[].peer_keys", "ledger[].peer_keys", "peers[].target_steps[].node",
+                    "own_targets[].steps[].gene_key", "peers[].own_target_steps[].gene_key"]
+
+
+def _step_shown(step: dict, nct: str | None = None) -> dict:
+    """一步出处给人看的样子：去掉说法编号、骨架行号（ref）和原件版本号（version_id），换成“哪一类出处、有没有原件版本”；
+    可点的原件链接照给（公开库网址 source_urls；试验那几步给登记页）。"""
+    out = {k: v for k, v in step.items() if k not in ("ref", "version_id")}
+    ref = str(step.get("ref") or "")
+    out["basis"] = "底图的线" if ref.startswith("skel:") else "我们采到的原件" if ref.startswith("claim:") else "其他"
+    out["has_version"] = bool(step.get("version_id"))
+    if nct and str(nct).upper().startswith("NCT") and step.get("rel") in ("TESTS", "SPONSORED_BY"):
+        out["original_url"] = f"https://clinicaltrials.gov/study/{nct}"
+    return out
+
+
+def peers_shown(got: dict) -> dict:
+    """同靶点给页面的样子（内网、公网同一份）：去掉内部编号（每步的 ref、version_id，建图次数 build_id）和内部用语
+    （还没接上的卡号 owner、说法名 waiting_for）；公开库编号留着，标明页面不显示。纯函数。"""
+    got = dict(got)
+    if isinstance(got.get("graph"), dict):
+        got["graph"] = {k: v for k, v in got["graph"].items() if k != "build_id"}
+    got["not_connected"] = [{"name": re.sub(r"[（(][A-Za-z0-9_.%*]+[）)]", "", n.get("name") or "").strip()}  # 括号里的说法名也去掉
+                            for n in got.get("not_connected") or []]
+    got["own_targets"] = [{**t, "steps": [_step_shown(s) for s in t.get("steps") or []]} for t in got.get("own_targets") or []]
+    peers = []
+    for r in got.get("peers") or []:
+        r = dict(r)
+        for key in ("target_steps", "own_target_steps"):
+            r[key] = [_step_shown(s) for s in r.get(key) or []]
+        r["trials"] = [{**t, "steps": [_step_shown(s, t.get("nct")) for s in t.get("steps") or []]} for t in r.get("trials") or []]
+        peers.append(r)
+    got["peers"] = peers
+    got["public_ids"] = {"fields": PUBLIC_ID_FIELDS, "note": PUBLIC_IDS_NOTE}
+    return got
+
+
 @router.get("/peers")
 def object_peers(ref: str):
     """A drug's same-target list from Atlas's graph (GET /api/graph/drugs/{ref}/peers, read only): every row is a lead
@@ -155,7 +193,7 @@ def object_peers(ref: str):
         raise HTTPException(503, "同靶点暂时读不到") from None
     if got is None:
         raise HTTPException(404, "图里没有这个药")
-    return _clean(got)
+    return _clean(peers_shown(got))
 
 
 @router.get("/page")
