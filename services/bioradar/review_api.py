@@ -305,6 +305,40 @@ def group_reject(sid: int, body: Reject, user: db.User = TEACHER):
     return _named(_found(out), _names())
 
 
+RECORD_KEYS = ("id", "kind", "object", "other", "verdict", "choice", "country", "reason_code", "status", "submitted_at", "decided_at",
+               "submitter", "decided_by", "reject_reason", "revoked")  # 页面要的就这些；账号只出编号，不出人名
+
+
+@router.get("/judgments/group/records")
+def group_records(
+    status: str | None = Query(None, pattern="^(approved|rejected)$"),
+    kind: str | None = Query(None, pattern="^(country|same_drug|same_company|drug_link|not_drug_name)$"),
+    group: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: db.User = TEACHER,
+):
+    """老师本组的审核记录（已通过、被驳回），新的在前。组由登录账号定：老师只看本组，问别的组拒绝；管理员可看全部或指定组。
+    学生、没登录在 TEACHER 那一步就拒了。和内网的留痕（/api/judgments/trail）不同：不给别组的、不给人名、不给判断编号。"""
+    scope = _scope(user, group)
+    rows = [r for r in _call(_atlas().submissions, group_id=scope, status=status) if r.get("status") in ("approved", "rejected")]
+    if scope is not None:  # Atlas 已按组筛；这里再核一遍，别组的一条也不出去
+        rows = [r for r in rows if r.get("group_id") in (None, scope)]
+    if kind:
+        rows = [r for r in rows if r.get("kind") == kind]
+    rows.sort(key=lambda r: (r.get("decided_at") or "", r.get("id") or 0), reverse=True)
+    page = rows[offset : offset + limit]
+    for r in page:
+        r["revoked"] = bool(r.get("judgment_revoked"))
+    shaped = _shaped(page)
+    return {
+        "rows": [{k: r.get(k) for k in RECORD_KEYS} for r in shaped],
+        "total": len(rows),
+        "offset": offset,
+        "next_offset": offset + len(page) if offset + len(page) < len(rows) else None,
+    }
+
+
 @router.get("/judgments/group/people")
 def group_people(group: int | None = Query(None, ge=1), user: db.User = TEACHER):
     scope = _scope(user, group)
